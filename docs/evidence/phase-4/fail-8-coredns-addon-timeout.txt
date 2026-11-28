@@ -1,0 +1,459 @@
+Sat Nov 28 08:17:24 PM KST 2026
+ephemeral.random_password.db["orders"]: Opening...
+ephemeral.random_password.db["payments"]: Opening...
+ephemeral.random_password.db["inventory"]: Opening...
+ephemeral.random_password.db["scheduler"]: Opening...
+ephemeral.random_password.db["catalog"]: Opening...
+ephemeral.random_password.db["fulfillment"]: Opening...
+ephemeral.random_password.db["orders"]: Opening complete after 0s
+ephemeral.random_password.db["catalog"]: Opening complete after 0s
+ephemeral.random_password.db["payments"]: Opening complete after 0s
+ephemeral.random_password.db["inventory"]: Opening complete after 0s
+ephemeral.random_password.db["fulfillment"]: Opening complete after 0s
+ephemeral.random_password.db["scheduler"]: Opening complete after 0s
+data.aws_iam_roles.sso_admin: Reading...
+module.eks.module.eks_managed_node_group["system"].data.aws_iam_policy_document.assume_role_policy[0]: Reading...
+module.eks.module.kms.data.aws_caller_identity.current[0]: Reading...
+data.aws_iam_policy_document.pod_trust: Reading...
+module.eks.module.kms.data.aws_partition.current[0]: Reading...
+aws_sqs_queue.dlq["notifications"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events-dlq]
+aws_sqs_queue.dlq["payments"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events-dlq]
+aws_sqs_queue.dlq["inventory"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events-dlq]
+aws_sqs_queue.dlq["orders"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events-dlq]
+aws_sqs_queue.dlq["fulfillment"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events-dlq]
+module.eks.module.kms.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.eks.module.eks_managed_node_group["system"].data.aws_iam_policy_document.assume_role_policy[0]: Read complete after 0s [id=2560088296]
+data.aws_iam_policy_document.pod_trust: Read complete after 0s [id=819195744]
+aws_secretsmanager_secret.db["catalog"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/catalog/db-j5BZjW]
+aws_secretsmanager_secret.db["scheduler"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/scheduler/db-ECsAyS]
+aws_secretsmanager_secret.db["payments"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/payments/db-dSmNOQ]
+module.eks.module.kms.data.aws_caller_identity.current[0]: Read complete after 0s [id=<account-id>]
+aws_secretsmanager_secret.db["inventory"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/inventory/db-LIbaeK]
+data.aws_iam_roles.sso_admin: Read complete after 1s [id=us-east-1]
+aws_secretsmanager_secret.db["orders"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/orders/db-K7NiFW]
+aws_secretsmanager_secret.db["fulfillment"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/fulfillment/db-E903c9]
+module.eks.data.aws_iam_policy_document.assume_role_policy[0]: Reading...
+module.eks.data.aws_iam_policy_document.assume_role_policy[0]: Read complete after 0s [id=2830595799]
+module.vpc.aws_vpc.this[0]: Refreshing state... [id=vpc-0ca9d045372e22e09]
+module.eks.data.aws_caller_identity.current[0]: Reading...
+module.eks.aws_cloudwatch_log_group.this[0]: Refreshing state... [id=/aws/eks/ticketdrop/cluster]
+module.karpenter.data.aws_region.current[0]: Reading...
+module.karpenter.data.aws_region.current[0]: Read complete after 0s [id=us-east-1]
+module.karpenter.data.aws_caller_identity.current[0]: Reading...
+module.eks.data.aws_partition.current[0]: Reading...
+module.eks.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+aws_sns_topic.events: Refreshing state... [id=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events]
+module.karpenter.data.aws_partition.current[0]: Reading...
+module.karpenter.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.karpenter.data.aws_service_principal.ec2[0]: Reading...
+module.karpenter.data.aws_service_principal.ec2[0]: Read complete after 0s [id=ec2.us-east-1.amazonaws.com]
+module.eks.module.eks_managed_node_group["system"].aws_iam_role.this[0]: Refreshing state... [id=system-eks-node-group-b5604fa69f078ef8786dcb500c]
+aws_iam_role.pod["scheduler"]: Refreshing state... [id=ticketdrop-pod-scheduler]
+module.eks.data.aws_caller_identity.current[0]: Read complete after 0s [id=<account-id>]
+aws_iam_role.pod["inventory"]: Refreshing state... [id=ticketdrop-pod-inventory]
+aws_iam_role.pod["notifications"]: Refreshing state... [id=ticketdrop-pod-notifications]
+aws_iam_role.pod["fulfillment"]: Refreshing state... [id=ticketdrop-pod-fulfillment]
+module.karpenter.data.aws_caller_identity.current[0]: Read complete after 0s [id=<account-id>]
+aws_iam_role.pod["catalog"]: Refreshing state... [id=ticketdrop-pod-catalog]
+aws_iam_role.pod["payments"]: Refreshing state... [id=ticketdrop-pod-payments]
+aws_iam_role.pod["orders"]: Refreshing state... [id=ticketdrop-pod-orders]
+module.eks.aws_iam_role.this[0]: Refreshing state... [id=ticketdrop-cluster-5a6818821d614ce8af60093827]
+aws_sqs_queue.events["payments"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events]
+aws_sqs_queue.events["inventory"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events]
+aws_sqs_queue.events["orders"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events]
+aws_sqs_queue.events["notifications"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events]
+aws_sqs_queue.events["fulfillment"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events]
+module.eks.data.aws_iam_session_context.current[0]: Reading...
+aws_secretsmanager_secret_version.db["inventory"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/inventory/db-LIbaeK|terraform-dMTqqvTwshBBMc8Ur3Ox4c9rzm]
+aws_secretsmanager_secret_version.db["scheduler"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/scheduler/db-ECsAyS|terraform-iFKxPeOd7tuDe8aT6J6OKKhO5P]
+aws_secretsmanager_secret_version.db["catalog"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/catalog/db-j5BZjW|terraform-69imBpGtFb7F3FNiyjnBK6j6AP]
+module.eks.data.aws_iam_session_context.current[0]: Read complete after 0s [id=arn:aws:sts::<account-id>:assumed-role/AWSReservedSSO_AdministratorAccess_<suffix>/Jose-temp-IAM-user]
+aws_secretsmanager_secret_version.db["orders"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/orders/db-K7NiFW|terraform-luKV0UL3bPJMj0JphTXuQNggHR]
+aws_secretsmanager_secret_version.db["fulfillment"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/fulfillment/db-E903c9|terraform-WOujRpcAs40NVYRczKAYkyCspx]
+aws_secretsmanager_secret_version.db["payments"]: Refreshing state... [id=arn:aws:secretsmanager:us-east-1:<account-id>:secret:ticketdrop/payments/db-dSmNOQ|terraform-Jtup5dYvXOhcw45F91rct9KTvQ]
+module.karpenter.data.aws_iam_policy_document.node_assume_role[0]: Reading...
+module.karpenter.data.aws_iam_policy_document.node_assume_role[0]: Read complete after 0s [id=2560088296]
+module.eks.aws_iam_role_policy_attachment.this["AmazonEKSClusterPolicy"]: Refreshing state... [id=ticketdrop-cluster-5a6818821d614ce8af60093827/arn:aws:iam::aws:policy/AmazonEKSClusterPolicy]
+module.eks.module.kms.data.aws_iam_policy_document.this[0]: Reading...
+module.eks.module.kms.data.aws_iam_policy_document.this[0]: Read complete after 0s [id=4056796510]
+data.aws_iam_policy_document.topic_to_queue["fulfillment"]: Reading...
+data.aws_iam_policy_document.topic_to_queue["fulfillment"]: Read complete after 0s [id=353960051]
+data.aws_iam_policy_document.topic_to_queue["notifications"]: Reading...
+data.aws_iam_policy_document.topic_to_queue["inventory"]: Reading...
+data.aws_iam_policy_document.topic_to_queue["notifications"]: Read complete after 0s [id=1486391781]
+data.aws_iam_policy_document.topic_to_queue["inventory"]: Read complete after 0s [id=2179007224]
+data.aws_iam_policy_document.topic_to_queue["orders"]: Reading...
+data.aws_iam_policy_document.topic_to_queue["payments"]: Reading...
+data.aws_iam_policy_document.topic_to_queue["orders"]: Read complete after 0s [id=3047162152]
+data.aws_iam_policy_document.topic_to_queue["payments"]: Read complete after 0s [id=851700311]
+data.aws_iam_policy_document.pod["fulfillment"]: Reading...
+data.aws_iam_policy_document.pod["orders"]: Reading...
+data.aws_iam_policy_document.pod["fulfillment"]: Read complete after 0s [id=2293747639]
+data.aws_iam_policy_document.pod["orders"]: Read complete after 0s [id=3762208378]
+data.aws_iam_policy_document.pod["notifications"]: Reading...
+data.aws_iam_policy_document.pod["inventory"]: Reading...
+data.aws_iam_policy_document.pod["notifications"]: Read complete after 0s [id=2492021917]
+data.aws_iam_policy_document.pod["inventory"]: Read complete after 0s [id=3634857120]
+data.aws_iam_policy_document.pod["payments"]: Reading...
+data.aws_iam_policy_document.pod["catalog"]: Reading...
+data.aws_iam_policy_document.pod["payments"]: Read complete after 0s [id=3947773423]
+data.aws_iam_policy_document.pod["catalog"]: Read complete after 0s [id=2785771309]
+aws_sqs_queue_redrive_allow_policy.dlq["inventory"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events-dlq]
+data.aws_iam_policy_document.pod["scheduler"]: Reading...
+data.aws_iam_policy_document.pod["scheduler"]: Read complete after 0s [id=3796107623]
+aws_sqs_queue_redrive_allow_policy.dlq["notifications"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events-dlq]
+aws_sqs_queue_redrive_allow_policy.dlq["payments"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events-dlq]
+aws_sqs_queue_redrive_allow_policy.dlq["fulfillment"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events-dlq]
+aws_sqs_queue_redrive_allow_policy.dlq["orders"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events-dlq]
+module.eks.module.kms.aws_kms_key.this[0]: Refreshing state... [id=fdd0cd56-f8a1-4ee6-8b10-106cad1257d2]
+module.eks.module.eks_managed_node_group["system"].aws_iam_role_policy_attachment.this["AmazonEC2ContainerRegistryReadOnly"]: Refreshing state... [id=system-eks-node-group-b5604fa69f078ef8786dcb500c/arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly]
+module.eks.module.eks_managed_node_group["system"].aws_iam_role_policy_attachment.this["AmazonEKSWorkerNodePolicy"]: Refreshing state... [id=system-eks-node-group-b5604fa69f078ef8786dcb500c/arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy]
+module.eks.module.eks_managed_node_group["system"].aws_iam_role_policy_attachment.this["AmazonEKS_CNI_Policy"]: Refreshing state... [id=system-eks-node-group-b5604fa69f078ef8786dcb500c/arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy]
+aws_sqs_queue_policy.events["payments"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events]
+aws_sqs_queue_policy.events["fulfillment"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events]
+aws_sqs_queue_policy.events["inventory"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events]
+aws_sqs_queue_policy.events["notifications"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events]
+aws_sqs_queue_policy.events["orders"]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events]
+ephemeral.random_password.db["inventory"]: Closing...
+ephemeral.random_password.db["inventory"]: Closing complete after 0s
+ephemeral.random_password.db["fulfillment"]: Closing...
+ephemeral.random_password.db["fulfillment"]: Closing complete after 0s
+ephemeral.random_password.db["scheduler"]: Closing...
+ephemeral.random_password.db["scheduler"]: Closing complete after 0s
+ephemeral.random_password.db["orders"]: Closing...
+ephemeral.random_password.db["orders"]: Closing complete after 0s
+ephemeral.random_password.db["catalog"]: Closing...
+ephemeral.random_password.db["catalog"]: Closing complete after 0s
+ephemeral.random_password.db["payments"]: Closing...
+ephemeral.random_password.db["payments"]: Closing complete after 0s
+aws_iam_role_policy.pod["notifications"]: Refreshing state... [id=ticketdrop-pod-notifications:notifications]
+aws_iam_role_policy.pod["scheduler"]: Refreshing state... [id=ticketdrop-pod-scheduler:scheduler]
+aws_iam_role_policy.pod["orders"]: Refreshing state... [id=ticketdrop-pod-orders:orders]
+aws_iam_role_policy.pod["fulfillment"]: Refreshing state... [id=ticketdrop-pod-fulfillment:fulfillment]
+aws_iam_role_policy.pod["payments"]: Refreshing state... [id=ticketdrop-pod-payments:payments]
+aws_iam_role_policy.pod["inventory"]: Refreshing state... [id=ticketdrop-pod-inventory:inventory]
+aws_iam_role_policy.pod["catalog"]: Refreshing state... [id=ticketdrop-pod-catalog:catalog]
+aws_sns_topic_subscription.events["orders"]: Refreshing state... [id=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events:fb0d7d45-929b-4a02-aa7d-02b9a0fa3698]
+aws_sns_topic_subscription.events["fulfillment"]: Refreshing state... [id=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events:a2ea9879-eae4-40f1-8069-076302fd146c]
+aws_sns_topic_subscription.events["inventory"]: Refreshing state... [id=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events:524a3f82-2cac-4e7f-827c-645805a48888]
+aws_sns_topic_subscription.events["payments"]: Refreshing state... [id=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events:3c898083-34bb-42b3-8a25-b4262cb8bf79]
+aws_sns_topic_subscription.events["notifications"]: Refreshing state... [id=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events:050485ac-fd53-423b-8acc-a3494af3495d]
+module.vpc.aws_default_route_table.default[0]: Refreshing state... [id=rtb-02cb2c2e314341dc5]
+module.vpc.aws_default_network_acl.this[0]: Refreshing state... [id=acl-0ed584a3fe4440c45]
+module.vpc.aws_default_security_group.this[0]: Refreshing state... [id=sg-0d8a2c6532eeccb3e]
+module.vpc.aws_route_table.public[0]: Refreshing state... [id=rtb-0dbb07abce445fa01]
+module.vpc.aws_subnet.private[0]: Refreshing state... [id=subnet-02f7fdacd0fa223fe]
+module.vpc.aws_subnet.private[2]: Refreshing state... [id=subnet-0e9de1b3431bc1983]
+module.vpc.aws_subnet.private[1]: Refreshing state... [id=subnet-00daadfb8a90b5040]
+module.vpc.aws_route_table.private[0]: Refreshing state... [id=rtb-04f91a2b9b5bfb9e5]
+module.vpc.aws_subnet.public[1]: Refreshing state... [id=subnet-0de1fb9e27e79da2e]
+module.vpc.aws_subnet.public[2]: Refreshing state... [id=subnet-062fadc95d3739757]
+module.vpc.aws_subnet.public[0]: Refreshing state... [id=subnet-083cc68e8ad41c2ee]
+module.vpc.aws_internet_gateway.this[0]: Refreshing state... [id=igw-04802345468f6c241]
+module.eks.module.kms.aws_kms_alias.this["cluster"]: Refreshing state... [id=alias/eks/ticketdrop]
+module.eks.aws_security_group.cluster[0]: Refreshing state... [id=sg-0c25c3b254127ca3e]
+module.eks.aws_security_group.node[0]: Refreshing state... [id=sg-09c58a14529686af7]
+module.eks.aws_iam_policy.cluster_encryption[0]: Refreshing state... [id=arn:aws:iam::<account-id>:policy/ticketdrop-cluster-ClusterEncryption5eeae4bda7fe2d4a18a4bc9d9c]
+aws_vpc_endpoint.s3: Refreshing state... [id=vpce-04b5e7c7e996b08b6]
+module.vpc.aws_route_table_association.private[0]: Refreshing state... [id=rtbassoc-0ff44c343c76b2a31]
+module.vpc.aws_route_table_association.private[2]: Refreshing state... [id=rtbassoc-08241f9165d9052ad]
+module.vpc.aws_route_table_association.private[1]: Refreshing state... [id=rtbassoc-09a8b1692f42d3a2e]
+module.vpc.aws_eip.nat[0]: Refreshing state... [id=eipalloc-060a8af261d27d655]
+module.vpc.aws_route.public_internet_gateway[0]: Refreshing state... [id=r-rtb-0dbb07abce445fa011080289494]
+module.vpc.aws_route_table_association.public[0]: Refreshing state... [id=rtbassoc-010aed4b667303971]
+module.vpc.aws_route_table_association.public[2]: Refreshing state... [id=rtbassoc-01ddf5aca8486af75]
+module.vpc.aws_route_table_association.public[1]: Refreshing state... [id=rtbassoc-0142c223ccacc45e0]
+module.eks.aws_security_group_rule.node["ingress_self_all"]: Refreshing state... [id=sgrule-555915127]
+module.eks.aws_security_group_rule.node["ingress_self_coredns_udp"]: Refreshing state... [id=sgrule-1557487917]
+module.eks.aws_security_group_rule.node["ingress_cluster_10251_webhook"]: Refreshing state... [id=sgrule-2576962349]
+module.eks.aws_security_group_rule.node["egress_all"]: Refreshing state... [id=sgrule-454470120]
+module.eks.aws_security_group_rule.node["ingress_cluster_443"]: Refreshing state... [id=sgrule-3105385505]
+module.eks.aws_security_group_rule.node["ingress_cluster_6443_webhook"]: Refreshing state... [id=sgrule-1474667041]
+module.eks.aws_security_group_rule.node["ingress_cluster_kubelet"]: Refreshing state... [id=sgrule-2916090710]
+module.eks.aws_security_group_rule.node["ingress_cluster_8443_webhook"]: Refreshing state... [id=sgrule-1153015296]
+module.eks.aws_security_group_rule.node["ingress_nodes_ephemeral"]: Refreshing state... [id=sgrule-3553599093]
+module.eks.aws_security_group_rule.node["ingress_cluster_9443_webhook"]: Refreshing state... [id=sgrule-538488267]
+module.eks.aws_security_group_rule.node["ingress_cluster_4443_webhook"]: Refreshing state... [id=sgrule-2661795255]
+module.eks.aws_security_group_rule.node["ingress_self_coredns_tcp"]: Refreshing state... [id=sgrule-4169843394]
+module.eks.aws_security_group_rule.cluster["ingress_nodes_443"]: Refreshing state... [id=sgrule-3255863111]
+module.eks.aws_iam_role_policy_attachment.cluster_encryption[0]: Refreshing state... [id=ticketdrop-cluster-5a6818821d614ce8af60093827/arn:aws:iam::<account-id>:policy/ticketdrop-cluster-ClusterEncryption5eeae4bda7fe2d4a18a4bc9d9c]
+module.vpc.aws_nat_gateway.this[0]: Refreshing state... [id=nat-02478071acf8d51f1]
+module.vpc.aws_route.private_nat_gateway[0]: Refreshing state... [id=r-rtb-04f91a2b9b5bfb9e51080289494]
+module.eks.aws_eks_cluster.this[0]: Refreshing state... [id=ticketdrop]
+module.eks.time_sleep.this[0]: Refreshing state... [id=2026-11-28T09:36:38Z]
+module.eks.data.aws_eks_addon_version.this["coredns"]: Reading...
+module.eks.aws_eks_access_entry.this["sso_admin"]: Refreshing state... [id=ticketdrop:arn:aws:iam::<account-id>:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_<suffix>]
+module.eks.data.aws_eks_addon_version.this["vpc-cni"]: Reading...
+module.eks.data.aws_eks_addon_version.this["kube-proxy"]: Reading...
+module.eks.data.aws_eks_addon_version.this["eks-pod-identity-agent"]: Reading...
+module.eks.module.eks_managed_node_group["system"].module.user_data.null_resource.validate_cluster_service_cidr: Refreshing state... [id=6029306564571227276]
+module.eks.module.eks_managed_node_group["system"].data.aws_ssm_parameter.ami[0]: Reading...
+module.eks.module.eks_managed_node_group["system"].aws_launch_template.this[0]: Refreshing state... [id=lt-039c94c799c6ebd4d]
+module.eks.data.aws_eks_addon_version.this["eks-pod-identity-agent"]: Read complete after 0s [id=eks-pod-identity-agent]
+module.eks.data.aws_eks_addon_version.this["vpc-cni"]: Read complete after 0s [id=vpc-cni]
+module.eks.data.aws_eks_addon_version.this["kube-proxy"]: Read complete after 0s [id=kube-proxy]
+module.eks.data.aws_eks_addon_version.this["coredns"]: Read complete after 0s [id=coredns]
+module.eks.aws_eks_addon.before_compute["vpc-cni"]: Refreshing state... [id=ticketdrop:vpc-cni]
+module.eks.aws_eks_addon.before_compute["eks-pod-identity-agent"]: Refreshing state... [id=ticketdrop:eks-pod-identity-agent]
+module.eks.aws_eks_access_policy_association.this["sso_admin_admin"]: Refreshing state... [id=ticketdrop#arn:aws:iam::<account-id>:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_<suffix>#arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy]
+aws_eks_pod_identity_association.pod["scheduler"]: Refreshing state... [id=a-qjqhztivhdyaggtyd]
+aws_eks_pod_identity_association.pod["notifications"]: Refreshing state... [id=a-79upq0imiywxeoih3]
+aws_eks_pod_identity_association.pod["fulfillment"]: Refreshing state... [id=a-zqfn0spnlrkwq0gtg]
+aws_eks_pod_identity_association.pod["orders"]: Refreshing state... [id=a-daypmylvhlrucxl4r]
+aws_eks_pod_identity_association.pod["catalog"]: Refreshing state... [id=a-zfr9xcuy4iawixgg0]
+aws_eks_pod_identity_association.pod["payments"]: Refreshing state... [id=a-nf8yyqxkfednjqvnv]
+aws_eks_pod_identity_association.pod["inventory"]: Refreshing state... [id=a-1ps8vxatxmur1rzys]
+module.karpenter.aws_cloudwatch_event_rule.this["instance_state_change"]: Refreshing state... [id=KarpenterInstanceStateChange-f73bc9e44ef5f3322d7f7994f7]
+module.karpenter.aws_cloudwatch_event_rule.this["health_event"]: Refreshing state... [id=KarpenterHealthEvent-7d69313b14d264d5d760f59c51]
+module.eks.module.eks_managed_node_group["system"].data.aws_ssm_parameter.ami[0]: Read complete after 1s [id=/aws/service/eks/optimized-ami/1.36/amazon-linux-2023/arm64/standard/recommended/release_version]
+module.karpenter.aws_cloudwatch_event_rule.this["capacity_reservation_interruption"]: Refreshing state... [id=KarpenterCRInterruption-97c54d55ce09617e9e38efbf3d]
+module.karpenter.data.aws_iam_policy_document.controller_assume_role[0]: Reading...
+module.karpenter.aws_cloudwatch_event_rule.this["spot_interrupt"]: Refreshing state... [id=KarpenterSpotInterrupt-acbb7de3962ff1158c9bd20533]
+module.karpenter.aws_cloudwatch_event_rule.this["instance_rebalance"]: Refreshing state... [id=KarpenterInstanceRebalance-0dd59beafcc18c936e0f0e196c]
+module.karpenter.data.aws_iam_policy_document.controller_assume_role[0]: Read complete after 0s [id=148955103]
+module.karpenter.aws_iam_role.controller[0]: Refreshing state... [id=ticketdrop-karpenter]
+module.karpenter.aws_iam_role.node[0]: Refreshing state... [id=ticketdrop-karpenter-node]
+module.karpenter.aws_sqs_queue.this[0]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/ticketdrop-karpenter]
+module.eks.module.eks_managed_node_group["system"].aws_eks_node_group.this[0]: Refreshing state... [id=ticketdrop:system-5a1f7bfdc85df425dfaf7d6254]
+module.karpenter.data.aws_iam_policy_document.queue[0]: Reading...
+module.eks.aws_eks_addon.this["coredns"]: Refreshing state... [id=ticketdrop:coredns]
+module.eks.aws_eks_addon.this["kube-proxy"]: Refreshing state... [id=ticketdrop:kube-proxy]
+module.karpenter.data.aws_iam_policy_document.queue[0]: Read complete after 0s [id=4282644116]
+module.karpenter.aws_sqs_queue_policy.this[0]: Refreshing state... [id=https://sqs.us-east-1.amazonaws.com/<account-id>/ticketdrop-karpenter]
+module.karpenter.aws_eks_pod_identity_association.karpenter[0]: Refreshing state... [id=a-lpfgbpajwwnko9uvu]
+module.karpenter.aws_eks_access_entry.node[0]: Refreshing state... [id=ticketdrop:arn:aws:iam::<account-id>:role/ticketdrop-karpenter-node]
+module.karpenter.aws_iam_role_policy_attachment.node["AmazonEKS_CNI_Policy"]: Refreshing state... [id=ticketdrop-karpenter-node/arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy]
+module.karpenter.aws_iam_role_policy_attachment.node["AmazonEC2ContainerRegistryPullOnly"]: Refreshing state... [id=ticketdrop-karpenter-node/arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly]
+module.karpenter.aws_iam_role_policy_attachment.node["AmazonEKSWorkerNodePolicy"]: Refreshing state... [id=ticketdrop-karpenter-node/arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy]
+module.karpenter.data.aws_iam_policy_document.controller[0]: Reading...
+module.karpenter.data.aws_iam_policy_document.controller[0]: Read complete after 0s [id=1790832497]
+module.karpenter.aws_iam_policy.controller[0]: Refreshing state... [id=arn:aws:iam::<account-id>:policy/KarpenterController-61ca75d5d63d3b87b3407888a3]
+module.karpenter.aws_cloudwatch_event_target.this["instance_state_change"]: Refreshing state... [id=KarpenterInstanceStateChange-f73bc9e44ef5f3322d7f7994f7-KarpenterInterruptionQueueTarget]
+module.karpenter.aws_cloudwatch_event_target.this["health_event"]: Refreshing state... [id=KarpenterHealthEvent-7d69313b14d264d5d760f59c51-KarpenterInterruptionQueueTarget]
+module.karpenter.aws_cloudwatch_event_target.this["instance_rebalance"]: Refreshing state... [id=KarpenterInstanceRebalance-0dd59beafcc18c936e0f0e196c-KarpenterInterruptionQueueTarget]
+module.karpenter.aws_cloudwatch_event_target.this["capacity_reservation_interruption"]: Refreshing state... [id=KarpenterCRInterruption-97c54d55ce09617e9e38efbf3d-KarpenterInterruptionQueueTarget]
+module.karpenter.aws_cloudwatch_event_target.this["spot_interrupt"]: Refreshing state... [id=KarpenterSpotInterrupt-acbb7de3962ff1158c9bd20533-KarpenterInterruptionQueueTarget]
+module.karpenter.aws_iam_role_policy_attachment.controller[0]: Refreshing state... [id=ticketdrop-karpenter/arn:aws:iam::<account-id>:policy/KarpenterController-61ca75d5d63d3b87b3407888a3]
+
+Note: Objects have changed outside of Terraform
+
+Terraform detected the following changes made outside of Terraform since the
+last "terraform apply" which may have affected this plan:
+
+  # module.eks.module.eks_managed_node_group["system"].aws_eks_node_group.this[0] has changed
+  ~ resource "aws_eks_node_group" "this" {
+        id                     = "ticketdrop:system-5a1f7bfdc85df425dfaf7d6254"
+      + labels                 = {}
+        tags                   = {
+            "Name" = "system"
+        }
+        # (16 unchanged attributes hidden)
+
+        # (3 unchanged blocks hidden)
+    }
+
+
+Unless you have made equivalent changes to your configuration, or ignored the
+relevant attributes using ignore_changes, the following plan may include
+actions to undo or respond to these changes.
+
+─────────────────────────────────────────────────────────────────────────────
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+-/+ destroy and then create replacement
+
+Terraform will perform the following actions:
+
+  # module.eks.aws_eks_addon.this["coredns"] is tainted, so must be replaced
+-/+ resource "aws_eks_addon" "this" {
+      ~ arn                         = "arn:aws:eks:us-east-1:<account-id>:addon/ticketdrop/coredns/7cd110c2-cc38-764e-24af-ed37ead636f2" -> (known after apply)
+      + configuration_values        = (known after apply)
+      ~ created_at                  = "2026-11-28T09:38:53Z" -> (known after apply)
+      ~ id                          = "ticketdrop:coredns" -> (known after apply)
+      ~ modified_at                 = "2026-11-28T10:43:26Z" -> (known after apply)
+      - tags                        = {} -> null
+        # (9 unchanged attributes hidden)
+
+      ~ namespace_config (known after apply)
+      - namespace_config {
+          - namespace = "kube-system" -> null
+        }
+
+        # (1 unchanged block hidden)
+    }
+
+Plan: 1 to add, 0 to change, 1 to destroy.
+
+─────────────────────────────────────────────────────────────────────────────
+
+Saved the plan to: tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply "tfplan"
+Releasing state lock. This may take a few moments...
+ephemeral.random_password.db["orders"]: Opening...
+ephemeral.random_password.db["payments"]: Opening...
+ephemeral.random_password.db["inventory"]: Opening...
+ephemeral.random_password.db["fulfillment"]: Opening...
+ephemeral.random_password.db["catalog"]: Opening...
+ephemeral.random_password.db["scheduler"]: Opening...
+ephemeral.random_password.db["scheduler"]: Opening complete after 0s
+ephemeral.random_password.db["fulfillment"]: Opening complete after 0s
+ephemeral.random_password.db["inventory"]: Opening complete after 0s
+ephemeral.random_password.db["orders"]: Opening complete after 0s
+ephemeral.random_password.db["payments"]: Opening complete after 0s
+ephemeral.random_password.db["catalog"]: Opening complete after 0s
+ephemeral.random_password.db["catalog"]: Closing...
+ephemeral.random_password.db["catalog"]: Closing complete after 0s
+ephemeral.random_password.db["scheduler"]: Closing...
+ephemeral.random_password.db["scheduler"]: Closing complete after 0s
+ephemeral.random_password.db["fulfillment"]: Closing...
+ephemeral.random_password.db["fulfillment"]: Closing complete after 0s
+ephemeral.random_password.db["inventory"]: Closing...
+ephemeral.random_password.db["inventory"]: Closing complete after 0s
+ephemeral.random_password.db["orders"]: Closing...
+ephemeral.random_password.db["orders"]: Closing complete after 0s
+ephemeral.random_password.db["payments"]: Closing...
+ephemeral.random_password.db["payments"]: Closing complete after 0s
+module.eks.aws_eks_addon.this["coredns"]: Destroying... [id=ticketdrop:coredns]
+module.eks.aws_eks_addon.this["coredns"]: Destruction complete after 4s
+module.eks.aws_eks_addon.this["coredns"]: Creating...
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [00m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [00m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [00m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [00m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [00m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [01m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [01m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [01m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [01m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [01m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [01m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [02m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [02m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [02m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [02m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [02m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [02m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [03m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [03m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [03m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [03m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [03m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [03m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [04m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [04m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [04m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [04m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [04m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [04m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [05m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [05m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [05m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [05m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [05m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [05m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [06m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [06m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [06m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [06m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [06m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [06m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [07m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [07m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [07m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [07m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [07m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [07m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [08m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [08m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [08m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [08m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [08m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [08m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [09m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [09m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [09m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [09m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [09m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [09m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [10m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [10m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [10m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [10m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [10m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [10m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [11m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [11m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [11m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [11m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [11m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [11m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [12m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [12m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [12m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [12m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [12m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [12m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [13m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [13m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [13m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [13m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [13m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [13m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [14m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [14m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [14m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [14m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [14m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [14m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [15m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [15m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [15m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [15m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [15m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [15m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [16m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [16m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [16m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [16m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [16m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [16m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [17m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [17m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [17m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [17m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [17m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [17m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [18m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [18m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [18m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [18m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [18m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [18m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [19m00s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [19m10s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [19m20s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [19m30s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [19m40s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [19m50s elapsed]
+module.eks.aws_eks_addon.this["coredns"]: Still creating... [20m00s elapsed]
+╷
+│ Warning: Running terraform apply again will remove the kubernetes add-on and attempt to create it again effectively purging previous add-on configuration
+│ 
+│   with module.eks.aws_eks_addon.this["coredns"],
+│   on .terraform/modules/eks/main.tf line 829, in resource "aws_eks_addon" "this":
+│  829: resource "aws_eks_addon" "this" {
+│ 
+╵
+╷
+│ Error: waiting for EKS Add-On (ticketdrop:coredns) create: timeout while waiting for state to become 'ACTIVE' (last state: 'CREATING', timeout: 20m0s): operation error EKS: DescribeAddon, context deadline exceeded
+│ 
+│   with module.eks.aws_eks_addon.this["coredns"],
+│   on .terraform/modules/eks/main.tf line 829, in resource "aws_eks_addon" "this":
+│  829: resource "aws_eks_addon" "this" {
+│ 
+╵
+Releasing state lock. This may take a few moments...
+took 1247s

@@ -275,7 +275,7 @@ November 19, 2026: GitOps proof PR set orders' pool size to "10x". Lint passed, 
 
 ## Phase 4: AWS with Terraform
 
-Dates: <start> to <end>. Exit check: `make aws-up` gives Ready nodes, and
+Dates: November 23 to November 28, 2026. Exit check: `make aws-up` gives Ready nodes, and
 `make aws-down` leaves nothing billing. Both are timed.
 
 I did step 1 by hand, wrote the step 5 jobs, and ran every apply and destroy
