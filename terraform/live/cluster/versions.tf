@@ -11,9 +11,19 @@ terraform {
       source  = "hashicorp/cloudinit"
       version = "2.4.1"
     }
+    # CoreDNS's NetworkPolicy (coredns-policy.tf).
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "3.5.0"
+    }
     null = {
       source  = "hashicorp/null"
       version = "3.3.2"
+    }
+    # Ephemeral database passwords (secrets.tf).
+    random = {
+      source  = "hashicorp/random"
+      version = "3.9.1"
     }
     time = {
       source  = "hashicorp/time"

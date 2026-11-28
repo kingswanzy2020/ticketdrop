@@ -1,0 +1,336 @@
+Sat Nov 28 09:56:49 PM KST 2026
+++ aws sns list-topics --query 'Topics[?ends_with(TopicArn, '\'':ticketdrop-events'\'')].TopicArn' --output text
++ TOPIC=arn:aws:sns:us-east-1:<account-id>:ticketdrop-events
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test order.created' --message-attributes '{"event_type":{"DataType":"String","StringValue":"order.created"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test drop.opened' --message-attributes '{"event_type":{"DataType":"String","StringValue":"drop.opened"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test payment.succeeded' --message-attributes '{"event_type":{"DataType":"String","StringValue":"payment.succeeded"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test payment.failed' --message-attributes '{"event_type":{"DataType":"String","StringValue":"payment.failed"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test order.confirmed' --message-attributes '{"event_type":{"DataType":"String","StringValue":"order.confirmed"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test hold.expired' --message-attributes '{"event_type":{"DataType":"String","StringValue":"hold.expired"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test ticket.issued' --message-attributes '{"event_type":{"DataType":"String","StringValue":"ticket.issued"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test order.ticketed' --message-attributes '{"event_type":{"DataType":"String","StringValue":"order.ticketed"}}'
++ for t in order.created drop.opened payment.succeeded payment.failed order.confirmed hold.expired ticket.issued order.ticketed order.failed
++ aws sns publish --topic-arn arn:aws:sns:us-east-1:<account-id>:ticketdrop-events --message 'fanout-test order.failed' --message-attributes '{"event_type":{"DataType":"String","StringValue":"order.failed"}}'
++ sleep 5
++ for q in orders inventory payments fulfillment notifications
+++ aws sqs get-queue-url --queue-name orders-events --query QueueUrl --output text
++ u=https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events
++ got=
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "dcd569d8-d6db-4329-84f1-6599b73e6136",
+            "ReceiptHandle": "AQEBmIvmx5UiGpBoh95EUQS9pcbumFTrTgPpr6YfUtdQsFHH5LG0mxvnssW5A0f9ms/WZdWX9Ygq+8xc6QUpK9mN6/8P8aOZe1zGI5zpBlmHpy/25g/hfAnEdmeoWhS3dzKaKuj7krxQ4u0or5x5Qqqr0oD9O+RSnpK3yBU7uZPOC5+VSoQiRIbaJADE4XOkkuzj0UdYt1cP91hZVDyOSiE4PRDgV+A5Nn0qWjD6hyazjWsAYB8lOJvvlRsDCj3W8e1VEt4FwTaq2iZsoerzjzHVe3KvW4KGAX5ufFS3SZbRzkoCwFJ5o1DnafwxBxid89MO3s+3Ytk1+mB1A+2panfaNUhK7uACPAmV0O39+bZc2Th4gVGAIy0PPUhhxuK1sRSF8KhDgG4+HX5xx3vqQ35gjA==",
+            "MD5OfBody": "9f9154a24dc42f3101e5f462d62c92eb",
+            "Body": "fanout-test ticket.issued"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "dcd569d8-d6db-4329-84f1-6599b73e6136",
+            "ReceiptHandle": "AQEBmIvmx5UiGpBoh95EUQS9pcbumFTrTgPpr6YfUtdQsFHH5LG0mxvnssW5A0f9ms/WZdWX9Ygq+8xc6QUpK9mN6/8P8aOZe1zGI5zpBlmHpy/25g/hfAnEdmeoWhS3dzKaKuj7krxQ4u0or5x5Qqqr0oD9O+RSnpK3yBU7uZPOC5+VSoQiRIbaJADE4XOkkuzj0UdYt1cP91hZVDyOSiE4PRDgV+A5Nn0qWjD6hyazjWsAYB8lOJvvlRsDCj3W8e1VEt4FwTaq2iZsoerzjzHVe3KvW4KGAX5ufFS3SZbRzkoCwFJ5o1DnafwxBxid89MO3s+3Ytk1+mB1A+2panfaNUhK7uACPAmV0O39+bZc2Th4gVGAIy0PPUhhxuK1sRSF8KhDgG4+HX5xx3vqQ35gjA==",
+            "MD5OfBody": "9f9154a24dc42f3101e5f462d62c92eb",
+            "Body": "fanout-test ticket.issued"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' ticket.issued'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events --receipt-handle AQEBmIvmx5UiGpBoh95EUQS9pcbumFTrTgPpr6YfUtdQsFHH5LG0mxvnssW5A0f9ms/WZdWX9Ygq+8xc6QUpK9mN6/8P8aOZe1zGI5zpBlmHpy/25g/hfAnEdmeoWhS3dzKaKuj7krxQ4u0or5x5Qqqr0oD9O+RSnpK3yBU7uZPOC5+VSoQiRIbaJADE4XOkkuzj0UdYt1cP91hZVDyOSiE4PRDgV+A5Nn0qWjD6hyazjWsAYB8lOJvvlRsDCj3W8e1VEt4FwTaq2iZsoerzjzHVe3KvW4KGAX5ufFS3SZbRzkoCwFJ5o1DnafwxBxid89MO3s+3Ytk1+mB1A+2panfaNUhK7uACPAmV0O39+bZc2Th4gVGAIy0PPUhhxuK1sRSF8KhDgG4+HX5xx3vqQ35gjA==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "5e312154-81c9-48c8-b017-264f70fb3c2c",
+            "ReceiptHandle": "AQEBWDIpgEP900IuC69VUg7JHYxx39rNRVS/SbB3dH4nWsQ+r11XmO0fBW9TkE5nZepIoUOI7DqBEGO8UFE+fVIPpG8Mqt8cLHC0wP3qSrYQwvXtI8/g+20C+pJNvrLU2PoQ9AEC6W5A38nNUJT0KopOBqZygKiuHhUb8IOFE64V26hXsEN5inSntWoHGolZ1in/QMZeREG3/J4BQdEHXV0i9lttIliLsVa2r+/QvpAbNFoqjruSC87cAs9rkPxg23/TJXWc1fi7I0qj1rXABfFWavPC3/Y0ix0uq+SKqcHeIox3xlC7OcWV7+JP2nkuE6XFBBYm6ZulcM6ufGwVKonbU6H0GXEE5jcqZsY3l810udeNGVvZcuW5K5VAYX5m1Bcqm5Hanf1e4Thdd3L6/VgnWA==",
+            "MD5OfBody": "321f45be28b1042fc23777967ea1da3f",
+            "Body": "fanout-test payment.failed"
+        },
+        {
+            "MessageId": "173ddc4b-fb32-462b-86c6-1bd4d41d0b72",
+            "ReceiptHandle": "AQEBR2TIqsUXZIwcckCTE9Oqye/MxjJyT4kNrv/dWqljcCcu2U8InmnRlVy+yw+6SAnSalQ8uigscE+O3vzGv/vztpU1VpGfjH10qsJIrOZRct8ExdJjhsAdIZblcBjOK5snNr/p8iILSyrgxYwNb6UJCUoaYChby4MuzN+gug3JBmu7c5bKSMBtaZceYeKFSKiCDSaBKta6WQAzeEdtNJHXXrK338Ne9uNEBwr2ekjqrVUgXELpdqFbiDjQMNqPZUqblH6MSwSalPrCRzX+U6k2PfpSVKhmmrukknLjStTq2WMwBcs7kC9VeApP8PM+OzpLZeV6AVuHRoIItKd7BRwFMq4hbLEdPx/itd02ljK3zGz6UX+z8VWzdR6r2eD8pL9/al1TDcXoubF57RzbIZCZIg==",
+            "MD5OfBody": "879d93e56a22f4481a030545fe801ce2",
+            "Body": "fanout-test hold.expired"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "5e312154-81c9-48c8-b017-264f70fb3c2c",
+            "ReceiptHandle": "AQEBWDIpgEP900IuC69VUg7JHYxx39rNRVS/SbB3dH4nWsQ+r11XmO0fBW9TkE5nZepIoUOI7DqBEGO8UFE+fVIPpG8Mqt8cLHC0wP3qSrYQwvXtI8/g+20C+pJNvrLU2PoQ9AEC6W5A38nNUJT0KopOBqZygKiuHhUb8IOFE64V26hXsEN5inSntWoHGolZ1in/QMZeREG3/J4BQdEHXV0i9lttIliLsVa2r+/QvpAbNFoqjruSC87cAs9rkPxg23/TJXWc1fi7I0qj1rXABfFWavPC3/Y0ix0uq+SKqcHeIox3xlC7OcWV7+JP2nkuE6XFBBYm6ZulcM6ufGwVKonbU6H0GXEE5jcqZsY3l810udeNGVvZcuW5K5VAYX5m1Bcqm5Hanf1e4Thdd3L6/VgnWA==",
+            "MD5OfBody": "321f45be28b1042fc23777967ea1da3f",
+            "Body": "fanout-test payment.failed"
+        },
+        {
+            "MessageId": "173ddc4b-fb32-462b-86c6-1bd4d41d0b72",
+            "ReceiptHandle": "AQEBR2TIqsUXZIwcckCTE9Oqye/MxjJyT4kNrv/dWqljcCcu2U8InmnRlVy+yw+6SAnSalQ8uigscE+O3vzGv/vztpU1VpGfjH10qsJIrOZRct8ExdJjhsAdIZblcBjOK5snNr/p8iILSyrgxYwNb6UJCUoaYChby4MuzN+gug3JBmu7c5bKSMBtaZceYeKFSKiCDSaBKta6WQAzeEdtNJHXXrK338Ne9uNEBwr2ekjqrVUgXELpdqFbiDjQMNqPZUqblH6MSwSalPrCRzX+U6k2PfpSVKhmmrukknLjStTq2WMwBcs7kC9VeApP8PM+OzpLZeV6AVuHRoIItKd7BRwFMq4hbLEdPx/itd02ljK3zGz6UX+z8VWzdR6r2eD8pL9/al1TDcXoubF57RzbIZCZIg==",
+            "MD5OfBody": "879d93e56a22f4481a030545fe801ce2",
+            "Body": "fanout-test hold.expired"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' ticket.issued payment.failed
+hold.expired'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events --receipt-handle AQEBWDIpgEP900IuC69VUg7JHYxx39rNRVS/SbB3dH4nWsQ+r11XmO0fBW9TkE5nZepIoUOI7DqBEGO8UFE+fVIPpG8Mqt8cLHC0wP3qSrYQwvXtI8/g+20C+pJNvrLU2PoQ9AEC6W5A38nNUJT0KopOBqZygKiuHhUb8IOFE64V26hXsEN5inSntWoHGolZ1in/QMZeREG3/J4BQdEHXV0i9lttIliLsVa2r+/QvpAbNFoqjruSC87cAs9rkPxg23/TJXWc1fi7I0qj1rXABfFWavPC3/Y0ix0uq+SKqcHeIox3xlC7OcWV7+JP2nkuE6XFBBYm6ZulcM6ufGwVKonbU6H0GXEE5jcqZsY3l810udeNGVvZcuW5K5VAYX5m1Bcqm5Hanf1e4Thdd3L6/VgnWA==
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events --receipt-handle AQEBR2TIqsUXZIwcckCTE9Oqye/MxjJyT4kNrv/dWqljcCcu2U8InmnRlVy+yw+6SAnSalQ8uigscE+O3vzGv/vztpU1VpGfjH10qsJIrOZRct8ExdJjhsAdIZblcBjOK5snNr/p8iILSyrgxYwNb6UJCUoaYChby4MuzN+gug3JBmu7c5bKSMBtaZceYeKFSKiCDSaBKta6WQAzeEdtNJHXXrK338Ne9uNEBwr2ekjqrVUgXELpdqFbiDjQMNqPZUqblH6MSwSalPrCRzX+U6k2PfpSVKhmmrukknLjStTq2WMwBcs7kC9VeApP8PM+OzpLZeV6AVuHRoIItKd7BRwFMq4hbLEdPx/itd02ljK3zGz6UX+z8VWzdR6r2eD8pL9/al1TDcXoubF57RzbIZCZIg==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/orders-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m=
++ '[' -n '' ']'
+++ echo ticket.issued payment.failed hold.expired
+++ tr ' ' '\n'
+++ sort
+++ tr '\n' ' '
++ echo 'orders-events:hold.expired payment.failed ticket.issued '
+orders-events:hold.expired payment.failed ticket.issued 
++ for q in orders inventory payments fulfillment notifications
+++ aws sqs get-queue-url --queue-name inventory-events --query QueueUrl --output text
++ u=https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events
++ got=
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "a6ccfde4-cd10-45e8-85ab-fd206c9234d5",
+            "ReceiptHandle": "AQEBxwRl1jYekd6L9U9MFAnCcfoQYvstQ81FSu2gvLdyE158EKP+EtNwgECi/kQrlfo7gTc450bDZLLfTqHNRrlr6xqrHuB5khivMA8uDs4ykJ7hqtuRCzSAVI7nLVWJKvE8JmuqLW/rP/1s89CNwbebuDC1NeNp3H3s6s36tAatoPWx5pEzY8FlxlO9VhDAEieyJUoeKMR2OZ6JEuaC25RnC0tdLGf/N7gQnDPtLTo4anV3+QsBmHyHAdcR5wCagFRmKFYDHDxxhiIBO4jRiEseyYig48D1A6e0yEpbaWW07W9/eA7u6FTXRTIKodZPfG5VtoMfLnfiP4YgLPXZqGV/WDZHovi/Lz0AAHKB5gAEs3U2ilZnDIcrNhhVffJpCcznaBXuocscFnTRcv6JPfVD3A==",
+            "MD5OfBody": "321f45be28b1042fc23777967ea1da3f",
+            "Body": "fanout-test payment.failed"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "a6ccfde4-cd10-45e8-85ab-fd206c9234d5",
+            "ReceiptHandle": "AQEBxwRl1jYekd6L9U9MFAnCcfoQYvstQ81FSu2gvLdyE158EKP+EtNwgECi/kQrlfo7gTc450bDZLLfTqHNRrlr6xqrHuB5khivMA8uDs4ykJ7hqtuRCzSAVI7nLVWJKvE8JmuqLW/rP/1s89CNwbebuDC1NeNp3H3s6s36tAatoPWx5pEzY8FlxlO9VhDAEieyJUoeKMR2OZ6JEuaC25RnC0tdLGf/N7gQnDPtLTo4anV3+QsBmHyHAdcR5wCagFRmKFYDHDxxhiIBO4jRiEseyYig48D1A6e0yEpbaWW07W9/eA7u6FTXRTIKodZPfG5VtoMfLnfiP4YgLPXZqGV/WDZHovi/Lz0AAHKB5gAEs3U2ilZnDIcrNhhVffJpCcznaBXuocscFnTRcv6JPfVD3A==",
+            "MD5OfBody": "321f45be28b1042fc23777967ea1da3f",
+            "Body": "fanout-test payment.failed"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' payment.failed'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --receipt-handle AQEBxwRl1jYekd6L9U9MFAnCcfoQYvstQ81FSu2gvLdyE158EKP+EtNwgECi/kQrlfo7gTc450bDZLLfTqHNRrlr6xqrHuB5khivMA8uDs4ykJ7hqtuRCzSAVI7nLVWJKvE8JmuqLW/rP/1s89CNwbebuDC1NeNp3H3s6s36tAatoPWx5pEzY8FlxlO9VhDAEieyJUoeKMR2OZ6JEuaC25RnC0tdLGf/N7gQnDPtLTo4anV3+QsBmHyHAdcR5wCagFRmKFYDHDxxhiIBO4jRiEseyYig48D1A6e0yEpbaWW07W9/eA7u6FTXRTIKodZPfG5VtoMfLnfiP4YgLPXZqGV/WDZHovi/Lz0AAHKB5gAEs3U2ilZnDIcrNhhVffJpCcznaBXuocscFnTRcv6JPfVD3A==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "ac8b06a1-5c83-438c-83b7-b5ab15a13195",
+            "ReceiptHandle": "AQEBUiRzAg5HNl541Pt9cqbFx7tQyGu43629e0TuUAsDVOe6bm7l9VqnWnDSyGe4tHzEtzSXuxSRCtHUzrpLG6/OVfbB+k5Apamryw63SSW0/u4AzcOCuHT5idaGgru4+IM3WasCgfp1bEEOj+jg2+L4ns5St4+I6nBBVdN9PjPSPF+MqHACBKDlQFoAQeDBxfenRD8/6fPVa4Gjg6u+xP7Fv3tjTf1Q2Sm2MDB3Pro/bUMvORZ0MmQgJKDOW2wLnuoZJbYc9Jgz7ojQ81PDIoUYJvqsOqFmkD5ph+YbUh11rRPobGoqkOiy6FpGgCfyZTpJ5ab4NOPpFoZBonP3SmG9ZeCtUVA1Bnn7LMiIpK4Ke9zEm0EPHXkO1bOK85WQd83qvMKbLTmZa00k5kMPOAPpoA==",
+            "MD5OfBody": "8aec4cf5c1468f31689870a6b4fa1906",
+            "Body": "fanout-test payment.succeeded"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "ac8b06a1-5c83-438c-83b7-b5ab15a13195",
+            "ReceiptHandle": "AQEBUiRzAg5HNl541Pt9cqbFx7tQyGu43629e0TuUAsDVOe6bm7l9VqnWnDSyGe4tHzEtzSXuxSRCtHUzrpLG6/OVfbB+k5Apamryw63SSW0/u4AzcOCuHT5idaGgru4+IM3WasCgfp1bEEOj+jg2+L4ns5St4+I6nBBVdN9PjPSPF+MqHACBKDlQFoAQeDBxfenRD8/6fPVa4Gjg6u+xP7Fv3tjTf1Q2Sm2MDB3Pro/bUMvORZ0MmQgJKDOW2wLnuoZJbYc9Jgz7ojQ81PDIoUYJvqsOqFmkD5ph+YbUh11rRPobGoqkOiy6FpGgCfyZTpJ5ab4NOPpFoZBonP3SmG9ZeCtUVA1Bnn7LMiIpK4Ke9zEm0EPHXkO1bOK85WQd83qvMKbLTmZa00k5kMPOAPpoA==",
+            "MD5OfBody": "8aec4cf5c1468f31689870a6b4fa1906",
+            "Body": "fanout-test payment.succeeded"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' payment.failed payment.succeeded'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --receipt-handle AQEBUiRzAg5HNl541Pt9cqbFx7tQyGu43629e0TuUAsDVOe6bm7l9VqnWnDSyGe4tHzEtzSXuxSRCtHUzrpLG6/OVfbB+k5Apamryw63SSW0/u4AzcOCuHT5idaGgru4+IM3WasCgfp1bEEOj+jg2+L4ns5St4+I6nBBVdN9PjPSPF+MqHACBKDlQFoAQeDBxfenRD8/6fPVa4Gjg6u+xP7Fv3tjTf1Q2Sm2MDB3Pro/bUMvORZ0MmQgJKDOW2wLnuoZJbYc9Jgz7ojQ81PDIoUYJvqsOqFmkD5ph+YbUh11rRPobGoqkOiy6FpGgCfyZTpJ5ab4NOPpFoZBonP3SmG9ZeCtUVA1Bnn7LMiIpK4Ke9zEm0EPHXkO1bOK85WQd83qvMKbLTmZa00k5kMPOAPpoA==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "1c5fbb2f-a2cd-4730-a88f-ed97def46029",
+            "ReceiptHandle": "AQEBK7L8fklmZx/+7HKA4tiBhM1PT/cauAywTuvMMjucCivGcgI99Ugac6poM1wa2REPgy/5cYnIJsyx0fvuFtc6QIekQYy8ifrK3O13WCZ50/GulRq/RLvw1S7pw3SOSIo/kdxn9Is/04D/1GF/LjhQAuVY7HCp2GXQSrN2OTlsRCT35FprtYL3cpJR3+LtO57O5I0Do+z5EaoXZBAi4dvrYURRUC/Syqzh2fBKM2I1hSar0PVtqFko/CQPjI+cZ4YGtIGpM+GKO4jfvQP18b0rMT5O+MLlU3xEFkJTuIidKyEwsz1O4v+RondzxR6Ta8lxFJqrvmon6ARGm/JjGcELyiQyyZK7DxWf4Yew0wzYy9vhwtT5n+KzIn7oeL/1kTN+Wk9EEPuYv1tFgH5dt+YrKg==",
+            "MD5OfBody": "296a2f00dfdd9c467893091ecfe54a15",
+            "Body": "fanout-test drop.opened"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "1c5fbb2f-a2cd-4730-a88f-ed97def46029",
+            "ReceiptHandle": "AQEBK7L8fklmZx/+7HKA4tiBhM1PT/cauAywTuvMMjucCivGcgI99Ugac6poM1wa2REPgy/5cYnIJsyx0fvuFtc6QIekQYy8ifrK3O13WCZ50/GulRq/RLvw1S7pw3SOSIo/kdxn9Is/04D/1GF/LjhQAuVY7HCp2GXQSrN2OTlsRCT35FprtYL3cpJR3+LtO57O5I0Do+z5EaoXZBAi4dvrYURRUC/Syqzh2fBKM2I1hSar0PVtqFko/CQPjI+cZ4YGtIGpM+GKO4jfvQP18b0rMT5O+MLlU3xEFkJTuIidKyEwsz1O4v+RondzxR6Ta8lxFJqrvmon6ARGm/JjGcELyiQyyZK7DxWf4Yew0wzYy9vhwtT5n+KzIn7oeL/1kTN+Wk9EEPuYv1tFgH5dt+YrKg==",
+            "MD5OfBody": "296a2f00dfdd9c467893091ecfe54a15",
+            "Body": "fanout-test drop.opened"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' payment.failed payment.succeeded drop.opened'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --receipt-handle AQEBK7L8fklmZx/+7HKA4tiBhM1PT/cauAywTuvMMjucCivGcgI99Ugac6poM1wa2REPgy/5cYnIJsyx0fvuFtc6QIekQYy8ifrK3O13WCZ50/GulRq/RLvw1S7pw3SOSIo/kdxn9Is/04D/1GF/LjhQAuVY7HCp2GXQSrN2OTlsRCT35FprtYL3cpJR3+LtO57O5I0Do+z5EaoXZBAi4dvrYURRUC/Syqzh2fBKM2I1hSar0PVtqFko/CQPjI+cZ4YGtIGpM+GKO4jfvQP18b0rMT5O+MLlU3xEFkJTuIidKyEwsz1O4v+RondzxR6Ta8lxFJqrvmon6ARGm/JjGcELyiQyyZK7DxWf4Yew0wzYy9vhwtT5n+KzIn7oeL/1kTN+Wk9EEPuYv1tFgH5dt+YrKg==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/inventory-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m=
++ '[' -n '' ']'
+++ echo payment.failed payment.succeeded drop.opened
+++ tr ' ' '\n'
+++ sort
+++ tr '\n' ' '
++ echo 'inventory-events:drop.opened payment.failed payment.succeeded '
+inventory-events:drop.opened payment.failed payment.succeeded 
++ for q in orders inventory payments fulfillment notifications
+++ aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text
++ u=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events
++ got=
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "04b9fc7c-c87f-4668-96ae-9c0f1049242b",
+            "ReceiptHandle": "AQEB4uht2lZTsbEPBq3uLNAoBvR2+b0Dd1/zhFGTG2yNwRlyzn5Q5mhvMbp5wd1UO8E0AgHVwO8it82xJXcmZrUqXYagv5Zzaa1Nx3UypUvhC18//oHnJfW0dycVxKWpG0uup8KcUEWLm/19uA39Q8OGx+An8vEJEd5J3hZV3apbswy0OOAVAp9IJuzO6CttvGP3sSDFK1ieDYcrNq3ZtAh8+gLuc33eFkXO2/xsN55JpUi5cpO5Qjv65Ec/eiifTOpXD3w3QEwF2UDsh8BkffCoANVMVLO518wDED8lAKGUuxzPM7WsOu6btK4m/TNmnLNB4KWem2Is9rroc14HT42LCw4gKTcrLQ0bIwhYqW1/6VNfxlIb49t+WNdkX6QvHygDv5WOFaWYYDHIPMPDsM0R/A==",
+            "MD5OfBody": "f5d5d7a65dde1ab04622bd10f2a9c98f",
+            "Body": "fanout-test order.created"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "04b9fc7c-c87f-4668-96ae-9c0f1049242b",
+            "ReceiptHandle": "AQEB4uht2lZTsbEPBq3uLNAoBvR2+b0Dd1/zhFGTG2yNwRlyzn5Q5mhvMbp5wd1UO8E0AgHVwO8it82xJXcmZrUqXYagv5Zzaa1Nx3UypUvhC18//oHnJfW0dycVxKWpG0uup8KcUEWLm/19uA39Q8OGx+An8vEJEd5J3hZV3apbswy0OOAVAp9IJuzO6CttvGP3sSDFK1ieDYcrNq3ZtAh8+gLuc33eFkXO2/xsN55JpUi5cpO5Qjv65Ec/eiifTOpXD3w3QEwF2UDsh8BkffCoANVMVLO518wDED8lAKGUuxzPM7WsOu6btK4m/TNmnLNB4KWem2Is9rroc14HT42LCw4gKTcrLQ0bIwhYqW1/6VNfxlIb49t+WNdkX6QvHygDv5WOFaWYYDHIPMPDsM0R/A==",
+            "MD5OfBody": "f5d5d7a65dde1ab04622bd10f2a9c98f",
+            "Body": "fanout-test order.created"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' order.created'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events --receipt-handle AQEB4uht2lZTsbEPBq3uLNAoBvR2+b0Dd1/zhFGTG2yNwRlyzn5Q5mhvMbp5wd1UO8E0AgHVwO8it82xJXcmZrUqXYagv5Zzaa1Nx3UypUvhC18//oHnJfW0dycVxKWpG0uup8KcUEWLm/19uA39Q8OGx+An8vEJEd5J3hZV3apbswy0OOAVAp9IJuzO6CttvGP3sSDFK1ieDYcrNq3ZtAh8+gLuc33eFkXO2/xsN55JpUi5cpO5Qjv65Ec/eiifTOpXD3w3QEwF2UDsh8BkffCoANVMVLO518wDED8lAKGUuxzPM7WsOu6btK4m/TNmnLNB4KWem2Is9rroc14HT42LCw4gKTcrLQ0bIwhYqW1/6VNfxlIb49t+WNdkX6QvHygDv5WOFaWYYDHIPMPDsM0R/A==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m=
++ '[' -n '' ']'
+++ echo order.created
+++ tr ' ' '\n'
+++ sort
+++ tr '\n' ' '
++ echo 'payments-events:order.created '
+payments-events:order.created 
++ for q in orders inventory payments fulfillment notifications
+++ aws sqs get-queue-url --queue-name fulfillment-events --query QueueUrl --output text
++ u=https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events
++ got=
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "ce879a48-3b29-4715-9ad6-b7cd3b23fedd",
+            "ReceiptHandle": "AQEBXCXFMhM+KhoH0+Hod9LXPwSYaCwB9jWpKozjRJfRLnqbdBZgrqlo+FJrAaorgpAm+X9JpOKyoqc09hqt/avdwIGxSa1rRFvx/IQwwrYQfKo7BJOtRa44JwGOINZJ2iWMchjiv/QKf3z7ROSREau++Xg4L9oKFi29PTnun5tDwpZEmcVPC79S4ufHoTSxi/UZVGJZ/ro9ajyVz3emxiIQ6eTXS25TwckK2of769fF3KAfBwxZYROtJpP7KI4v5obXQAj24ASX2PFUt8yFr0xal6HmaG70kGNLMcYKw8aAxU8njppEr2BFjvr/3p51kZIgfIPGlytOEC+vZ8WipIsfwF36WWCc7bgMUMer/MRteHS4vhJxF5aqpLhW6u8TYeZ34cb0+Ap21mBAkkMsY6r4Fg==",
+            "MD5OfBody": "58cc3a9fcbf75b6eb531ea540d63debc",
+            "Body": "fanout-test order.confirmed"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "ce879a48-3b29-4715-9ad6-b7cd3b23fedd",
+            "ReceiptHandle": "AQEBXCXFMhM+KhoH0+Hod9LXPwSYaCwB9jWpKozjRJfRLnqbdBZgrqlo+FJrAaorgpAm+X9JpOKyoqc09hqt/avdwIGxSa1rRFvx/IQwwrYQfKo7BJOtRa44JwGOINZJ2iWMchjiv/QKf3z7ROSREau++Xg4L9oKFi29PTnun5tDwpZEmcVPC79S4ufHoTSxi/UZVGJZ/ro9ajyVz3emxiIQ6eTXS25TwckK2of769fF3KAfBwxZYROtJpP7KI4v5obXQAj24ASX2PFUt8yFr0xal6HmaG70kGNLMcYKw8aAxU8njppEr2BFjvr/3p51kZIgfIPGlytOEC+vZ8WipIsfwF36WWCc7bgMUMer/MRteHS4vhJxF5aqpLhW6u8TYeZ34cb0+Ap21mBAkkMsY6r4Fg==",
+            "MD5OfBody": "58cc3a9fcbf75b6eb531ea540d63debc",
+            "Body": "fanout-test order.confirmed"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' order.confirmed'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events --receipt-handle AQEBXCXFMhM+KhoH0+Hod9LXPwSYaCwB9jWpKozjRJfRLnqbdBZgrqlo+FJrAaorgpAm+X9JpOKyoqc09hqt/avdwIGxSa1rRFvx/IQwwrYQfKo7BJOtRa44JwGOINZJ2iWMchjiv/QKf3z7ROSREau++Xg4L9oKFi29PTnun5tDwpZEmcVPC79S4ufHoTSxi/UZVGJZ/ro9ajyVz3emxiIQ6eTXS25TwckK2of769fF3KAfBwxZYROtJpP7KI4v5obXQAj24ASX2PFUt8yFr0xal6HmaG70kGNLMcYKw8aAxU8njppEr2BFjvr/3p51kZIgfIPGlytOEC+vZ8WipIsfwF36WWCc7bgMUMer/MRteHS4vhJxF5aqpLhW6u8TYeZ34cb0+Ap21mBAkkMsY6r4Fg==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/fulfillment-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m=
++ '[' -n '' ']'
+++ echo order.confirmed
+++ tr ' ' '\n'
+++ sort
+++ tr '\n' ' '
++ echo 'fulfillment-events:order.confirmed '
+fulfillment-events:order.confirmed 
++ for q in orders inventory payments fulfillment notifications
+++ aws sqs get-queue-url --queue-name notifications-events --query QueueUrl --output text
++ u=https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events
++ got=
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "cd676abc-ed82-439b-8512-174ec82eab79",
+            "ReceiptHandle": "AQEBP33Fg3ZWlPzlZ5mBCyZmuZvFiB8fDEOeUr+IWxs+//P2Twnqg5SM5RrMnKeOEWlF2prcir4q8xAkvrAOTKj5zzjgrtfVfWwEQIimQ1jXmwUP5O5g0eUGEYhLxMuE8PtIUaJn3uyoYhHO2cEEJchHXzAoseza2MzR1N6bAEbUtrka2T0DZyxA8lrr54N8c2n7IL0X6/u8VpKC9r7cBZp+gbR9YtRtczLJnDR03q3jT616ztewDTULsWo44MZ5CAnqMmPxqRxKUZa1QPlf66Rb4CAhhgYk2JZ29AxuPIW6G55bK6QiSbVpFPxV16a2F7gxjBGq3dTRlpANaEgkbFe6kvi6+MrTRTZOtzv9GyaN3RGEj24EIHGPGIPsRXolob4zBe5yIHMBsJAI4e9B4ZERYw==",
+            "MD5OfBody": "3215faff7b354eb667999f9685a13aa6",
+            "Body": "fanout-test order.ticketed"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "cd676abc-ed82-439b-8512-174ec82eab79",
+            "ReceiptHandle": "AQEBP33Fg3ZWlPzlZ5mBCyZmuZvFiB8fDEOeUr+IWxs+//P2Twnqg5SM5RrMnKeOEWlF2prcir4q8xAkvrAOTKj5zzjgrtfVfWwEQIimQ1jXmwUP5O5g0eUGEYhLxMuE8PtIUaJn3uyoYhHO2cEEJchHXzAoseza2MzR1N6bAEbUtrka2T0DZyxA8lrr54N8c2n7IL0X6/u8VpKC9r7cBZp+gbR9YtRtczLJnDR03q3jT616ztewDTULsWo44MZ5CAnqMmPxqRxKUZa1QPlf66Rb4CAhhgYk2JZ29AxuPIW6G55bK6QiSbVpFPxV16a2F7gxjBGq3dTRlpANaEgkbFe6kvi6+MrTRTZOtzv9GyaN3RGEj24EIHGPGIPsRXolob4zBe5yIHMBsJAI4e9B4ZERYw==",
+            "MD5OfBody": "3215faff7b354eb667999f9685a13aa6",
+            "Body": "fanout-test order.ticketed"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' order.ticketed'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events --receipt-handle AQEBP33Fg3ZWlPzlZ5mBCyZmuZvFiB8fDEOeUr+IWxs+//P2Twnqg5SM5RrMnKeOEWlF2prcir4q8xAkvrAOTKj5zzjgrtfVfWwEQIimQ1jXmwUP5O5g0eUGEYhLxMuE8PtIUaJn3uyoYhHO2cEEJchHXzAoseza2MzR1N6bAEbUtrka2T0DZyxA8lrr54N8c2n7IL0X6/u8VpKC9r7cBZp+gbR9YtRtczLJnDR03q3jT616ztewDTULsWo44MZ5CAnqMmPxqRxKUZa1QPlf66Rb4CAhhgYk2JZ29AxuPIW6G55bK6QiSbVpFPxV16a2F7gxjBGq3dTRlpANaEgkbFe6kvi6+MrTRTZOtzv9GyaN3RGEj24EIHGPGIPsRXolob4zBe5yIHMBsJAI4e9B4ZERYw==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m='{
+    "Messages": [
+        {
+            "MessageId": "34771379-56e2-4823-8909-529e6a4e2468",
+            "ReceiptHandle": "AQEBk/O8Xxl1z3HXB3gubYrHxh2wE22W5F+kyxGe0sxWwNiORzVgJZqftXmUlALwuwZwuu31MOMv7sZJ4gNhNVd0roN6yp9LoySZ/jlNG+1/buM/Wgi806ifjGh/l1uugG67cGbxU9lDpNNJ8uKieUhUIt31Xv0KKMN4gm0fAaUd6AxnBKY9OcXFWRNy0FW0pxkxRR2aWhZJLvgidRPiERCpeHp+6KrSC9XBpRzEDThSUyZYXp8K98EZHinJMEbYYSvy03mmyUr+cVlC3xcujVfHKismRod0W4gD33FbsLqAhOA+aGqNqKbh8mjU9gHQM8n891OBDdQ27spn8ebsue91WWk2Yae6ZsKx8BE6doOJd/biyv4Bvt7a2eWHmADY2TQRK7ylkVCrIHTaiQ0blJ2VBA==",
+            "MD5OfBody": "b159e278bc603948cc52a292be4396ca",
+            "Body": "fanout-test order.failed"
+        }
+    ]
+}'
++ '[' -n '{
+    "Messages": [
+        {
+            "MessageId": "34771379-56e2-4823-8909-529e6a4e2468",
+            "ReceiptHandle": "AQEBk/O8Xxl1z3HXB3gubYrHxh2wE22W5F+kyxGe0sxWwNiORzVgJZqftXmUlALwuwZwuu31MOMv7sZJ4gNhNVd0roN6yp9LoySZ/jlNG+1/buM/Wgi806ifjGh/l1uugG67cGbxU9lDpNNJ8uKieUhUIt31Xv0KKMN4gm0fAaUd6AxnBKY9OcXFWRNy0FW0pxkxRR2aWhZJLvgidRPiERCpeHp+6KrSC9XBpRzEDThSUyZYXp8K98EZHinJMEbYYSvy03mmyUr+cVlC3xcujVfHKismRod0W4gD33FbsLqAhOA+aGqNqKbh8mjU9gHQM8n891OBDdQ27spn8ebsue91WWk2Yae6ZsKx8BE6doOJd/biyv4Bvt7a2eWHmADY2TQRK7ylkVCrIHTaiQ0blJ2VBA==",
+            "MD5OfBody": "b159e278bc603948cc52a292be4396ca",
+            "Body": "fanout-test order.failed"
+        }
+    ]
+}' ']'
+++ jq -r '.Messages[].Body | sub("fanout-test "; "")'
++ got=' order.ticketed order.failed'
+++ jq -r '.Messages[].ReceiptHandle'
++ for h in $(jq -r '.Messages[].ReceiptHandle' <<< "$m")
++ aws sqs delete-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events --receipt-handle AQEBk/O8Xxl1z3HXB3gubYrHxh2wE22W5F+kyxGe0sxWwNiORzVgJZqftXmUlALwuwZwuu31MOMv7sZJ4gNhNVd0roN6yp9LoySZ/jlNG+1/buM/Wgi806ifjGh/l1uugG67cGbxU9lDpNNJ8uKieUhUIt31Xv0KKMN4gm0fAaUd6AxnBKY9OcXFWRNy0FW0pxkxRR2aWhZJLvgidRPiERCpeHp+6KrSC9XBpRzEDThSUyZYXp8K98EZHinJMEbYYSvy03mmyUr+cVlC3xcujVfHKismRod0W4gD33FbsLqAhOA+aGqNqKbh8mjU9gHQM8n891OBDdQ27spn8ebsue91WWk2Yae6ZsKx8BE6doOJd/biyv4Bvt7a2eWHmADY2TQRK7ylkVCrIHTaiQ0blJ2VBA==
+++ aws sqs receive-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/notifications-events --max-number-of-messages 10 --wait-time-seconds 2 --output json
++ m=
++ '[' -n '' ']'
+++ echo order.ticketed order.failed
+++ tr ' ' '\n'
+++ sort
+++ tr '\n' ' '
++ echo 'notifications-events:order.failed order.ticketed '
+notifications-events:order.failed order.ticketed 

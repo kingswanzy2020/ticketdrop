@@ -1810,14 +1810,6 @@ DaemonSets take several of them; prefix delegation would raise that, and is
 left to Phase 5. CI scans only the amd64 images (DECISIONS 63), so the arm64
 ones that run here are not scanned.
 
-## 73. Standard vs. Strick Network Policy Enforcement
-
-**Decision.** Chose the standard network policy enforcement type, though the strict is available as -var network_policy_mode=strict from the terraform live cluster directory.  
-With the strict mode, every pod is denied from its first packet, so every namespace needs explicit allow rules, DNS included, or pods fail at startup. In standard, those same policies still apply after the first second or two.
-
-**Why.** 
-
-**Cost.** This means a new pod's traffic is unpoliced for about its first 1.5 seconds. That covers init containers and anything a service sends at startup.
 ## 74. NetworkPolicy is enforced in strict mode: every pod starts denied
 
 **Decision.** The VPC CNI runs with `NETWORK_POLICY_ENFORCING_MODE=strict`,
@@ -1839,11 +1831,93 @@ allow-DNS and their own allow rules in the chart, and `db.Connect` retries
 for a minute, so a blocked first second at startup is absorbed.
 
 **Cost.** Everything a pod needs must be allowed by a policy, in every
-namespace, not only `ticketdrop`. CoreDNS needs an ingress allow in
-`kube-system`, or DNS fails for every pod; that comes from AWS's
-documentation, since the strict probe called by IP and DNS under strict was
-not tested. The Phase 5 platform (Argo CD, Traefik, Karpenter, KEDA,
+namespace, not only `ticketdrop`. CoreDNS needs a policy before the cluster
+can finish, or its add-on never turns ACTIVE (TROUBLESHOOTING 24), so the
+cluster layer creates it, and with it the Kubernetes provider, which a plan
+of a running cluster must be able to call. The Phase 5 platform (Argo CD, Traefik, Karpenter, KEDA,
 cert-manager, external-dns) needs policies too, and Argo CD's must be
 installed with Argo CD itself, because without DNS and egress it cannot fetch
 the rest from Git. Any connection a pod makes in its first second or so
 fails, and must be retried. Pods on the host network are not affected.
+
+## 75. SNS and SQS are a copy of the goaws setup, with a 30-second visibility timeout and AWS-managed encryption
+
+**Decision.** `terraform/live/cluster/messaging.tf` builds what goaws stood in
+for: the topic `ticketdrop-events`, and for each of orders, inventory,
+payments, fulfillment and notifications a queue `<svc>-events`, its
+dead-letter queue `<svc>-events-dlq` (`maxReceiveCount` 3, kept 14 days, and
+redriven only from its own queue), and a subscription with raw delivery and
+the same `event_type` filter as `deploy/local/goaws.yaml`. The filters live
+in one map in `locals`. Each queue's policy lets only `sns.amazonaws.com`
+send to it, and only from this topic (`aws:SourceArn`). Visibility timeout
+30 seconds. The queues use SSE-SQS and the topic the AWS-managed key
+`alias/aws/sns`; Trivy's rule for a customer-managed key on the topic
+(AWS-0136, HIGH) is accepted with a reason.
+
+**Why.** Copying the local setup means the services change nothing but two
+environment variables, `EVENTS_TOPIC_ARN` and `EVENTS_QUEUE_URL`. 30 seconds
+stays above the services' default `CONSUMER_TIMEOUT` of 20, where goaws's 10
+was only for watching redeliveries quickly. SSE-SQS needs no key policy for
+SNS to deliver, and the AWS-managed SNS key needs none for publishers; a
+customer-managed key would add about $1 a month and policies, and protect
+nothing more here.
+
+**Cost.** The filters exist in two places, this map and `goaws.yaml`, and a
+new event type has to change both and `pkg/contracts`. A redelivery on AWS
+takes 30 seconds, not 10, so the drop check's waits will be longer here. The
+encryption keys are AWS's, so who may use them cannot be narrowed below "any
+principal in the account through SNS or SQS".
+
+## 76. Seven pod roles, each limited to its own queue and its own secret
+
+**Decision.** `pod-identity.tf` gives each service that touches AWS its own
+IAM role, handed to its pods by EKS Pod Identity (namespace `ticketdrop`,
+service account = the service's name):
+
+| Service | Publish to the topic | Its own queue | Its own database secret |
+|---|---|---|---|
+| catalog | yes | | yes |
+| orders, inventory, payments, fulfillment | yes | yes | yes |
+| notifications | | yes | |
+| scheduler | | | yes |
+
+The queue actions are `ReceiveMessage`, `DeleteMessage`,
+`ChangeMessageVisibility` and `GetQueueAttributes` (the last for KEDA). The
+secret actions are `GetSecretValue` and `DescribeSecret`. gateway and web get
+no role. The roles are named `ticketdrop-pod-<service>`. Karpenter's
+prerequisites come from the EKS module's `karpenter` submodule: its
+controller role (Pod Identity, `kube-system/karpenter`), its node role with an
+access entry, and its interruption queue, all with fixed names.
+
+**Why.** A compromised payments pod can then read only payments' queue and
+payments' password, not fulfillment's. The workbook said six roles; the
+scheduler makes seven, because it has a database and so a secret to read.
+Pod Identity trust names the service, not the cluster's OIDC provider, so a
+rebuilt cluster needs no change to the roles.
+
+**Cost.** Nine more roles to keep in step with the code: a service that
+starts calling a new AWS API fails with AccessDenied until its policy is
+widened. In strict NetworkPolicy mode (DECISIONS 74) the pods also need
+egress allowed to the Pod Identity agent (`169.254.170.23`, port 80) and to
+AWS on 443, or they get no credentials at all.
+
+## 77. Database passwords are written once, never stored in state, and deleted outright at destroy
+
+**Decision.** `secrets.tf` creates `ticketdrop/<service>/db` in Secrets
+Manager for catalog, orders, inventory, payments, fulfillment and scheduler.
+Each password is an `ephemeral "random_password"` (32 letters and digits)
+written to the write-only `secret_string_wo`, with
+`secret_string_wo_version = 1`. `recovery_window_in_days = 0`. The `random`
+provider is pinned at 3.9.1.
+
+**Why.** An ephemeral value and a write-only attribute keep the password out
+of the plan and out of the state file; the plan shows `secret_string_wo` as
+null. A recovery window of 0 deletes the secret at destroy, so the next
+`aws-up` can create the same name at once, where the default 7 days would
+block it and keep billing.
+
+**Cost.** Terraform cannot read the password back or notice it was changed
+in AWS; a new one is written only by raising `secret_string_wo_version`. A
+secret destroyed with a window of 0 cannot be recovered. Each cluster gets
+new passwords, so nothing that outlives the cluster may depend on them. $0.40
+per secret per month, prorated: about $0.003 an hour for the six.

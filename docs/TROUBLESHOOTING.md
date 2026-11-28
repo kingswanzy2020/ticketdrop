@@ -525,3 +525,32 @@ already denied all ingress, so they were blocked in either mode. The workbook
 now gives `web` an allow rule and denies egress to the probe pod instead.
 Evidence:
 [`fail-7-pod-traffic-blocked-across-nodes.txt`](evidence/phase-4/fail-7-pod-traffic-blocked-across-nodes.txt).
+
+## 24. Under strict mode the coredns add-on never turned ACTIVE, and the apply timed out after 20 minutes
+
+**Seen.** On 28 November 2026, step 8's apply (the first apply of a new
+cluster in strict mode) stopped with `waiting for EKS Add-On
+(ticketdrop:coredns) create: timeout while waiting for state to become
+'ACTIVE' (last state: 'CREATING', timeout: 20m0s)`. Everything else was
+created. Both CoreDNS pods were `Running` but `0/1` Ready, with 30 restarts,
+and logged `read udp 10.40.85.58:41995->10.40.0.2:53: i/o timeout` and
+`waiting for Kubernetes API before starting server`.
+
+**Cause.** In strict mode every pod that is not on the host network starts
+denied, and stays denied until a policy allows it (DECISIONS 74). On a new
+cluster CoreDNS is the only such pod, and nothing allowed it, so it could
+reach neither the API server nor the VPC resolver. Step 7 did not hit this
+because strict was switched on after CoreDNS was already running.
+
+**Fix.** `coredns-policy.tf` creates a NetworkPolicy for CoreDNS with the
+cluster: DNS in from every namespace, DNS out to the VPC resolver
+(10.40.0.2), and 443 out to the API server's service address (172.20.0.1).
+Applied by hand first, it turned both pods Ready within 30 seconds. They
+then resolved `sqs.us-east-1.amazonaws.com` and
+`kubernetes.default.svc.cluster.local`. Two narrower versions also worked,
+each tested by restarting the pods: without the API endpoints' VPC addresses,
+so the policy agent sees the service address before kube-proxy rewrites it;
+and without an ingress rule for kubelet's probes, which the agent lets
+through. The plan was then 2 to add and 1 to destroy: the policy, and the
+failed add-on, replaced. Evidence:
+[`fail-8-coredns-addon-timeout.txt`](evidence/phase-4/fail-8-coredns-addon-timeout.txt).

@@ -216,15 +216,20 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
       <li><b>Copy</b> copies the block as it is. Each block starts with the <code>cd</code> it needs, so it works from any terminal set up as below.</li>
       <li><b>Copy + save</b> appears on a block whose output is a capture still to take. It copies the same commands, wrapped so that the output goes into the file named beside it, with <code>date</code> first, each command shown above its output, and the account ID, AWS role IDs, the SSO role's suffix and your address (<code>$MY_IP</code>) masked. It refuses to overwrite a file that already has output in it, and says <code>NOT SAVED</code> when it does; an empty file is written over.</li>
       <li>Tags: <span class="tag bill">bills</span> starts something AWS charges for by the hour, <span class="tag kill">deletes</span> removes something, <span class="once">Only now</span> is a capture that can't be taken later.</li>
-      <li>Text in <code>&lt;angle brackets&gt;</code> is yours to fill in. <code>#</code> starts a comment.</li>
+      <li>The <code>#</code> line above each command says what it does and, where it matters, what it should print. Comments are ignored when pasted, so a block runs as it is. A loop has one comment, on its <code>for</code> line, for the whole loop.</li>
+      <li>Text in <code>&lt;angle brackets&gt;</code> is yours to fill in.</li>
       <li>Phases 5 to 9 are drafts, and so are their commands: names such as namespaces and release names are settled when the phase starts.</li>
     </ul>
   </div>
   <div class="cmds">
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">once per terminal, or once in ~/.bashrc</span><button type="button" data-copy>Copy</button></div><pre><code>export TD=~/Desktop/Personal-Lab/DevOps/ticketdrop
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">once per terminal, or once in ~/.bashrc</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Remember where the app repo is, so every block can cd there and save evidence into it</span>
+export TD=~/Desktop/Personal-Lab/DevOps/ticketdrop
+<span class="cm"># Remember where the GitOps repo is</span>
 export TDG=~/Desktop/Personal-Lab/DevOps/ticketdrop-gitops
+<span class="cm"># Make every aws command use your SSO profile, in us-east-1</span>
 export AWS_PROFILE=ticketdrop AWS_REGION=us-east-1
-export CLUSTER=ticketdrop    <span class="cm"># the EKS cluster's name, from Phase 4; change it if yours differs</span></code></pre></div>
+<span class="cm"># The EKS cluster's name, used from Phase 4 on; change it if yours differs</span>
+export CLUSTER=ticketdrop</code></pre></div>
   </div>
   <div class="prose">
     <h3>Asking Claude</h3>
@@ -238,30 +243,54 @@ export CLUSTER=ticketdrop    <span class="cm"># the EKS cluster's name, from Pha
     <h3>Everyday commands</h3>
   </div>
   <div class="cmds">
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">local stack, docker compose · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
-make up              <span class="cm"># shopfront http://localhost:8092, API :8090</span>
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">local stack, docker compose · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Build the nine images and start the compose stack: shopfront http://localhost:8092, API :8090</span>
+make up
+<span class="cm"># Show the stack's containers, then follow the services' logs (Ctrl-C to stop)</span>
 make ps; make logs
-make drop-check      <span class="cm"># ORDERS=600 CAPACITY=1000 KILL=payments|inventory|fulfillment</span>
-make outage-check    <span class="cm"># about 2 minutes</span>
-make demo-drop       <span class="cm"># CUSTOMERS=1000 CAPACITY=1000 ARRIVE=15</span>
-make down            <span class="cm"># deletes its volumes</span></code></pre></div>
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">Docker Desktop cluster · ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+<span class="cm"># Run a drop and prove nothing is oversold, lost or duplicated (ORDERS=600 CAPACITY=1000 KILL=payments|inventory|fulfillment)</span>
+make drop-check
+<span class="cm"># Take the payment provider down and prove no order or ticket is left stuck (about 2 minutes)</span>
+make outage-check
+<span class="cm"># Send a k6 crowd at a drop and check nothing was oversold (CUSTOMERS=1000 CAPACITY=1000 ARRIVE=15)</span>
+make demo-drop
+<span class="cm"># Stop the compose stack and delete its volumes, so every database starts empty next time</span>
+make down</code></pre></div>
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">Docker Desktop cluster · ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Point kubectl at the local Docker Desktop cluster, so nothing lands on a cluster that is gone</span>
 kubectl config use-context docker-desktop
-scripts/check.sh      <span class="cm"># is the stack whole?</span>
-scripts/rebuild.sh    <span class="cm"># everything from the files; safe to run again</span>
-scripts/validate.sh   <span class="cm"># lint and schemas, no cluster</span>
-scripts/teardown.sh   <span class="cm"># asks you to type yes</span>
-cd "$TD" &amp;&amp; make drop-check TARGET=cluster    <span class="cm"># through the Gateway on http://localhost:8088</span></code></pre></div>
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">before you push · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+<span class="cm"># Check the local stack is whole: ok or FAIL per check, and a non-zero exit if any fails</span>
+scripts/check.sh
+<span class="cm"># Install everything from the repo's files, in order, then run check.sh; safe to run over a running stack</span>
+scripts/rebuild.sh
+<span class="cm"># Lint the chart and check every manifest against the Kubernetes and CRD schemas, with no cluster</span>
+scripts/validate.sh
+<span class="cm"># Delete the whole local stack in the order that lets each operator clean up; asks you to type yes (--yes skips it)</span>
+scripts/teardown.sh
+<span class="cm"># Run the drop check against the cluster, through the Gateway on http://localhost:8088</span>
+cd "$TD" &amp;&amp; make drop-check TARGET=cluster</code></pre></div>
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">before you push · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># go vet and the gofmt check, then the linters, then every test with the race detector; stops at the first failure</span>
 make vet &amp;&amp; golangci-lint run ./... &amp;&amp; go test -race -count=1 ./...
+<span class="cm"># Report known vulnerabilities that the code can actually reach</span>
 go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+<span class="cm"># Check the workflow files, including shellcheck on every run: block</span>
 actionlint
+<span class="cm"># List any Terraform file under terraform/ that is not formatted; changes nothing</span>
 terraform fmt -check -recursive terraform</code></pre></div>
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">an AWS session · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
-aws sso login    <span class="cm"># when a call says the token has expired</span>
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">an AWS session · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Sign in to AWS through IAM Identity Center; run it again when a call says the token has expired</span>
+aws sso login
+<span class="cm"># Show who AWS thinks you are: an AWSReservedSSO_... role, never an IAM user</span>
 aws sts get-caller-identity --query Arn --output text
-export MY_IP=$(curl -fsS https://checkip.amazonaws.com)    <span class="cm"># the EKS API answers only this address</span>
-make orphan-check    <span class="cm"># anything still billing? Run it at the end of every session</span></code></pre></div>
+<span class="cm"># Look up your public IP; the EKS API answers only this address, and it changes</span>
+export MY_IP=$(curl -fsS https://checkip.amazonaws.com)
+<span class="cm"># List anything in the account that still bills; run it at the end of every session</span>
+make orphan-check</code></pre></div>
   </div>
   <p class="muted prose">Tools these use: <code>aws</code>, <code>kubectl</code>, <code>helm</code>, <code>gh</code>, <code>jq</code>, <code>docker</code>, <code>terraform</code> 1.17.2, <code>tflint</code>, <code>shellcheck</code>, <code>actionlint</code>, <code>psql</code>, <code>dig</code>. Trivy and k6 run from their images.</p>
 </section>
@@ -494,8 +523,11 @@ make orphan-check    <span class="cm"># anything still billing? Run it at the en
     <dt>Watch for</dt><dd>Your only kube context today points at an EKS cluster that no longer exists. Make sure the new one is selected before any <code>kubectl apply</code>.</dd>
     <dt>Done when</dt><dd><code>kubectl config current-context</code> prints <code>docker-desktop</code> and <code>kubectl get nodes</code> shows Ready.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl config use-context docker-desktop
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Point kubectl at the local Docker Desktop cluster, so nothing lands on a cluster that is gone</span>
+kubectl config use-context docker-desktop
+<span class="cm"># Print which cluster kubectl points at</span>
 kubectl config current-context
+<span class="cm"># List the cluster's nodes and whether each is Ready</span>
 kubectl get nodes</code></pre></div>
       <div class="expect"><b>Expect</b>docker-desktop
 NAME                    STATUS   ROLES           AGE   VERSION
@@ -510,10 +542,14 @@ desktop-control-plane   Ready    control-plane   ...   v1.36.4</div>
     <dt>Watch for</dt><dd>Do not enforce <code>restricted</code> on <code>data</code> yet. Check what the database operator's pods need first.</dd>
     <dt>Done when</dt><dd><code>kubectl run test --image=nginx -n ticketdrop</code> is rejected with a Pod Security message.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Create the namespaces, each with its Pod Security level</span>
 kubectl apply -f platform/namespaces.yaml
+<span class="cm"># Show the two namespaces with their pod-security labels</span>
 kubectl get ns ticketdrop data --show-labels
-kubectl run test --image=nginx -n ticketdrop  <span class="cm">  # must be refused</span></code></pre></div>
+<span class="cm"># Try to start a root nginx pod in ticketdrop: Pod Security must refuse it</span>
+kubectl run test --image=nginx -n ticketdrop</code></pre></div>
       <div class="expect"><b>Expect</b>Error from server (Forbidden): pods "test" is forbidden: violates PodSecurity "restricted:latest": ...</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><code>02-restricted-rejects-root-pod.txt</code>: the <code>kubectl run</code> command and the whole Pod Security rejection message.</dd>
@@ -525,14 +561,18 @@ kubectl run test --image=nginx -n ticketdrop  <span class="cm">  # must be refus
     <dt>Watch for</dt><dd>With the tag <code>latest</code>, Kubernetes always tries to pull from a registry and fails. <code>ErrImagePull</code> on a local image nearly always means the tag or the pull policy.</dd>
     <dt>Done when</dt><dd>A throwaway pod using <code>ticketdrop/gateway:dev</code> gets past image pull. It will then crash for lack of settings, which is expected.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The nine services, for the two loops below</span>
 SVCS="web gateway catalog orders inventory payments fulfillment notifications scheduler"
+<span class="cm"># Build each service's image, tagged dev, from the repo root; stops at the first failure</span>
 for s in $SVCS; do docker build -f services/$s/Dockerfile -t ticketdrop/$s:dev . || break; done
-<span class="cm"># A rebuilt image reaches the node only when loaded into it (TROUBLESHOOTING 8)</span>
+<span class="cm"># For each service, copy its image from Docker into the node's own image store: a rebuilt image reaches the node only this way (TROUBLESHOOTING 8)</span>
 for s in $SVCS; do
   docker save ticketdrop/$s:dev | docker exec -i desktop-control-plane ctr -n k8s.io images import -
 done
-kubectl rollout restart deploy -n ticketdrop  <span class="cm">  # running pods pick up the new images</span></code></pre></div>
+<span class="cm"># Restart every Deployment, so the running pods pick up the new images</span>
+kubectl rollout restart deploy -n ticketdrop</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing to keep from this step. If it fails, capture the error before you fix it.</dd>
   </dl></div>
@@ -543,13 +583,18 @@ kubectl rollout restart deploy -n ticketdrop  <span class="cm">  # running pods 
     <dt>Watch for</dt><dd>The file's <code>Host</code> value and every service's <code>EVENTS_QUEUE_URL</code> must use the Service's in-cluster name, such as <code>goaws.data.svc.cluster.local</code>. It keeps its queues in memory, so a restart empties them.</dd>
     <dt>Done when</dt><dd>From a port-forward, <code>aws --endpoint-url http://localhost:4100 sqs list-queues</code> lists ten queues: five, each with its dead-letter queue.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Create the goaws emulator: its config, its Deployment and its Service</span>
 kubectl apply -f platform/goaws/
+<span class="cm"># Wait until the goaws pod is running and ready</span>
 kubectl rollout status deploy/goaws -n data --timeout=120s
-<span class="cm"># 4100 is also the compose emulator's port: run make down first if it is up</span>
+<span class="cm"># Forward localhost:4100 to goaws in the background (run make down first: compose uses 4100 too)</span>
 kubectl port-forward -n data svc/goaws 4100:4100 &gt;/dev/null &amp; pf=$!; sleep 2
+<span class="cm"># List the emulator's queues, with dummy keys because goaws checks none: expect ten</span>
 AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x aws --region us-east-1 \
   --endpoint-url http://localhost:4100 sqs list-queues
+<span class="cm"># Stop the port-forward</span>
 kill $pf</code></pre></div>
       <div class="expect"><b>Expect</b>ten QueueUrls: five &lt;service&gt;-events, each with its &lt;service&gt;-events-dlq</div>
     </dd>
@@ -563,23 +608,36 @@ kill $pf</code></pre></div>
     <dt>Done when</dt><dd><code>psql</code> through a port-forward, using one service's own user, can reach its database and is refused on another's.</dd>
     <dt>Run</dt><dd class="run">
       <p class="run-note">The long version, with the reasons, is <code>docs/guide/phase-2-commands.md</code>.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Install or upgrade the CloudNativePG operator, and wait until its webhook answers</span>
 helm upgrade --install cnpg cnpg/cloudnative-pg --version 0.29.1 -n cnpg-system \
   -f platform/cnpg/values.yaml --wait
-scripts/db-secrets.sh  <span class="cm">  # pg-&lt;svc&gt; in data, &lt;svc&gt;-db in ticketdrop; passwords stay in secrets/</span>
+<span class="cm"># Make each service's password once (kept in secrets/), then its Secrets: pg-&lt;svc&gt; in data, &lt;svc&gt;-db in ticketdrop</span>
+scripts/db-secrets.sh
+<span class="cm"># Declare the Postgres cluster; the operator creates its pod, its volume and the pg-rw Service</span>
 kubectl apply -f platform/postgres/cluster.yaml
+<span class="cm"># Wait until the operator reports the cluster Ready</span>
 kubectl wait cluster/pg -n data --for=condition=Ready --timeout=300s
+<span class="cm"># Create the other five roles and databases inside the running cluster</span>
 kubectl apply -f platform/postgres/roles.yaml -f platform/postgres/databases.yaml
+<span class="cm"># Show the Postgres cluster's status and which pod is primary</span>
 kubectl get cluster pg -n data
-kubectl get databaserole,database -n data  <span class="cm">  # APPLIED true on all ten</span></code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+<span class="cm"># Show every role and database: all ten should say APPLIED true</span>
+kubectl get databaserole,database -n data</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Forward localhost:15432 to the Postgres primary in the background</span>
 kubectl port-forward -n data svc/pg-rw 15432:5432 &gt;/dev/null &amp; pf=$!; sleep 2
-<span class="cm"># a passfile, so the password never appears in the shell trace or history</span>
+<span class="cm"># Put orders' password in a private passfile, so it never shows in the shell trace or history</span>
 sed 's/^/127.0.0.1:15432:*:orders:/' secrets/orders.password &gt; ~/.pgpass-td; chmod 600 ~/.pgpass-td
+<span class="cm"># Connect as orders to its own database: this one works</span>
 PGPASSFILE=~/.pgpass-td psql "host=127.0.0.1 port=15432 user=orders dbname=orders sslmode=require" \
-  -c 'select current_user, current_database();'  <span class="cm">  # works</span>
+  -c 'select current_user, current_database();'
+<span class="cm"># Connect as orders to catalog's database: pg_hba.conf refuses it</span>
 PGPASSFILE=~/.pgpass-td psql "host=127.0.0.1 port=15432 user=orders dbname=catalog sslmode=require" \
-  -c 'select 1;'  <span class="cm">  # refused by pg_hba.conf</span>
+  -c 'select 1;'
+<span class="cm"># Delete the passfile and stop the port-forward</span>
 rm ~/.pgpass-td; kill $pf</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -600,15 +658,24 @@ rm ~/.pgpass-td; kill $pf</code></pre></div>
     </ul></dd>
     <dt>Done when</dt><dd><code>helm lint</code> is clean, the <code>orders</code> pod is Ready, and <code>kubectl delete pod</code> on it logs the shutdown steps in order and exits 0.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Check the chart renders cleanly with orders' values</span>
 helm lint charts/service -f charts/service/values/values-orders.yaml</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Install or upgrade the orders release</span>
 helm upgrade --install orders charts/service -n ticketdrop -f charts/service/values/values-orders.yaml
+<span class="cm"># Wait until orders' new pods are ready</span>
 kubectl rollout status deploy/orders -n ticketdrop</code></pre></div>
       <p class="run-note">The shutdown test needs two terminals. Start the log first: it goes with the pod.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button></div><pre><code>POD=$(kubectl get pod -n ticketdrop -l app.kubernetes.io/name=orders -o name | head -1)
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Pick one orders pod by its label</span>
+POD=$(kubectl get pod -n ticketdrop -l app.kubernetes.io/name=orders -o name | head -1)
+<span class="cm"># Follow its log; when the pod is deleted it ends with the shutdown steps (Ctrl-C after)</span>
 kubectl logs -f -n ticketdrop "$POD"</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><button type="button" data-copy>Copy</button></div><pre><code>POD=$(kubectl get pod -n ticketdrop -l app.kubernetes.io/name=orders -o name | head -1)
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Pick one orders pod by its label</span>
+POD=$(kubectl get pod -n ticketdrop -l app.kubernetes.io/name=orders -o name | head -1)
+<span class="cm"># Delete that pod: Kubernetes sends it SIGTERM and starts a replacement</span>
 kubectl delete -n ticketdrop "$POD"</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -623,26 +690,33 @@ kubectl delete -n ticketdrop "$POD"</code></pre></div>
     <dt>Watch for</dt><dd><code>payments</code> and <code>fulfillment</code> serve no app traffic, so their Service matters only for metrics. <code>gateway</code> has no database and no queue; the chart must cope with both being absent. <code>web</code> has neither as well, and needs only <code>API_URL</code>. <code>catalog</code> has a database and the topic but no queue. <code>notifications</code> is the reverse: a queue and no database. <code>scheduler</code> is the odd one: no app port, no events at all, but it needs its database, and it should run two replicas, since the point of its leader election is surviving the loss of one.</dd>
     <dt>Done when</dt><dd>All nine are Ready, exactly one scheduler pod reports <code>scheduler_leader 1</code> on <code>/metrics</code>, and an order ends <code>ticketed</code>. A drop has to exist before it can be ordered: through a <code>kubectl port-forward</code> to catalog, <code>curl -X PUT localhost:&lt;port&gt;/internal/v1/drops/first -d '{"name":"First","venue":"Here","opens_at":"2026-01-01T00:00:00Z","tiers":[{"tier":"general","price_cents":2500,"capacity":100}]}'</code>. An opening time in the past makes the scheduler open it within a second. Then order it through a port-forward to the gateway, or open a port-forward to <code>web</code> in a browser and buy a ticket there.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># For each service, in rebuild.sh's order: install or upgrade its release from the shared chart and its values file</span>
 for s in catalog inventory orders payments fulfillment notifications scheduler gateway web; do
   helm upgrade --install $s charts/service -n ticketdrop -f charts/service/values/values-$s.yaml
 done
+<span class="cm"># Wait until every Deployment in ticketdrop has its pods available</span>
 kubectl wait --for=condition=Available deploy --all -n ticketdrop --timeout=300s
+<span class="cm"># List the pods in ticketdrop with their status and restarts</span>
 kubectl get pods -n ticketdrop</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>for p in $(kubectl get pod -n ticketdrop -l app.kubernetes.io/name=scheduler -o name); do
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># For each scheduler pod: forward its admin port, print its scheduler_leader metric (1 on the leader, 0 on the other), stop the forward</span>
+for p in $(kubectl get pod -n ticketdrop -l app.kubernetes.io/name=scheduler -o name); do
   kubectl port-forward -n ticketdrop "$p" 19090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
   echo "$p $(curl -s localhost:19090/metrics | grep '^scheduler_leader')"
   kill $pf; wait $pf 2&gt;/dev/null
 done</code></pre></div>
       <div class="expect"><b>Expect</b>pod/scheduler-...  scheduler_leader 1
 pod/scheduler-...  scheduler_leader 0</div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># a drop has to exist before it can be ordered; a past opening time opens it within a second</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Forward localhost:18091 to catalog's API in the background</span>
 kubectl port-forward -n ticketdrop svc/catalog 18091:8080 &gt;/dev/null &amp; pf=$!; sleep 2
+<span class="cm"># Create the drop "first"; an opening time in the past makes the scheduler open it within a second</span>
 curl -X PUT localhost:18091/internal/v1/drops/first -d '{"name":"First","venue":"Here",
   "opens_at":"2026-01-01T00:00:00Z","tiers":[{"tier":"general","price_cents":2500,"capacity":100}]}'
+<span class="cm"># Stop the port-forward</span>
 kill $pf
-<span class="cm"># then buy a ticket in the shopfront: http://localhost:8088/ once step 8 is done, or</span>
-kubectl port-forward -n ticketdrop svc/web 18092:8080  <span class="cm">  # http://localhost:18092/</span></code></pre></div>
+<span class="cm"># Open the shopfront at http://localhost:18092/ and buy a ticket (or use http://localhost:8088/ once step 8 is done)</span>
+kubectl port-forward -n ticketdrop svc/web 18092:8080</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>07-nine-services-ready.txt</code>: <code>kubectl get pods -n ticketdrop</code> with all nine Ready.</li>
@@ -657,14 +731,21 @@ kubectl port-forward -n ticketdrop svc/web 18092:8080  <span class="cm">  # http
     <dt>Watch for</dt><dd>Port 8080 is already taken on your machine, so choose another for Traefik's listener. A route in one namespace attaching to a Gateway in another has to be allowed by the Gateway. Confirm in the current Traefik chart docs how the Gateway API CRDs get installed.</dd>
     <dt>Done when</dt><dd><code>curl http://localhost:&lt;port&gt;/v1/drops/x/availability</code> is answered by the app (a JSON 404 from inventory), <code>http://localhost:&lt;port&gt;/</code> in a browser shows the shopfront, and <code>/v1/healthz</code> through the same address is a 404 from the gateway: the admin port is not exposed.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Install the Gateway API CRDs, server-side because the HTTPRoute CRD is too big for a normal apply</span>
 kubectl apply --server-side -f platform/gateway-api/standard-install-v1.6.3.yaml
+<span class="cm"># Install or upgrade Traefik with its Gateway API provider, and wait for it</span>
 helm upgrade --install traefik traefik/traefik --version 42.1.3 -n traefik \
   -f platform/traefik/values.yaml --wait
+<span class="cm"># Create the Gateway and the HTTPRoutes: /v1 to gateway, everything else to web</span>
 kubectl apply -f platform/routes/
+<span class="cm"># Show the Gateway (PROGRAMMED True) and the routes attached to it</span>
 kubectl get gateway -n traefik; kubectl get httproute -n ticketdrop</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>curl -i http://localhost:8088/v1/drops/x/availability  <span class="cm">  # a JSON 404 from inventory</span>
-curl -i http://localhost:8088/v1/healthz               <span class="cm">  # a 404: the admin port is not exposed</span></code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Ask for an unknown drop through the front door: a JSON 404 from inventory</span>
+curl -i http://localhost:8088/v1/drops/x/availability
+<span class="cm"># Ask for the admin path: a 404, because the admin port is not exposed</span>
+curl -i http://localhost:8088/v1/healthz</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>08-shopfront-through-gateway.png</code>: the shopfront in a browser with the address bar visible, so the Traefik port shows.</li>
@@ -678,12 +759,16 @@ curl -i http://localhost:8088/v1/healthz               <span class="cm">  # a 40
     <dt>Watch for</dt><dd>Forgetting DNS is the classic mistake: everything breaks and nothing says why. Also, it is not yet confirmed that Docker Desktop's cluster enforces NetworkPolicy at all. Test that first; if it does not, write the policies anyway and prove them on EKS.</dd>
     <dt>Done when</dt><dd>A test pod in <code>ticketdrop</code> cannot reach Postgres, while <code>orders</code> still can, and an order still completes.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Allow every pod in ticketdrop to reach DNS</span>
 kubectl apply -f platform/network-policies/dns.yaml
-<span class="cm"># each service's own policy comes with its Helm release (step 7); the deny goes in last</span>
+<span class="cm"># Deny everything else in ticketdrop; each service's own policy came with its Helm release (step 7), so it goes in last</span>
 kubectl apply -f platform/network-policies/default-deny.yaml
+<span class="cm"># List the policies in force</span>
 kubectl get networkpolicy -n ticketdrop</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl apply -f - &lt;&lt;'EOF'
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Create a throwaway pod with the Postgres client tools in ticketdrop; no policy allows it anything</span>
+kubectl apply -f - &lt;&lt;'EOF'
 apiVersion: v1
 kind: Pod
 metadata: {name: np-probe, namespace: ticketdrop, labels: {run: np-probe}}
@@ -695,11 +780,16 @@ spec:
       command: [sleep, infinity]
       securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 EOF
+<span class="cm"># Wait until the probe pod is running</span>
 kubectl wait pod/np-probe -n ticketdrop --for=condition=Ready --timeout=120s
-sleep 5  <span class="cm">  # a new pod is not policed for its first moments (TROUBLESHOOTING 18)</span>
-kubectl exec -n ticketdrop np-probe -- pg_isready -t 5 -h pg-rw.data.svc.cluster.local  <span class="cm">  # no response</span>
+<span class="cm"># Wait 5 s: a new pod is not policed for its first moments (TROUBLESHOOTING 18)</span>
+sleep 5
+<span class="cm"># From the probe pod, try to reach Postgres: it should get no response</span>
+kubectl exec -n ticketdrop np-probe -- pg_isready -t 5 -h pg-rw.data.svc.cluster.local
+<span class="cm"># Remove the probe pod</span>
 kubectl delete pod np-probe -n ticketdrop
-cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=50  <span class="cm">  # the services still reach Postgres</span></code></pre></div>
+<span class="cm"># A small drop through the cluster: proves the services still reach Postgres under the policies</span>
+cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=50</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><span class="once">Only now</span> <code>09-networkpolicy-enforcement-test.txt</code>: your first test of whether Docker Desktop enforces NetworkPolicy at all, whichever way it comes out. It settles an open question, and if the answer is no it is the reason behind a decision.</li>
@@ -713,14 +803,20 @@ cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=50  <span class="cm"> 
     <dt>Watch for</dt><dd>The scaler needs an endpoint override and credentials to reach an emulator instead of AWS; check the current KEDA docs for the exact field names. Decide what "enough backlog for one more pod" is and write down why: fulfillment handles about 20 orders a second per pod.</dd>
     <dt>Done when</dt><dd>With the queue empty there are no fulfillment pods. Placing a few hundred orders brings several up, and they go away again after the queue drains.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Install or upgrade KEDA, and wait for its CRDs and webhook</span>
 helm upgrade --install keda kedacore/keda --version 2.21.0 -n keda -f platform/keda/values.yaml --wait
+<span class="cm"># Install or upgrade fulfillment, whose chart renders its ScaledObject</span>
 helm upgrade --install fulfillment charts/service -n ticketdrop -f charts/service/values/values-fulfillment.yaml
+<span class="cm"># Show the ScaledObject (READY True) and the HPA KEDA made from it</span>
 kubectl get scaledobject,hpa -n ticketdrop</code></pre></div>
       <p class="run-note">Start the watch first, leave it running until the count is back at zero, then stop it with Ctrl-C.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment -w \
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Watch fulfillment's pods appear and go, each line stamped with the time (Ctrl-C once back at zero)</span>
+kubectl get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment -w \
   | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=600</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Place 600 orders through the cluster, to fill fulfillment's queue</span>
+cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=600</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><span class="once">Only now</span> <code>10-fulfillment-scale-0-n-0.txt</code>: a watch on the fulfillment pods (<code>kubectl get pods -w</code>, with timestamps) started before the orders are placed and left running until the count is back at zero.</li>
@@ -769,10 +865,14 @@ kubectl get scaledobject,hpa -n ticketdrop</code></pre></div>
     <h3>The scripts</h3>
     <p>Three scripts in <code>ticketdrop-gitops/scripts/</code> follow the orders below. Run them from the repo root:</p>
   </div>
-  <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
-scripts/teardown.sh          <span class="cm"># asks you to type yes; --yes skips the question</span>
+  <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Delete the whole local stack in the order that lets each operator clean up; asks you to type yes (--yes skips it)</span>
+scripts/teardown.sh
+<span class="cm"># Build everything back from the files, saving the whole run as evidence</span>
 scripts/rebuild.sh 2&gt;&amp;1 | tee "$TD/docs/evidence/phase-2/&lt;name&gt;.txt"
-scripts/check.sh             <span class="cm"># is the stack whole? Run it any time</span></code></pre></div>
+<span class="cm"># Check the local stack is whole: ok or FAIL per check, and a non-zero exit if any fails</span>
+scripts/check.sh</code></pre></div>
   <div class="prose">
     <ul>
       <li><strong><code>teardown.sh</code></strong> deletes in the order below. It fails if KEDA objects are still there after the uninstalls. If a namespace sticks in <code>Terminating</code>, it prints the reason and stops. At the end it fails if any Helm release, webhook or GatewayClass is left.</li>
@@ -983,9 +1083,13 @@ scripts/check.sh             <span class="cm"># is the stack whole? Run it any t
       <li><code>phase-3-ci</code> starts at <code>e1287c4</code>, not <code>ad888ba</code>. The files are the same.</li>
     </ul></dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>R=kingswanzy2020/ticketdrop  <span class="cm">  # and kingswanzy2020/ticketdrop-gitops</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The repo to check; run the block again with kingswanzy2020/ticketdrop-gitops</span>
+R=kingswanzy2020/ticketdrop
+<span class="cm"># The repo's Actions settings, including sha_pinning_required</span>
 gh api repos/$R/actions/permissions
-gh api repos/$R/actions/permissions/workflow --jq .default_workflow_permissions  <span class="cm">  # read</span>
+<span class="cm"># The workflow token's default permission: read</span>
+gh api repos/$R/actions/permissions/workflow --jq .default_workflow_permissions
+<span class="cm"># The repo's rulesets: id, name, and whether each is enforced</span>
 gh api repos/$R/rulesets --jq '.[] | "\(.id) \(.name) \(.enforcement)"'</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -1004,10 +1108,13 @@ gh api repos/$R/rulesets --jq '.[] | "\(.id) \(.name) \(.enforcement)"'</code></
     </ul></dd>
     <dt>Done when</dt><dd><code>actionlint</code> is clean, and every <code>uses:</code> carries a 40-character SHA that matches its tag.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Check every workflow file, running shellcheck on each run: block</span>
 actionlint -verbose
+<span class="cm"># List any uses: not pinned to a 40-character SHA, or say there is none</span>
 grep -rn 'uses:' .github | grep -v '@[0-9a-f]\{40\}' || echo "every uses: is pinned to a full SHA"
-<span class="cm"># each pinned SHA against the commit its tag points at today</span>
+<span class="cm"># For each pinned action, ask GitHub which commit its tag points at today, and print MATCH or MISMATCH</span>
 grep -ho 'uses: [^ ]* # v[^ ]*' .github/workflows/*.yaml | sort -u |
 while read -r _ ref _ tag; do
   repo=${ref%@*}; pinned=${ref#*@}
@@ -1038,13 +1145,20 @@ done</code></pre></div>
       </ul>
       On GitHub, the first run's summary shows the list.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The change-detection script, as $s</span>
 s=.github/scripts/changed-services.sh
+<span class="cm"># Lint the script</span>
 shellcheck $s
-$s d85b804^ d85b804                                 <span class="cm">  # docs only: []</span>
-$s e1287c4^ e1287c4                                 <span class="cm">  # pkg/: all nine</span>
-$s 0000000000000000000000000000000000000000 HEAD    <span class="cm">  # no usable base: all nine</span>
-$s origin/main HEAD                                 <span class="cm">  # what your branch would build</span></code></pre></div>
+<span class="cm"># A docs-only commit: prints []</span>
+$s d85b804^ d85b804
+<span class="cm"># A commit touching pkg/: prints all nine services</span>
+$s e1287c4^ e1287c4
+<span class="cm"># A base of all zeros, as GitHub gives a new branch: prints all nine</span>
+$s 0000000000000000000000000000000000000000 HEAD
+<span class="cm"># What your current branch would build</span>
+$s origin/main HEAD</code></pre></div>
       <div class="expect"><b>Expect</b>[]
 ["catalog","fulfillment","gateway","inventory","notifications","orders","payments","scheduler","web"]
 ...</div>
@@ -1065,10 +1179,15 @@ $s origin/main HEAD                                 <span class="cm">  # what yo
     </ul></dd>
     <dt>Done when</dt><dd>The go job is green on the PR.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># go vet, plus a check that every file is gofmt-formatted</span>
 make vet
+<span class="cm"># Run the linters set in .golangci.yml</span>
 golangci-lint run ./...
+<span class="cm"># Run every test with the race detector, skipping the test cache</span>
 go test -race -count=1 ./...
+<span class="cm"># Report known vulnerabilities that the code can actually reach</span>
 go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -1088,17 +1207,26 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...</code></pre></div>
     </ul></dd>
     <dt>Done when</dt><dd>The first run shows nine <code>build (…)</code> jobs, each with a clean gate and both platforms built.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
-S=orders  <span class="cm">  # any service</span>
-W=$HOME/.cache/td-scan; mkdir -p $W/cache  <span class="cm">  # not /tmp: Docker Desktop cannot mount it</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The service to build; any of the nine</span>
+S=orders
+<span class="cm"># A work folder under your home: Docker Desktop cannot mount /tmp</span>
+W=$HOME/.cache/td-scan; mkdir -p $W/cache
+<span class="cm"># The Trivy image, pinned by digest as in CI</span>
 T=aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+<span class="cm"># Build the amd64 image into $W/image.tar, as CI does</span>
 docker buildx build -f services/$S/Dockerfile --platform linux/amd64 \
   --build-arg VERSION=local --output type=docker,dest=$W/image.tar .
+<span class="cm"># Scan that file with Trivy: exit 1 on a CRITICAL that has a fix</span>
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$W:/scan" $T \
   image --cache-dir /scan/cache --input /scan/image.tar --severity CRITICAL --ignore-unfixed --exit-code 1
+<span class="cm"># Print the gate's exit code: 0 means it passed</span>
 echo "gate exit $?"
+<span class="cm"># Build for both CPUs without keeping the result, to prove arm64 builds too</span>
 docker buildx build -f services/$S/Dockerfile --platform linux/amd64,linux/arm64 --build-arg VERSION=local .
-rm -rf $W  <span class="cm">  # the database alone is 1.7 GB</span></code></pre></div>
+<span class="cm"># Delete the work folder; the Trivy database alone is 1.7 GB</span>
+rm -rf $W</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>04-build-scan-local.txt</code>: one service built, scanned and built for both platforms on your laptop.</li>
@@ -1116,9 +1244,13 @@ rm -rf $W  <span class="cm">  # the database alone is 1.7 GB</span></code></pre>
     <dt>Done when</dt><dd>The <code>phase-3-ci</code> PR shows ci-ok green and the merge button enabled.</dd>
     <dt>Done</dt><dd>PR #4: ci-ok green, merge state <code>CLEAN</code>. Both rulesets now require <code>ci-ok</code> from GitHub Actions only (DECISIONS 64). The concurrency, buildx and schedule changes went in with it (DECISIONS 65).</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
-gh pr checks &lt;pr&gt;                                                <span class="cm">  # ci-ok among them</span>
-gh pr view &lt;pr&gt; --json mergeStateStatus --jq .mergeStateStatus  <span class="cm">  # CLEAN, or BLOCKED</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The PR's checks and their results; ci-ok is among them</span>
+gh pr checks &lt;pr&gt;
+<span class="cm"># Whether GitHub would let it merge: CLEAN, or BLOCKED</span>
+gh pr view &lt;pr&gt; --json mergeStateStatus --jq .mergeStateStatus
+<span class="cm"># Which checks the ruleset requires, and from which app</span>
 gh api repos/kingswanzy2020/ticketdrop/rulesets/&lt;id&gt; \
   --jq '.rules[] | select(.type=="required_status_checks") | .parameters.required_status_checks'</code></pre></div>
     </dd>
@@ -1144,16 +1276,25 @@ gh api repos/kingswanzy2020/ticketdrop/rulesets/&lt;id&gt; \
     </ul></dd>
     <dt>Run</dt><dd class="run">
       <p class="run-note">Any proof PR, in either repo: the same commands with its own branch.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Start a new branch from the latest main</span>
 git switch -c &lt;branch&gt; origin/main
 <span class="cm"># make the one change, then</span>
+<span class="cm"># Commit the change and push the branch to GitHub</span>
 git commit -am "&lt;what it proves&gt;" &amp;&amp; git push -u origin &lt;branch&gt;
+<span class="cm"># Open a PR into main, titled from the commit</span>
 gh pr create --fill --base main
+<span class="cm"># Watch the PR's checks until they all finish</span>
 gh pr checks --watch
-gh pr view --json mergeStateStatus --jq .mergeStateStatus  <span class="cm">  # CLEAN or BLOCKED</span>
+<span class="cm"># Whether GitHub would let it merge: CLEAN, or BLOCKED</span>
+gh pr view --json mergeStateStatus --jq .mergeStateStatus
+<span class="cm"># The id of the branch's latest CI run</span>
 id=$(gh run list --branch &lt;branch&gt; --workflow ci --limit 1 --json databaseId --jq '.[0].databaseId')
+<span class="cm"># The run's jobs, then the log of any step that failed</span>
 gh run view "$id"; gh run view "$id" --log-failed
-gh pr close &lt;branch&gt; --delete-branch  <span class="cm">  # after the screenshot</span></code></pre></div>
+<span class="cm"># After the screenshot: close the PR unmerged and delete its branch</span>
+gh pr close &lt;branch&gt; --delete-branch</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>06-one-service-built.txt</code>, <code>06-docs-only-ci-ok.txt</code>: each run's log.</li>
@@ -1184,12 +1325,18 @@ gh pr close &lt;branch&gt; --delete-branch  <span class="cm">  # after the scree
     <dt>Done when</dt><dd>It passes, and a misspelled field fails it.</dd>
     <dt>Done</dt><dd><code>scripts/validate.sh</code> in the GitOps repo, run by CI's lint job after shellcheck. Both schema sets are pinned to a commit (kubeconform's own default reads <code>master</code>), CRDs are skipped, and every check runs before it fails, so one run lists every problem. 117 resources in about 10 s. A misspelled field failed it in all nine services and the HTTPRoute; <code>helm lint</code> passed the same typo. A misspelled <em>values key</em> is not caught: the chart has no <code>values.schema.json</code> (DECISIONS 66).</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Add the CloudNativePG chart repo (once per laptop)</span>
 helm repo add cnpg https://cloudnative-pg.github.io/charts
+<span class="cm"># Add the KEDA chart repo</span>
 helm repo add kedacore https://kedacore.github.io/charts
+<span class="cm"># Add the Traefik chart repo</span>
 helm repo add traefik https://traefik.github.io/charts
+<span class="cm"># Fetch the current chart lists from all three</span>
 helm repo update
-scripts/validate.sh  <span class="cm">  # helm lint + kubeconform for all nine and platform/, no cluster</span></code></pre></div>
+<span class="cm"># Lint the chart and check every manifest against the Kubernetes and CRD schemas, with no cluster</span>
+scripts/validate.sh</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>07-validate-helm-lint-kubeconform.txt</code>, <code>fail-7-kubeconform-misspelled-field.txt</code>, <code>fail-7-shellcheck-lib-alone.txt</code> (saved).</li></ul></dd>
   </dl></div>
@@ -1212,10 +1359,15 @@ scripts/validate.sh  <span class="cm">  # helm lint + kubeconform for all nine a
     </ul></dd>
     <dt>Done when</dt><dd><code>check.sh</code> passes in the runner, and a chart change that breaks a pod blocks the gitops PR.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Lint the scripts that are run, following what they source (not lib.sh alone: TROUBLESHOOTING 17)</span>
 shellcheck -x scripts/{check,rebuild,teardown,validate,db-secrets}.sh
-scripts/rebuild.sh  <span class="cm">  # what the kind job runs, here on Docker Desktop; ends with check.sh</span>
+<span class="cm"># Install everything from the repo's files, in order, then run check.sh; safe to run over a running stack</span>
+scripts/rebuild.sh
+<span class="cm"># The GitOps repo's last five CI runs</span>
 gh run list -R kingswanzy2020/ticketdrop-gitops --workflow ci --limit 5
+<span class="cm"># The log of any step that failed in that run</span>
 gh run view &lt;id&gt; -R kingswanzy2020/ticketdrop-gitops --log-failed</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -1236,9 +1388,11 @@ gh run view &lt;id&gt; -R kingswanzy2020/ticketdrop-gitops --log-failed</code></
     <dt>Why</dt><dd>The write-up at the end is built from these, and the reasons are freshest now.</dd>
     <dt>Done when</dt><dd>Every evidence file is linked from the entry it backs.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Count the entries in each record</span>
 grep -c '^## ' docs/DECISIONS.md docs/TROUBLESHOOTING.md
-<span class="cm"># every evidence file is linked from some record</span>
+<span class="cm"># Print any Phase 3 evidence file that no record links to</span>
 for f in docs/evidence/phase-3/*; do grep -rqF "$(basename "$f")" docs/*.md || echo "not linked: $f"; done</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing new.</dd>
@@ -1397,15 +1551,24 @@ for f in docs/evidence/phase-3/*; do grep -rqF "$(basename "$f")" docs/*.md || e
     </ul>
   </div>
   <div class="cmds">
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">start · any folder</span><button type="button" data-copy>Copy</button></div><pre><code>aws sso login
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">start · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Sign in to AWS through IAM Identity Center; run it again when a call says the token has expired</span>
+aws sso login
+<span class="cm"># Show who AWS thinks you are: an AWSReservedSSO_... role, never an IAM user</span>
 aws sts get-caller-identity --query Arn --output text
-export MY_IP=$(curl -fsS https://checkip.amazonaws.com)    <span class="cm"># it changes; the API stops answering when it does</span>
-aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks    <span class="cm"># only while the cluster is up</span>
+<span class="cm"># Look up your public IP; the EKS API answers only this address, and it changes</span>
+export MY_IP=$(curl -fsS https://checkip.amazonaws.com)
+<span class="cm"># Add the EKS cluster to kubectl as ticketdrop-eks and switch to it (only while the cluster is up)</span>
+aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks
+<span class="cm"># Print which cluster kubectl points at</span>
 kubectl config current-context</code></pre></div>
-    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">end · ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
-make aws-down    <span class="cm"># from step 9; until then: terraform -chdir=terraform/live/cluster destroy -var "admin_cidr=$MY_IP/32"</span>
+    <div class="cmd"><div class="cmd-bar"><span class="cmd-where">end · ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Destroy the cluster layer; foundation stays. Before step 9 exists: terraform -chdir=terraform/live/cluster destroy -var "admin_cidr=$MY_IP/32"</span>
+make aws-down
+<span class="cm"># List anything in the account that still bills; run it at the end of every session</span>
 make orphan-check
-kubectl config use-context docker-desktop    <span class="cm"># so nothing local lands on a cluster that is gone</span></code></pre></div>
+<span class="cm"># Point kubectl at the local Docker Desktop cluster, so nothing lands on a cluster that is gone</span>
+kubectl config use-context docker-desktop</code></pre></div>
   </div>
 </section>
 
@@ -1582,24 +1745,38 @@ kubectl config use-context docker-desktop    <span class="cm"># so nothing local
     <dt>Watch for</dt><dd>A new zone gets new name servers. Porkbun keeps the old ones until you change them.</dd>
     <dt>Done when</dt><dd><code>aws sts get-caller-identity</code> works with no <code>~/.aws/credentials</code> file, and <code>dig NS kahmedt.com +short</code> returns the new zone's servers.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>ZONE=$(aws route53 list-hosted-zones-by-name --dns-name kahmedt.com --query 'HostedZones[0].Id' --output text)
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Find the hosted zone's id for kahmedt.com</span>
+ZONE=$(aws route53 list-hosted-zones-by-name --dns-name kahmedt.com --query 'HostedZones[0].Id' --output text)
+<span class="cm"># The four name servers Route 53 gave the zone</span>
 aws route53 get-hosted-zone --id "$ZONE" --query DelegationSet.NameServers
+<span class="cm"># The name servers the .com registry has on record, as Porkbun set them</span>
 curl -fsS https://rdap.verisign.com/com/v1/domain/kahmedt.com | jq '[.nameservers[].ldhName | ascii_downcase]'
+<span class="cm"># Ask a .com registry server directly which name servers it hands out</span>
 dig -4 @a.gtld-servers.net NS kahmedt.com +norecurse +noall +authority
+<span class="cm"># Ask your normal resolver; every answer above should name the same four servers</span>
 dig NS kahmedt.com +short</code></pre></div>
       <div class="expect"><b>Expect</b>the same four awsdns servers from all four commands</div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>aws sso login  <span class="cm">  # when a call says the token has expired</span>
-aws sts get-caller-identity --query Arn --output text  <span class="cm">  # AWSReservedSSO_..., not an IAM user</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Sign in to AWS through IAM Identity Center; run it again when a call says the token has expired</span>
+aws sso login
+<span class="cm"># Show who AWS thinks you are: an AWSReservedSSO_... role, never an IAM user</span>
+aws sts get-caller-identity --query Arn --output text
+<span class="cm"># Check no stored access-key file is left</span>
 ls ~/.aws/credentials 2&gt;/dev/null || echo "no credentials file"
+<span class="cm"># Root's MFA (1 means on) and whether root has access keys (0 means none)</span>
 aws iam get-account-summary --query 'SummaryMap.{rootMFA:AccountMFAEnabled,rootAccessKeys:AccountAccessKeysPresent}'
+<span class="cm"># For each IAM user, list its access keys and whether each is Active</span>
 for u in $(aws iam list-users --query 'Users[].UserName' --output text); do
   aws iam list-access-keys --user-name "$u" --query 'AccessKeyMetadata[].[UserName,AccessKeyId,Status]' --output text
 done
+<span class="cm"># The 12-digit account id, for the next command</span>
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+<span class="cm"># The budget's alerts: each threshold, on actual or forecast spend</span>
 aws budgets describe-notifications-for-budget --account-id "$ACCOUNT" --budget-name "Budget for 20 dollars"
+<span class="cm"># The Cost Anomaly Detection monitors that are set up</span>
 aws ce get-anomaly-monitors --query 'AnomalyMonitors[].MonitorName'</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># the stored key, once SSO works: deactivate first, delete when nothing has broken</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Once SSO works: switch the stored key off without deleting it</span>
 aws iam update-access-key --user-name &lt;user&gt; --access-key-id &lt;AKIA...&gt; --status Inactive
+<span class="cm"># When nothing has broken: delete it for good</span>
 aws iam delete-access-key --user-name &lt;user&gt; --access-key-id &lt;AKIA...&gt;</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -1616,9 +1793,12 @@ aws iam delete-access-key --user-name &lt;user&gt; --access-key-id &lt;AKIA...&g
     <dt>Watch for</dt><dd>Things a controller creates (an NLB, Karpenter nodes, volumes) are not in Terraform's state. The script must find them by listing, not from state.</dd>
     <dt>Done when</dt><dd>It reports nothing on today's account.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
-make orphan-check; echo "exit $?"  <span class="cm">  # 0 nothing bills, 1 something does, 2 could not check</span>
-ALL_REGIONS=1 make orphan-check    <span class="cm">  # every enabled region, slow</span></code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># List anything that still bills in us-east-1; exit 0 nothing, 1 something, 2 could not check</span>
+make orphan-check; echo "exit $?"
+<span class="cm"># The same check in every enabled region (slow)</span>
+ALL_REGIONS=1 make orphan-check</code></pre></div>
       <div class="expect"><b>Expect</b>orphan-check: nothing billable found
 exit 0</div>
     </dd>
@@ -1635,20 +1815,29 @@ exit 0</div>
     </ul></dd>
     <dt>Done when</dt><dd>The bucket exists, and a second <code>terraform apply</code> changes nothing.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/bootstrap"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the state bucket's layer</span>
+cd "$TD/terraform/bootstrap"
+<span class="cm"># Check formatting, download the provider and connect to the state, then check the code is valid</span>
 terraform fmt -check &amp;&amp; terraform init &amp;&amp; terraform validate
-terraform plan  <span class="cm">  # after the first apply</span></code></pre></div>
+<span class="cm"># Compare the code with what exists; after the first apply it should say No changes</span>
+terraform plan</code></pre></div>
       <div class="expect"><b>Expect</b>No changes. Your infrastructure matches the configuration.</div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code>B=ticketdrop-tfstate-kahmedt
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The state bucket's name</span>
+B=ticketdrop-tfstate-kahmedt
+<span class="cm"># Versioning: should be Enabled</span>
 aws s3api get-bucket-versioning --bucket $B
+<span class="cm"># The four public-access blocks: all should be true</span>
 aws s3api get-public-access-block --bucket $B --query PublicAccessBlockConfiguration
+<span class="cm"># The bucket's default encryption</span>
 aws s3api get-bucket-encryption --bucket $B --query 'ServerSideEncryptionConfiguration.Rules[0]'
-aws s3 ls s3://$B --recursive  <span class="cm">  # one terraform.tfstate per layer</span></code></pre></div>
+<span class="cm"># Every object in the bucket: one terraform.tfstate per layer</span>
+aws s3 ls s3://$B --recursive</code></pre></div>
       <p class="run-note">Only on a fresh account, once: the bucket has to exist before it can hold its own state.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/bootstrap"
-<span class="cm"># 1. comment out the backend "s3" block in versions.tf</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the state bucket's layer</span>
+cd "$TD/terraform/bootstrap"
+<span class="cm"># With the backend "s3" block in versions.tf commented out: create the bucket, keeping its state locally</span>
 terraform init &amp;&amp; terraform apply
-<span class="cm"># 2. put the block back, then move the local state into the bucket</span>
+<span class="cm"># With the block put back: move that local state into the new bucket</span>
 terraform init -migrate-state</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>03-bootstrap-apply.txt</code>.</li></ul></dd>
@@ -1675,35 +1864,56 @@ terraform init -migrate-state</code></pre></div>
     <dt>Done when</dt><dd>A PR can assume the plan role and is refused the apply role.</dd>
     <dt>Run</dt><dd class="run">
       <p class="run-note">Check the code with no AWS calls first, then import what already exists, then apply.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/foundation</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/live/foundation"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/foundation</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the foundation layer</span>
+cd "$TD/terraform/live/foundation"
+<span class="cm"># Format every .tf file in place</span>
 terraform fmt -recursive
-terraform init  <span class="cm">  # backend key foundation/terraform.tfstate, in the same bucket</span>
+<span class="cm"># Download the providers and connect to this layer's state (foundation/terraform.tfstate in the bucket)</span>
+terraform init
+<span class="cm"># Check the code is valid, without calling AWS</span>
 terraform validate
+<span class="cm"># Download tflint's AWS rules, then lint this layer</span>
 tflint --init &amp;&amp; tflint</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/foundation</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/live/foundation"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/foundation</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the foundation layer</span>
+cd "$TD/terraform/live/foundation"
+<span class="cm"># The hosted zone's id, without its /hostedzone/ prefix</span>
 ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name kahmedt.com \
   --query 'HostedZones[0].Id' --output text | cut -d/ -f3)
+<span class="cm"># The 12-digit account id, for the next command</span>
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-<span class="cm"># the addresses are your resource names; or write import {} blocks and let plan show them</span>
+<span class="cm"># Adopt the existing zone into state under your resource's name (or use an import {} block); nothing changes in AWS</span>
 terraform import '&lt;address of the aws_route53_zone&gt;' "$ZONE_ID"
+<span class="cm"># Adopt the existing budget the same way; its id is &lt;account&gt;:&lt;budget name&gt;</span>
 terraform import '&lt;address of the aws_budgets_budget&gt;' "$ACCOUNT:Budget for 20 dollars"
+<span class="cm"># List everything the state now tracks</span>
 terraform state list</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/04-foundation-apply.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/foundation</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-foundation-apply.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD/terraform/live/foundation"
-terraform plan -out=tfplan  <span class="cm">  # read it: the zone and budget should be updates, never replacements</span>
+      <div class="cmd" data-save="docs/evidence/phase-4/04-foundation-apply.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/foundation</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-foundation-apply.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the foundation layer</span>
+cd "$TD/terraform/live/foundation"
+<span class="cm"># Work out the changes and save them to tfplan; read it: the zone and budget should update in place, never be replaced</span>
+terraform plan -out=tfplan
+<span class="cm"># Make exactly the changes in tfplan, then delete it: a plan file holds values in plain text</span>
 terraform apply tfplan &amp;&amp; rm tfplan
-terraform plan -detailed-exitcode; echo "plan exit $?"  <span class="cm">  # 0: nothing left to change</span></code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>aws iam list-open-id-connect-providers
+<span class="cm"># Plan again: exit 0 means nothing left to change, 2 means something still differs</span>
+terraform plan -detailed-exitcode; echo "plan exit $?"</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># GitHub's OIDC provider should be listed</span>
+aws iam list-open-id-connect-providers
+<span class="cm"># Who may assume the plan role: its sub should be repo:kingswanzy2020/ticketdrop:pull_request</span>
 aws iam get-role --role-name &lt;plan role&gt; --query 'Role.AssumeRolePolicyDocument.Statement[0].Condition'
+<span class="cm"># Who may assume the apply role: its sub should be repo:kingswanzy2020/ticketdrop:ref:refs/heads/main</span>
 aws iam get-role --role-name &lt;apply role&gt; --query 'Role.AssumeRolePolicyDocument.Statement[0].Condition'
+<span class="cm"># Each repository with its tag mutability and scan on push: IMMUTABLE and True</span>
 aws ecr describe-repositories --output table \
   --query 'repositories[].[repositoryName,imageTagMutability,imageScanningConfiguration.scanOnPush]'
+<span class="cm"># One repository's lifecycle rule, pretty-printed</span>
 aws ecr get-lifecycle-policy --repository-name &lt;one repo&gt; --query lifecyclePolicyText --output text | jq .</code></pre></div>
       <div class="expect"><b>Expect</b>plan role: sub repo:kingswanzy2020/ticketdrop:pull_request
 apply role: sub repo:kingswanzy2020/ticketdrop:ref:refs/heads/main
 nine repositories, IMMUTABLE, scan on push True</div>
-      <div class="cmd" data-save="docs/evidence/phase-4/fail-4-apply-role-refused-on-pr.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ fail-4-apply-role-refused-on-pr.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
-<span class="cm"># from the PR run whose job tries the apply role and must be refused</span>
+      <div class="cmd" data-save="docs/evidence/phase-4/fail-4-apply-role-refused-on-pr.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ fail-4-apply-role-refused-on-pr.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The id of this branch's latest CI run: the PR run whose job tries the apply role</span>
 id=$(gh run list --branch "$(git branch --show-current)" --workflow ci --limit 1 --json databaseId --jq '.[0].databaseId')
+<span class="cm"># The log lines around that attempt: the apply role must be refused</span>
 gh run view "$id" --log | grep -B2 -A4 'AssumeRoleWithWebIdentity'</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -1724,25 +1934,41 @@ gh run view "$id" --log | grep -B2 -A4 'AssumeRoleWithWebIdentity'</code></pre><
     <dt>Done when</dt><dd>A PR shows its plan summary, and the merge applies <code>foundation</code>.</dd>
     <dt>Run</dt><dd class="run">
       <p class="run-note">The same checks CI runs, on the laptop, before you push.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># List any Terraform file under terraform/ that is not formatted; changes nothing</span>
 terraform fmt -check -recursive terraform
+<span class="cm"># For each layer: init without the state bucket and validate, as CI does; stop at the first failure</span>
 for d in terraform/bootstrap terraform/live/*/; do
   (cd "$d" &amp;&amp; terraform init -backend=false -input=false &gt;/dev/null &amp;&amp; terraform validate) || break
 done
+<span class="cm"># Lint every layer with tflint's AWS rules</span>
 (cd terraform &amp;&amp; tflint --init &amp;&amp; tflint --recursive)
+<span class="cm"># Scan the Terraform with Trivy for HIGH and CRITICAL misconfigurations</span>
 docker run --rm -v "$TD/terraform:/src:ro" \
   aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
   config --severity HIGH,CRITICAL /src</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Push the current branch to GitHub</span>
 git push -u origin "$(git branch --show-current)"
+<span class="cm"># Open a PR into main, titled from the commit</span>
 gh pr create --fill --base main
+<span class="cm"># Watch the PR's checks until they all finish</span>
 gh pr checks --watch
-gh run view --web  <span class="cm">  # the plan's change summary is on the run page</span></code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/05-apply-on-merge.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-apply-on-merge.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+<span class="cm"># Open the run in the browser: the plan's change summary is on its page</span>
+gh run view --web</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-4/05-apply-on-merge.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-apply-on-merge.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Merge the PR with a merge commit and delete its branch</span>
 gh pr merge --merge --delete-branch
+<span class="cm"># Give GitHub a moment to start the run on main</span>
 sleep 10
+<span class="cm"># The id of main's latest CI run</span>
 id=$(gh run list --branch main --workflow ci --limit 1 --json databaseId --jq '.[0].databaseId')
+<span class="cm"># Follow the run until it finishes</span>
 gh run watch "$id"
+<span class="cm"># Find the apply's result in its log</span>
 gh run view "$id" --log | grep -E 'Apply complete|No changes'</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
@@ -1757,17 +1983,28 @@ gh run view "$id" --log | grep -E 'Apply complete|No changes'</code></pre></div>
     <dt>Watch for</dt><dd>Tag the subnets now: <code>kubernetes.io/role/elb</code>, <code>kubernetes.io/role/internal-elb</code> and <code>karpenter.sh/discovery</code>. Missing tags show up in Phase 5, as an NLB with no subnets or a Karpenter node that never launches.</dd>
     <dt>Done when</dt><dd><code>terraform plan</code> is clean after apply, and the subnets carry the tags.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/cluster</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/live/cluster"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/cluster</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the cluster layer</span>
+cd "$TD/terraform/live/cluster"
+<span class="cm"># Download providers and modules, connect to this layer's state, and check the code</span>
 terraform init &amp;&amp; terraform validate
+<span class="cm"># Plan the cluster layer, with your IP as the only address the API answers; saved to tfplan</span>
 terraform plan -var "admin_cidr=$MY_IP/32" -out=tfplan
+<span class="cm"># Make exactly the changes in tfplan, then delete it: a plan file holds values in plain text</span>
 terraform apply tfplan &amp;&amp; rm tfplan</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/06-network-plan.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/cluster</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 06-network-plan.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD/terraform/live/cluster"
+      <div class="cmd" data-save="docs/evidence/phase-4/06-network-plan.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/cluster</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 06-network-plan.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the cluster layer</span>
+cd "$TD/terraform/live/cluster"
+<span class="cm"># The subnets Karpenter will find: zone, address range, and whether they hand out public IPs</span>
 aws ec2 describe-subnets --filters Name=tag:karpenter.sh/discovery,Values=$CLUSTER --output table \
   --query 'Subnets[].[AvailabilityZone,CidrBlock,MapPublicIpOnLaunch]'
+<span class="cm"># How many subnets are tagged for public load balancers: 3</span>
 aws ec2 describe-subnets --filters Name=tag-key,Values=kubernetes.io/role/elb --query 'length(Subnets)'
+<span class="cm"># How many are tagged for internal ones: 3</span>
 aws ec2 describe-subnets --filters Name=tag-key,Values=kubernetes.io/role/internal-elb --query 'length(Subnets)'
+<span class="cm"># How many NAT gateways are running: 1</span>
 aws ec2 describe-nat-gateways --filter Name=state,Values=available --query 'length(NatGateways)'
+<span class="cm"># The VPC endpoints: the S3 Gateway endpoint</span>
 aws ec2 describe-vpc-endpoints --query 'VpcEndpoints[].[ServiceName,VpcEndpointType]' --output text
+<span class="cm"># Plan again: exit 0 means what exists matches the code</span>
 terraform plan -var "admin_cidr=$MY_IP/32" -detailed-exitcode; echo "plan exit $?"</code></pre></div>
       <div class="expect"><b>Expect</b>3 private subnets tagged for Karpenter; 3 public (elb), 3 private (internal-elb)
 1 NAT gateway
@@ -1799,41 +2036,60 @@ plan exit 0</div>
     </ul></dd>
     <dt>Done when</dt><dd>The nodes are Ready, a default-deny policy blocks a test pod, and the TROUBLESHOOTING 18 probe has been run in <code>standard</code> and in <code>strict</code> mode (decision 12).</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/cluster</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/live/cluster"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/cluster</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the cluster layer</span>
+cd "$TD/terraform/live/cluster"
+<span class="cm"># Plan, apply exactly that plan, then delete it; EKS takes about 10 to 15 minutes</span>
 terraform plan -var "admin_cidr=$MY_IP/32" -out=tfplan &amp;&amp; terraform apply tfplan &amp;&amp; rm tfplan
+<span class="cm"># Add the EKS cluster to kubectl as ticketdrop-eks and switch to it (only while the cluster is up)</span>
 aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks
-kubectl config current-context  <span class="cm">  # ticketdrop-eks, not docker-desktop</span></code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/07-eks-nodes-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-eks-nodes-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get nodes -L kubernetes.io/arch,topology.kubernetes.io/zone,node.kubernetes.io/instance-type
+<span class="cm"># Print which cluster kubectl points at</span>
+kubectl config current-context</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-4/07-eks-nodes-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-eks-nodes-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The nodes, with their CPU type, zone and instance type</span>
+kubectl get nodes -L kubernetes.io/arch,topology.kubernetes.io/zone,node.kubernetes.io/instance-type
+<span class="cm"># The Kubernetes version, the addresses the API answers, the auth mode, and what is encrypted</span>
 aws eks describe-cluster --name "$CLUSTER" --query 'cluster.{version:version,
   publicCidrs:resourcesVpcConfig.publicAccessCidrs,auth:accessConfig.authenticationMode,
   encrypted:encryptionConfig[0].resources}'
+<span class="cm"># Who may use the cluster: your SSO role should be listed</span>
 aws eks list-access-entries --cluster-name "$CLUSTER"
+<span class="cm"># The installed add-ons: vpc-cni, coredns, kube-proxy, the Pod Identity agent</span>
 aws eks list-addons --cluster-name "$CLUSTER"
+<span class="cm"># Each node's instance: IMDSv2 required, hop limit 1</span>
 aws ec2 describe-instances --output table \
   --filters Name=tag:eks:cluster-name,Values="$CLUSTER" Name=instance-state-name,Values=running \
   --query 'Reservations[].Instances[].[InstanceId,InstanceType,MetadataOptions.HttpTokens,MetadataOptions.HttpPutResponseHopLimit]'</code></pre></div>
       <div class="expect"><b>Expect</b>two Ready arm64 nodes in different zones
 publicCidrs: [your IP/32]; encrypted: [secrets]
 HttpTokens required, hop limit 1</div>
-      <div class="cmd" data-save="docs/evidence/phase-4/07-networkpolicy-enforced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-networkpolicy-enforced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl create namespace np-test
+      <div class="cmd" data-save="docs/evidence/phase-4/07-networkpolicy-enforced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-networkpolicy-enforced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># A throwaway namespace for the NetworkPolicy test</span>
+kubectl create namespace np-test
+<span class="cm"># A web server pod to call</span>
 kubectl run web -n np-test --image=nginx:1.29 --port=80 --labels=app=web
+<span class="cm"># Give it a Service named web</span>
 kubectl expose pod web -n np-test --port=80
+<span class="cm"># A pod with curl in it, to call from</span>
 kubectl run client -n np-test --image=curlimages/curl:8.17.0 --restart=Never --command -- sleep infinity
+<span class="cm"># Wait until both are running</span>
 kubectl wait pod/web pod/client -n np-test --for=condition=Ready --timeout=120s
-kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://web  <span class="cm">  # 200</span>
+<span class="cm"># Call web from client: 200, because no policy exists yet</span>
+kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://web
+<span class="cm"># Apply the NetworkPolicies written below to np-test</span>
 kubectl apply -n np-test -f - &lt;&lt;'EOF'
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: default-deny}
 spec: {podSelector: {}, policyTypes: [Ingress]}
 EOF
+<span class="cm"># Wait 5 s for the policy to take effect</span>
 sleep 5
+<span class="cm"># Call web again: no answer now (000), so it prints blocked</span>
 kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://web || echo blocked</code></pre></div>
       <div class="expect"><b>Expect</b>200
 000
 blocked</div>
       <p class="run-note">The new-pod window (TROUBLESHOOTING 18). <code>web</code> now takes calls from anyone, and a pod labelled <code>app=early</code> may send nothing. A new <code>early</code> pod calls <code>web</code> by IP, since its DNS is denied too, the moment it starts. Any <code>200</code> it gets is traffic that went out before its policy applied. Run the setup once, the standard probe, then <code>terraform apply -var "admin_cidr=$MY_IP/32" -var network_policy_mode=strict</code> and the strict probe.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">setup, once · any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl apply -n np-test -f - &lt;&lt;'EOF'
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">setup, once · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Apply the NetworkPolicies written below to np-test</span>
+kubectl apply -n np-test -f - &lt;&lt;'EOF'
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: allow-web}
@@ -1844,33 +2100,50 @@ kind: NetworkPolicy
 metadata: {name: deny-early-egress}
 spec: {podSelector: {matchLabels: {app: early}}, policyTypes: [Egress]}
 EOF</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/07-new-pod-window-standard.txt"><div class="cmd-bar"><span class="cmd-where">standard mode · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-new-pod-window-standard.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get ds aws-node -n kube-system \
+      <div class="cmd" data-save="docs/evidence/phase-4/07-new-pod-window-standard.txt"><div class="cmd-bar"><span class="cmd-where">standard mode · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-new-pod-window-standard.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The VPC CNI's NetworkPolicy mode on the nodes: standard or strict</span>
+kubectl get ds aws-node -n kube-system \
   -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="NETWORK_POLICY_ENFORCING_MODE")].value}'; echo
+<span class="cm"># Wait until every node runs the CNI with that mode</span>
 kubectl rollout status ds/aws-node -n kube-system --timeout=180s
+<span class="cm"># web's pod IP, so the test needs no DNS</span>
 WEB=$(kubectl get pod web -n np-test -o jsonpath='{.status.podIP}')
-kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://$WEB"  <span class="cm">  # 200: web takes calls</span>
+<span class="cm"># Check client still reaches web by IP: 200, web takes calls</span>
+kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://$WEB"
+<span class="cm"># Start a new pod labelled early that calls web six times, half a second apart, from its very first moment</span>
 kubectl run early -n np-test --labels=app=early --image=curlimages/curl:8.17.0 --restart=Never --command -- sh -c \
   "for i in 1 2 3 4 5 6; do date +%T; curl -s -m 1 -o /dev/null -w '%{http_code}\n' http://$WEB; sleep 0.5; done"
+<span class="cm"># Wait until it has made its six calls</span>
 kubectl wait pod/early -n np-test --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s
-kubectl logs -n np-test early  <span class="cm">  # standard: the first calls may get 200, then 000</span>
+<span class="cm"># What it got: standard mode, perhaps a 200 or two and then 000; strict mode, 000 from the very first call</span>
+kubectl logs -n np-test early
+<span class="cm"># Remove it, ready for the other mode</span>
 kubectl delete pod early -n np-test</code></pre></div>
       <div class="expect"><b>Expect</b>standard
 200
 then early's log: perhaps a 200 or two first, then 000</div>
-      <div class="cmd" data-save="docs/evidence/phase-4/07-new-pod-window-strict.txt"><div class="cmd-bar"><span class="cmd-where">strict mode · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-new-pod-window-strict.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get ds aws-node -n kube-system \
+      <div class="cmd" data-save="docs/evidence/phase-4/07-new-pod-window-strict.txt"><div class="cmd-bar"><span class="cmd-where">strict mode · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 07-new-pod-window-strict.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The VPC CNI's NetworkPolicy mode on the nodes: standard or strict</span>
+kubectl get ds aws-node -n kube-system \
   -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="NETWORK_POLICY_ENFORCING_MODE")].value}'; echo
+<span class="cm"># Wait until every node runs the CNI with that mode</span>
 kubectl rollout status ds/aws-node -n kube-system --timeout=180s
+<span class="cm"># web's pod IP, so the test needs no DNS</span>
 WEB=$(kubectl get pod web -n np-test -o jsonpath='{.status.podIP}')
-kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://$WEB"  <span class="cm">  # 200: web takes calls</span>
+<span class="cm"># Check client still reaches web by IP: 200, web takes calls</span>
+kubectl exec -n np-test client -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "http://$WEB"
+<span class="cm"># Start a new pod labelled early that calls web six times, half a second apart, from its very first moment</span>
 kubectl run early -n np-test --labels=app=early --image=curlimages/curl:8.17.0 --restart=Never --command -- sh -c \
   "for i in 1 2 3 4 5 6; do date +%T; curl -s -m 1 -o /dev/null -w '%{http_code}\n' http://$WEB; sleep 0.5; done"
+<span class="cm"># Wait until it has made its six calls</span>
 kubectl wait pod/early -n np-test --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s
-kubectl logs -n np-test early  <span class="cm">  # strict: 000 from the very first call</span>
+<span class="cm"># What it got: standard mode, perhaps a 200 or two and then 000; strict mode, 000 from the very first call</span>
+kubectl logs -n np-test early
+<span class="cm"># Remove it, ready for the other mode</span>
 kubectl delete pod early -n np-test</code></pre></div>
       <div class="expect"><b>Expect</b>strict
 200
 then early's log: 000 every time</div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl delete namespace np-test</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Delete the test namespace and everything in it</span>
+kubectl delete namespace np-test</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>07-eks-nodes-ready.txt</code>, <code>07-networkpolicy-enforced.txt</code>.</li>
@@ -1895,27 +2168,36 @@ then early's log: 000 every time</div>
     </ul></dd>
     <dt>Done when</dt><dd>An <code>aws sns publish</code> of each event type arrives only in the queues that should get it.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>TOPIC=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':ticketdrop-events')].TopicArn" --output text)
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The topic's ARN</span>
+TOPIC=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':ticketdrop-events')].TopicArn" --output text)
+<span class="cm"># For each subscription on the topic: its queue, whether raw delivery is on, and its event_type filter</span>
 for s in $(aws sns list-subscriptions-by-topic --topic-arn "$TOPIC" --query 'Subscriptions[].SubscriptionArn' --output text); do
   aws sns get-subscription-attributes --subscription-arn "$s" --output text \
     --query 'Attributes.[Endpoint,RawMessageDelivery,FilterPolicy]'
 done
+<span class="cm"># For each of the five queues: its visibility timeout, redrive policy and encryption</span>
 for q in orders inventory payments fulfillment notifications; do
   u=$(aws sqs get-queue-url --queue-name $q-events --query QueueUrl --output text)
   aws sqs get-queue-attributes --queue-url "$u" --query Attributes \
     --attribute-names VisibilityTimeout RedrivePolicy SqsManagedSseEnabled
 done
+<span class="cm"># Which service accounts get an AWS role: six, all in ticketdrop</span>
 aws eks list-pod-identity-associations --cluster-name "$CLUSTER" --output text \
   --query 'associations[].[namespace,serviceAccount]'
+<span class="cm"># The secrets' names: the six database secrets</span>
 aws secretsmanager list-secrets --query 'SecretList[].Name'</code></pre></div>
       <p class="run-note">The done-when test. No consumer runs yet, so the messages wait in the queues; the loop reads each queue empty and prints what it got.</p>
-      <div class="cmd" data-save="docs/evidence/phase-4/08-fanout-by-event-type.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 08-fanout-by-event-type.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>TOPIC=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':ticketdrop-events')].TopicArn" --output text)
+      <div class="cmd" data-save="docs/evidence/phase-4/08-fanout-by-event-type.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 08-fanout-by-event-type.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The topic's ARN</span>
+TOPIC=$(aws sns list-topics --query "Topics[?ends_with(TopicArn, ':ticketdrop-events')].TopicArn" --output text)
+<span class="cm"># Publish one test message of each of the nine event types, with event_type set as the services set it</span>
 for t in order.created drop.opened payment.succeeded payment.failed order.confirmed \
          hold.expired ticket.issued order.ticketed order.failed; do
   aws sns publish --topic-arn "$TOPIC" --message "fanout-test $t" &gt;/dev/null \
     --message-attributes "{\"event_type\":{\"DataType\":\"String\",\"StringValue\":\"$t\"}}"
 done
+<span class="cm"># Wait 5 s for SNS to deliver the messages to the queues</span>
 sleep 5
+<span class="cm"># For each queue: read it empty, deleting what it reads, then print the event types it received</span>
 for q in orders inventory payments fulfillment notifications; do
   u=$(aws sqs get-queue-url --queue-name $q-events --query QueueUrl --output text); got=""
   while m=$(aws sqs receive-message --queue-url "$u" --max-number-of-messages 10 --wait-time-seconds 2 --output json) &amp;&amp; [ -n "$m" ]; do
@@ -1930,6 +2212,27 @@ payments-events: order.created
 fulfillment-events: order.confirmed
 notifications-events: order.failed order.ticketed</div>
     </dd>
+    <dt>What it proves</dt><dd>
+      <p>The services never call each other directly; they talk through events. One service writes an event, say <code>order.created</code>, and its relay publishes it to the one SNS topic, <code>ticketdrop-events</code>. Each consuming service has its own SQS queue subscribed to that topic, and each subscription filters on the event's <code>event_type</code>. Payments' says "only <code>order.created</code>".</p>
+      <p>The filters must be right. If payments missed <code>order.created</code>, nobody would be charged. If fulfillment got events it doesn't handle, it would waste work or dead-letter them. Locally the filters were in <code>goaws.yaml</code>; on AWS they are <code>local.subscriptions</code> in <code>messaging.tf</code>.</p>
+      <p>The test:</p>
+      <ol>
+        <li>It publishes one fake message for each of the nine event types, labelled with its <code>event_type</code>, as a real service would.</li>
+        <li>No services run yet, so nothing consumes them and they wait in the queues.</li>
+        <li>It reads each queue empty, prints which types landed there, and deletes them.</li>
+      </ol>
+      <p>Each queue should get exactly the types in its filter, once each. <code>payment.failed</code> goes to two: orders marks the order failed, and inventory returns the tickets to stock. A match shows three things work together on AWS:</p>
+      <ul>
+        <li>the topic;</li>
+        <li>each queue's policy letting SNS deliver to it (without it nothing arrives, and nothing reports an error);</li>
+        <li>the filters.</li>
+      </ul>
+      <p>What it doesn't test yet:</p>
+      <ul>
+        <li><strong>The pod roles.</strong> It runs as your admin role, not as a service, so the pod roles are first used in Phase 6.</li>
+        <li><strong>Dead-lettering.</strong> A message moving to the DLQ after three failed receives is not tested.</li>
+      </ul>
+    </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>08-fanout-by-event-type.txt</code>.</li></ul></dd>
     <dt>Costs</dt><dd>SNS and SQS at free-tier scale. Secrets, $0.40 per secret-month prorated, and gone at destroy with a recovery window of 0.</dd>
   </dl></div>
@@ -1940,17 +2243,26 @@ notifications-events: order.failed order.ticketed</div>
     <dt>Watch for</dt><dd>In Phase 5, <code>aws-down</code> must remove the Argo CD apps first, so the controllers delete what they created. You'll add that then.</dd>
     <dt>Done when</dt><dd>Up from nothing gives Ready nodes, down leaves the orphan check empty, and both are timed.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-4/09-aws-up-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-aws-up-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-4/09-aws-up-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-aws-up-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Create the cluster layer from nothing, and time it</span>
 time make aws-up
+<span class="cm"># Add the EKS cluster to kubectl as ticketdrop-eks and switch to it (only while the cluster is up)</span>
 aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks
+<span class="cm"># List the cluster's nodes and whether each is Ready</span>
 kubectl get nodes</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/09-aws-down-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-aws-down-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-4/09-aws-down-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-aws-down-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Destroy the cluster layer, and time it</span>
 time make aws-down</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/09-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-4/09-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># List anything in the account that still bills; run it at the end of every session</span>
 make orphan-check</code></pre></div>
       <div class="expect"><b>Expect</b>orphan-check: nothing billable found</div>
       <p class="run-note">The next day. Each Cost Explorer call costs $0.01.</p>
-      <div class="cmd" data-save="docs/evidence/phase-4/09-session-cost.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-session-cost.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
+      <div class="cmd" data-save="docs/evidence/phase-4/09-session-cost.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-session-cost.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Yesterday's cost per AWS service, from Cost Explorer ($0.01 per call)</span>
+aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
   --time-period Start=$(date -u -d yesterday +%F),End=$(date -u +%F) \
   --group-by Type=DIMENSION,Key=SERVICE \
   --query 'ResultsByTime[].Groups[].[Keys[0],Metrics.UnblendedCost.Amount]' --output text</code></pre></div>
@@ -1996,13 +2308,19 @@ make orphan-check</code></pre></div>
     <dt>Why</dt><dd>It is the one install Argo CD cannot do for itself. Its own layer can be destroyed before <code>cluster</code>.</dd>
     <dt>Done when</dt><dd>The root app is Synced, even with nothing under it yet.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/gitops-bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD/terraform/live/gitops-bootstrap"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/gitops-bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the Argo CD layer</span>
+cd "$TD/terraform/live/gitops-bootstrap"
+<span class="cm"># Install Argo CD and the root app: init, plan, apply exactly that plan, delete the plan file</span>
 terraform init &amp;&amp; terraform plan -out=tfplan &amp;&amp; terraform apply tfplan &amp;&amp; rm tfplan
+<span class="cm"># Argo CD's pods: all Running</span>
 kubectl get pods -n argocd</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/01-argocd-root-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-argocd-root-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get applications -n argocd \
+      <div class="cmd" data-save="docs/evidence/phase-5/01-argocd-root-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-argocd-root-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Each Argo CD app with its sync and health status</span>
+kubectl get applications -n argocd \
   -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d; echo
-kubectl port-forward -n argocd svc/argocd-server 8443:443  <span class="cm">  # https://localhost:8443, user admin</span></code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Print Argo CD's first admin password</span>
+kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d; echo
+<span class="cm"># Open the Argo CD UI at https://localhost:8443, user admin (Ctrl-C to stop)</span>
+kubectl port-forward -n argocd svc/argocd-server 8443:443</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-argocd-root-synced.txt</code>.</li></ul></dd>
   </dl></div>
@@ -2021,16 +2339,23 @@ kubectl port-forward -n argocd svc/argocd-server 8443:443  <span class="cm">  # 
     </ul></dd>
     <dt>Done when</dt><dd>Everything is Synced and Healthy after <code>aws-up</code>, with no <code>kubectl apply</code> by hand.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TDG"
-scripts/validate.sh  <span class="cm">  # before every push</span></code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/02-all-apps-healthy.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-all-apps-healthy.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get applications -n argocd --no-headers -o custom-columns=\
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Lint the chart and check every manifest against the Kubernetes and CRD schemas, with no cluster</span>
+scripts/validate.sh</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/02-all-apps-healthy.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-all-apps-healthy.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app with its sync wave, sync and health, sorted by wave</span>
+kubectl get applications -n argocd --no-headers -o custom-columns=\
 'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
   | sort -n
+<span class="cm"># Wait until every app is Healthy, up to 30 minutes</span>
 kubectl wait applications --all -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=30m</code></pre></div>
       <p class="run-note">When one is stuck: what it says, which of its objects is not right, and recent events.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get application &lt;app&gt; -n argocd -o json | jq '.status.conditions, .status.operationState.message'
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Why the app is stuck: its conditions and the last sync's message</span>
+kubectl get application &lt;app&gt; -n argocd -o json | jq '.status.conditions, .status.operationState.message'
+<span class="cm"># Which of the app's objects are not Synced or not Healthy</span>
 kubectl get application &lt;app&gt; -n argocd -o json \
   | jq '.status.resources[] | select(.status != "Synced" or (.health.status // "Healthy") != "Healthy")'
+<span class="cm"># The cluster's 30 most recent events</span>
 kubectl get events -A --sort-by=.lastTimestamp | tail -30</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-all-apps-healthy.txt</code>, and <code>fail-2-&lt;what&gt;.txt</code> for each ordering failure.</li></ul></dd>
@@ -2043,15 +2368,23 @@ kubectl get events -A --sort-by=.lastTimestamp | tail -30</code></pre></div>
     <dt>Done when</dt><dd>A pending pod brings up a node, and the node goes away after the pod is deleted.</dd>
     <dt>Run</dt><dd class="run">
       <p class="run-note">Start the watch first. Leave it running through both the node coming up and going away.</p>
-      <div class="cmd" data-save="docs/evidence/phase-5/03-karpenter-node-up-and-down.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-karpenter-node-up-and-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get nodes -L karpenter.sh/capacity-type,kubernetes.io/arch,node.kubernetes.io/instance-type -w \
+      <div class="cmd" data-save="docs/evidence/phase-5/03-karpenter-node-up-and-down.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-karpenter-node-up-and-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Watch nodes come and go with capacity type, CPU and instance type, each line timed</span>
+kubectl get nodes -L karpenter.sh/capacity-type,kubernetes.io/arch,node.kubernetes.io/instance-type -w \
   | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get nodepools,ec2nodeclasses
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Karpenter's NodePool and EC2NodeClass: both should be Ready</span>
+kubectl get nodepools,ec2nodeclasses
+<span class="cm"># A deployment of do-nothing pause pods, starting at 0 replicas</span>
 kubectl create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+<span class="cm"># Ask for 1 CPU and 1 GiB per pod, so 5 of them will not fit on the current nodes</span>
 kubectl set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+<span class="cm"># Scale to 5: the pods go Pending and Karpenter launches a node for them</span>
 kubectl scale deployment inflate -n default --replicas=5
-kubectl get nodeclaims -w  <span class="cm">  # a claim, then a node; Ctrl-C when Ready</span>
-kubectl delete deployment inflate -n default  <span class="cm">  # consolidation removes the node</span></code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl logs -n &lt;karpenter namespace&gt; -l app.kubernetes.io/name=karpenter --tail=50  <span class="cm">  # when nothing launches</span></code></pre></div>
+<span class="cm"># Watch Karpenter's claim become a node; Ctrl-C when Ready</span>
+kubectl get nodeclaims -w
+<span class="cm"># Delete the pods: consolidation then removes the empty node</span>
+kubectl delete deployment inflate -n default</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Karpenter's recent log, for when nothing launches</span>
+kubectl logs -n &lt;karpenter namespace&gt; -l app.kubernetes.io/name=karpenter --tail=50</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>03-karpenter-node-up-and-down.txt</code>: a <code>kubectl get nodes -w</code> running through both, with timestamps.</li></ul></dd>
   </dl></div>
@@ -2072,14 +2405,22 @@ kubectl delete deployment inflate -n default  <span class="cm">  # consolidation
     </ul></dd>
     <dt>Done when</dt><dd>A test route gets a DNS record and a valid certificate.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get svc -n traefik  <span class="cm">  # EXTERNAL-IP is the NLB's DNS name</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Traefik's Service: EXTERNAL-IP is the NLB's DNS name</span>
+kubectl get svc -n traefik
+<span class="cm"># The Gateways and routes in every namespace</span>
 kubectl get gateway -A; kubectl get httproute -A
+<span class="cm"># cert-manager's certificates (READY True) and any DNS-01 challenge still open</span>
 kubectl get certificate -A; kubectl get challenges -A</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/04-test-route-https.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-test-route-https.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>dig +short &lt;host&gt;.kahmedt.com
+      <div class="cmd" data-save="docs/evidence/phase-5/04-test-route-https.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-test-route-https.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The record external-dns created for the route</span>
+dig +short &lt;host&gt;.kahmedt.com
+<span class="cm"># Call the route over HTTPS: the certificate's subject, issuer and expiry, and the status line</span>
 curl -sv https://&lt;host&gt;.kahmedt.com/ -o /dev/null 2&gt;&amp;1 | grep -E 'subject:|issuer:|expire date:|HTTP/'</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl logs -n &lt;external-dns namespace&gt; deploy/external-dns --tail=50
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># external-dns's recent log, for when no record appears</span>
+kubectl logs -n &lt;external-dns namespace&gt; deploy/external-dns --tail=50
+<span class="cm"># Why a certificate's DNS-01 challenge is stuck</span>
 kubectl describe challenge -A
-aws elbv2 describe-target-health --target-group-arn &lt;arn&gt;  <span class="cm">  # NLB targets healthy?</span></code></pre></div>
+<span class="cm"># Whether the NLB's targets are healthy</span>
+aws elbv2 describe-target-health --target-group-arn &lt;arn&gt;</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>04-test-route-https.txt</code>: <code>dig</code> plus <code>curl -v</code> showing the certificate.</li></ul></dd>
   </dl></div>
@@ -2089,11 +2430,15 @@ aws elbv2 describe-target-health --target-group-arn &lt;arn&gt;  <span class="cm
     <dt>Why</dt><dd>Deletion order again (TROUBLESHOOTING 6). A controller that is gone cannot clean up after itself, and what it leaves keeps billing.</dd>
     <dt>Done when</dt><dd>The orphan check is empty after a full down.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-5/05-down-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-down-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-5/05-down-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-down-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Destroy the cluster layer, and time it</span>
 time make aws-down
+<span class="cm"># List anything in the account that still bills; run it at the end of every session</span>
 make orphan-check
+<span class="cm"># The zone's records: only NS and SOA should be left, plus any you made by hand</span>
 aws route53 list-resource-record-sets --hosted-zone-id &lt;zone id&gt; --output text \
-  --query 'ResourceRecordSets[].[Name,Type]'  <span class="cm">  # only NS and SOA, and what you made by hand</span></code></pre></div>
+  --query 'ResourceRecordSets[].[Name,Type]'</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>05-down-orphan-check-empty.txt</code>.</li></ul></dd>
   </dl></div>
@@ -2120,16 +2465,26 @@ aws route53 list-resource-record-sets --hosted-zone-id &lt;zone id&gt; --output 
     </ul></dd>
     <dt>Done when</dt><dd>ECR holds <code>&lt;sha&gt;</code> for the changed service, and <code>cosign verify</code> passes against the workflow's identity.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-6/01-release-run.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-release-run.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-6/01-release-run.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-release-run.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The id of the latest release run</span>
 id=$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')
+<span class="cm"># Follow it to the end, then show its jobs</span>
 gh run watch "$id"; gh run view "$id"
+<span class="cm"># The commit on main the images should be tagged with</span>
 SHA=$(git rev-parse origin/main)
+<span class="cm"># Whether orders' image with that tag is in ECR, and when it was pushed</span>
 aws ecr describe-images --repository-name &lt;repo&gt;/orders --image-ids imageTag=$SHA \
   --query 'imageDetails[0].[imageTags,imagePushedAt]'</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-6/01-cosign-verify.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-cosign-verify.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-6/01-cosign-verify.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-cosign-verify.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Your ECR registry's address</span>
 REG=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-1.amazonaws.com
+<span class="cm"># The commit on main the images should be tagged with</span>
 SHA=$(git rev-parse origin/main)
+<span class="cm"># Log Docker, and so cosign, in to ECR</span>
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REG"
+<span class="cm"># Check the image's signature was made by the release workflow on main</span>
 cosign verify "$REG/&lt;repo&gt;/orders:$SHA" \
   --certificate-identity "https://github.com/kingswanzy2020/ticketdrop/.github/workflows/release.yaml@refs/heads/main" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com | jq '.[0].optional.Subject'</code></pre></div>
@@ -2143,10 +2498,14 @@ cosign verify "$REG/&lt;repo&gt;/orders:$SHA" \
     <dt>Watch for</dt><dd><code>protect-infra-main</code> requires a PR and <code>ci-ok</code>. Decide whether the bot opens a PR that merges itself once green, or is a named bypass actor, and record why.</dd>
     <dt>Done when</dt><dd>A merged app change produces a commit or PR in the gitops repo that names the new SHA.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-6/02-tag-bump-commit.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-tag-bump-commit.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TDG"
+      <div class="cmd" data-save="docs/evidence/phase-6/02-tag-bump-commit.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-tag-bump-commit.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Bring the GitOps repo up to date</span>
 git pull
-git log --oneline -5 -- apps/  <span class="cm">  # the bot's commit, naming the new SHA</span>
-gh pr list --state all --limit 5  <span class="cm">  # if the bot opens PRs</span></code></pre></div>
+<span class="cm"># The latest commits under apps/: the bot's, naming the new SHA</span>
+git log --oneline -5 -- apps/
+<span class="cm"># The latest PRs, if the bot opens one per bump</span>
+gh pr list --state all --limit 5</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-tag-bump-commit.txt</code>.</li></ul></dd>
   </dl></div>
@@ -2157,11 +2516,17 @@ gh pr list --state all --limit 5  <span class="cm">  # if the bot opens PRs</spa
     <dt>Watch for</dt><dd>The services read <code>DATABASE_URL</code> from the environment, so either sync the mount to a Kubernetes Secret or change how the URL is read. Decide which.</dd>
     <dt>Done when</dt><dd>Every service is Ready with its URL from Secrets Manager, and no AWS key exists in GitHub or the cluster.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get secretproviderclass -n ticketdrop
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Which secrets each service mounts from Secrets Manager</span>
+kubectl get secretproviderclass -n ticketdrop
+<span class="cm"># List the pods in ticketdrop with their status and restarts</span>
 kubectl get pods -n ticketdrop</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-6/03-no-static-keys.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-no-static-keys.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>gh secret list -R kingswanzy2020/ticketdrop
+      <div class="cmd" data-save="docs/evidence/phase-6/03-no-static-keys.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-no-static-keys.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The app repo's Actions secrets: no AWS keys</span>
+gh secret list -R kingswanzy2020/ticketdrop
+<span class="cm"># The GitOps repo's Actions secrets: no AWS keys</span>
 gh secret list -R kingswanzy2020/ticketdrop-gitops
+<span class="cm"># Decode every Secret in the cluster and count AWS access key ids in them: 0</span>
 kubectl get secrets -A -o json | jq -r '.items[].data // {} | .[] | @base64d' 2&gt;/dev/null | grep -c AKIA
+<span class="cm"># Every IAM user's access keys: none</span>
 aws iam list-users --query 'Users[].UserName' --output text | xargs -n1 \
   aws iam list-access-keys --query 'AccessKeyMetadata[].AccessKeyId' --output text --user-name</code></pre></div>
       <div class="expect"><b>Expect</b>no AWS_* secrets in either repo
@@ -2175,13 +2540,20 @@ no access keys</div>
     <dt>Do</dt><dd>Serve the shop on your domain over HTTPS. Then merge a one-line visible change and watch it arrive.</dd>
     <dt>Done when</dt><dd>New pods run the new SHA, and nobody ran <code>kubectl</code> or <code>helm</code>.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-6/04-change-to-pods.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-change-to-pods.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
-gh pr merge &lt;pr&gt; --merge; date -u +%T  <span class="cm">  # merged</span>
+      <div class="cmd" data-save="docs/evidence/phase-6/04-change-to-pods.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-change-to-pods.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Merge the one-line change, and note the time</span>
+gh pr merge &lt;pr&gt; --merge; date -u +%T
+<span class="cm"># The id of the latest release run</span>
 id=$(gh run list --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')
-gh run watch "$id"; date -u +%T  <span class="cm">  # image pushed</span>
-kubectl get applications -n argocd -w  <span class="cm">  # synced; Ctrl-C</span>
+<span class="cm"># Follow the release run, and note when the image is pushed</span>
+gh run watch "$id"; date -u +%T
+<span class="cm"># Watch Argo CD sync the new tag; Ctrl-C once Synced</span>
+kubectl get applications -n argocd -w
+<span class="cm"># The service's pods with their image (the new SHA) and when each started</span>
 kubectl get pods -n ticketdrop -l app.kubernetes.io/name=&lt;svc&gt; \
   -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,STARTED:.status.startTime
+<span class="cm"># The site's status line, over HTTPS</span>
 curl -sI https://&lt;host&gt;.kahmedt.com/ | head -1</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>04-change-to-pods.txt</code>: the timestamps from merge, to image pushed, to gitops commit, to Argo CD sync, to new pods Ready, and the SHA on a pod.</li></ul></dd>
@@ -2197,10 +2569,14 @@ curl -sI https://&lt;host&gt;.kahmedt.com/ | head -1</code></pre></div>
     <dt>Do</dt><dd>kube-prometheus-stack from Argo CD, and a ServiceMonitor from the chart for port 9090 <code>/metrics</code>.</dd>
     <dt>Done when</dt><dd>Every service's target is UP in Prometheus.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get servicemonitors -n ticketdrop
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The ServiceMonitors the chart created</span>
+kubectl get servicemonitors -n ticketdrop
+<span class="cm"># Forward localhost:9090 to Prometheus in the background</span>
 kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
+<span class="cm"># Each ticketdrop target and whether Prometheus can scrape it: up</span>
 curl -s localhost:9090/api/v1/targets \
   | jq -r '.data.activeTargets[] | select(.labels.namespace=="ticketdrop") | "\(.labels.service)\t\(.health)"' | sort
+<span class="cm"># Stop the port-forward</span>
 kill $pf</code></pre></div>
       <div class="expect"><b>Expect</b>one line per service, each up</div>
     </dd>
@@ -2217,9 +2593,12 @@ kill $pf</code></pre></div>
     <dt>Why</dt><dd>A dashboard clicked together in the UI is lost on the next rebuild.</dd>
     <dt>Done when</dt><dd>After a rebuild the dashboards are there with data, untouched by hand.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get configmaps -A -l grafana_dashboard=1
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The dashboards Grafana loads from git</span>
+kubectl get configmaps -A -l grafana_dashboard=1
+<span class="cm"># Print Grafana's admin password</span>
 kubectl get secret &lt;release&gt;-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
-kubectl port-forward -n monitoring svc/&lt;release&gt;-grafana 3000:80  <span class="cm">  # http://localhost:3000, user admin</span></code></pre></div>
+<span class="cm"># Open Grafana at http://localhost:3000, user admin (Ctrl-C to stop)</span>
+kubectl port-forward -n monitoring svc/&lt;release&gt;-grafana 3000:80</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-dashboards-after-rebuild.png</code>.</li></ul></dd>
   </dl></div>
@@ -2227,17 +2606,25 @@ kubectl port-forward -n monitoring svc/&lt;release&gt;-grafana 3000:80  <span cl
     <dt>Do</dt><dd>PrometheusRules for a DLQ above 0 and for queue age above a limit, routed through Alertmanager. Then trigger each one: send a poison message, and pause fulfillment.</dd>
     <dt>Why</dt><dd>An alert never seen firing is a guess.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get prometheusrules -A
-<span class="cm"># DLQ above 0: a message no consumer can read reaches the DLQ after 3 receives</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The alert rules Prometheus has loaded</span>
+kubectl get prometheusrules -A
+<span class="cm"># payments' queue URL</span>
 u=$(aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
+<span class="cm"># Send a message no consumer can read: after 3 tries it moves to the DLQ, and the DLQ alert fires</span>
 aws sqs send-message --queue-url "$u" --message-body 'this is not an event'
-<span class="cm"># queue age: hold fulfillment at 0 pods, then place orders</span>
+<span class="cm"># Hold fulfillment at 0 pods; place some orders and its queue ages until the queue-age alert fires</span>
 kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Forward localhost:9090 to Prometheus in the background</span>
+kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
+<span class="cm"># Every alert with its state: pending, or firing</span>
 curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname)\t\(.state)"'
+<span class="cm"># Stop the port-forward</span>
 kill $pf</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-  <span class="cm">  # release it</span>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Remove the hold, so KEDA scales fulfillment again</span>
+kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
+<span class="cm"># payments' dead-letter queue URL</span>
 d=$(aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
+<span class="cm"># Empty the dead-letter queue (SQS allows this once a minute)</span>
 aws sqs purge-queue --queue-url "$d"</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>03-dlq-alert-firing.png</code> and <code>03-queue-age-alert-firing.png</code>, taken while each is firing.</li></ul></dd>
@@ -2261,11 +2648,16 @@ aws sqs purge-queue --queue-url "$d"</code></pre></div>
     <dt>Do</dt><dd><code>make demo-drop TARGET=cluster</code> against the public address, sized past what the system nodes hold.</dd>
     <dt>Done when</dt><dd>You have five numbers: the time to drain the queue, the time from pending pod to node Ready, p95 latency, the Spot share of nodes, and zero oversold.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">watch terminals · any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl get pods -n ticketdrop -w | while read -r l; do echo "$(date +%T) $l"; done
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">watch terminals · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Watch every pod in ticketdrop, each line timed</span>
+kubectl get pods -n ticketdrop -w | while read -r l; do echo "$(date +%T) $l"; done
+<span class="cm"># Watch the nodes, Spot or on-demand, each line timed</span>
 kubectl get nodes -L karpenter.sh/capacity-type -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/01-drop-numbers.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-drop-numbers.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-8/01-drop-numbers.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-drop-numbers.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Send a crowd of 1,000 at a drop on EKS, then check nothing was oversold</span>
 make demo-drop TARGET=&lt;eks target&gt; CUSTOMERS=1000 CAPACITY=1000
-kubectl get nodes -L karpenter.sh/capacity-type --no-headers | awk '{print $NF}' | sort | uniq -c  <span class="cm">  # Spot share</span></code></pre></div>
+<span class="cm"># Count the nodes by capacity type: the Spot share</span>
+kubectl get nodes -L karpenter.sh/capacity-type --no-headers | awk '{print $NF}' | sort | uniq -c</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-drop-numbers.txt</code> plus dashboard screenshots.</li></ul></dd>
   </dl></div>
@@ -2273,12 +2665,19 @@ kubectl get nodes -L karpenter.sh/capacity-type --no-headers | awk '{print $NF}'
     <dt>Do</dt><dd>Terminate one worker mid-drop. Then send a Spot interruption, for example with AWS FIS, and watch Karpenter drain and replace the node.</dd>
     <dt>Done when</dt><dd>No order is lost, and the disruption budgets hold.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-8/02-node-kill.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-node-kill.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get pdb -n ticketdrop
+      <div class="cmd" data-save="docs/evidence/phase-8/02-node-kill.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-node-kill.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The disruption budgets: how many pods each service may lose at once</span>
+kubectl get pdb -n ticketdrop
+<span class="cm"># A node Karpenter launched</span>
 NODE=$(kubectl get nodes -l karpenter.sh/nodepool -o jsonpath='{.items[0].metadata.name}')
+<span class="cm"># Its EC2 instance id</span>
 ID=$(kubectl get node "$NODE" -o jsonpath='{.spec.providerID}' | cut -d/ -f5)
+<span class="cm"># Terminate it, as if the machine had failed</span>
 aws ec2 terminate-instances --instance-ids "$ID"</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/02-spot-interruption.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-spot-interruption.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>aws fis list-experiment-templates --query 'experimentTemplates[].[id,description]' --output text
+      <div class="cmd" data-save="docs/evidence/phase-8/02-spot-interruption.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-spot-interruption.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Your FIS experiment templates</span>
+aws fis list-experiment-templates --query 'experimentTemplates[].[id,description]' --output text
+<span class="cm"># Start the Spot interruption experiment</span>
 aws fis start-experiment --experiment-template-id &lt;id&gt;
+<span class="cm"># Its state: running, then completed</span>
 aws fis get-experiment --id &lt;experiment id&gt; --query experiment.state</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>02-node-kill.txt</code>, <code>02-spot-interruption.txt</code>.</li></ul></dd>
@@ -2292,17 +2691,29 @@ aws fis get-experiment --id &lt;experiment id&gt; --query experiment.state</code
       </ul></dd>
     <dt>Done when</dt><dd>Each one recovers with nothing lost, and you have its recovery time.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-8/03-poison.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-poison.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>u=$(aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
+      <div class="cmd" data-save="docs/evidence/phase-8/03-poison.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-poison.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># payments' queue URL</span>
+u=$(aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
+<span class="cm"># payments' dead-letter queue URL</span>
 d=$(aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
+<span class="cm"># Note the time, then send a message no consumer can read</span>
 date +%T; aws sqs send-message --queue-url "$u" --message-body 'this is not an event'
+<span class="cm"># Show the dead-letter queue's message count every 5 s until it reaches 1 (Ctrl-C)</span>
 watch -n 5 aws sqs get-queue-attributes --queue-url "$d" --attribute-names ApproximateNumberOfMessages</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/03-bad-release-rollback.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-bad-release-rollback.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TDG"
+      <div class="cmd" data-save="docs/evidence/phase-8/03-bad-release-rollback.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-bad-release-rollback.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># A branch from the latest main</span>
 git switch -c revert-bad-release origin/main
+<span class="cm"># Undo the bad release's commit with a new commit</span>
 git revert --no-edit &lt;bad commit&gt;
+<span class="cm"># Push it, open a PR, and let it merge itself once ci-ok passes</span>
 git push -u origin revert-bad-release &amp;&amp; gh pr create --fill &amp;&amp; gh pr merge --auto --merge
+<span class="cm"># Watch Argo CD sync the new tag; Ctrl-C once Synced</span>
 kubectl get applications -n argocd -w</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/03-pg-failover.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-pg-failover.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kubectl get pods -n data -L cnpg.io/instanceRole -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code>kubectl delete pod -n data -l cnpg.io/instanceRole=primary --wait=false
+      <div class="cmd" data-save="docs/evidence/phase-8/03-pg-failover.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-pg-failover.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Watch the Postgres pods and which one is primary, each line timed</span>
+kubectl get pods -n data -L cnpg.io/instanceRole -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Delete the primary: the operator promotes a replica in its place</span>
+kubectl delete pod -n data -l cnpg.io/instanceRole=primary --wait=false
+<span class="cm"># Show the Postgres cluster's status and which pod is primary</span>
 kubectl get cluster pg -n data</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> one file per drill: <code>03-poison.txt</code>, <code>03-bad-release-rollback.txt</code>, <code>03-pg-failover.txt</code>.</li></ul></dd>
@@ -2326,14 +2737,23 @@ kubectl get cluster pg -n data</code></pre></div>
       Time each one.</dd>
     <dt>Done when</dt><dd>The rebuilt stack passes the same drop check, and the total time is recorded.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-9/01-rebuild-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-rebuild-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>cd "$TD"
+      <div class="cmd" data-save="docs/evidence/phase-9/01-rebuild-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-rebuild-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The time, in UTC</span>
 date -u
+<span class="cm"># Destroy the cluster layer, and time it</span>
 time make aws-down
+<span class="cm"># The orphan check, timed: it should find nothing</span>
 time make orphan-check
+<span class="cm"># Create the cluster layer from nothing, and time it</span>
 time make aws-up
+<span class="cm"># Add the EKS cluster to kubectl as ticketdrop-eks and switch to it (only while the cluster is up)</span>
 aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks
+<span class="cm"># Wait until every Argo CD app is Healthy, timed</span>
 time kubectl wait applications --all -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=45m
+<span class="cm"># The drop check through the public address, timed</span>
 time make drop-check TARGET=&lt;eks target&gt;
+<span class="cm"># The time, in UTC</span>
 date -u</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-rebuild-timed.txt</code>.</li></ul></dd>
@@ -2341,7 +2761,9 @@ date -u</code></pre></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p9-s2"><h3>2. The write-up</h3></label></div><dl>
     <dt>Do</dt><dd>Yours, written at the end from DECISIONS, TROUBLESHOOTING, PROOF and your journal.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD"
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Print any evidence file that no record links to</span>
 for f in docs/evidence/phase-*/*; do grep -rqF "$(basename "$f")" docs/*.md || echo "not linked: $f"; done</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing new.</dd>
