@@ -1,0 +1,11 @@
+Mon Nov 30 10:09:36 PM KST 2026
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
++++ git branch --show-current
+++ gh run list --workflow ci --branch phase-4-aws-up-down --limit 1 --json databaseId --jq '.[0].databaseId'
++ run=46420204660
++ gh run view 46420204660 --json jobs --jq '.jobs[] | select(.name == "plan-cluster") | "\(.name): \(.conclusion)"'
+plan-cluster: success
++ gh run view 46420204660 --log
++ grep --color=auto -E 'plan-cluster.*Z (The cluster is|Plan:)'
+plan-cluster	Terraform init and plan	2026-11-30T12:36:29.6917083Z The cluster is down: planned from nothing.
+plan-cluster	Terraform init and plan	2026-11-30T12:36:46.2014556Z Plan: 142 to add, 0 to change, 0 to destroy.
