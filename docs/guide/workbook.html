@@ -2273,7 +2273,7 @@ cd "$TD"
 run=$(gh run list --workflow ci --branch "$(git branch --show-current)" --limit 1 --json databaseId --jq '.[0].databaseId')
 <span class="cm"># How plan-cluster ended, then its plan line and what it planned against</span>
 gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "plan-cluster") | "\(.name): \(.conclusion)"'
-gh run view "$run" --log | grep -E 'plan-cluster.*(The cluster is|Plan:)'</code></pre></div>
+gh run view "$run" --log | grep -E 'plan-cluster.*Z (The cluster is|Plan:)'</code></pre></div>
       <div class="expect"><b>Expect</b>plan-cluster: success
 ... The cluster is down: planned from nothing.
 ... Plan: 142 to add, 0 to change, 0 to destroy.</div>
