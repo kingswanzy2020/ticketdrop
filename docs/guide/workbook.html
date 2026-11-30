@@ -2157,7 +2157,7 @@ kubectl delete namespace np-test</code></pre></div>
       <ul>
         <li>The topic <code>ticketdrop-events</code>, with five queues and five DLQs exactly as in <code>deploy/local/goaws.yaml</code>: raw delivery, the same <code>event_type</code> filters, <code>maxReceiveCount</code> 3.</li>
         <li>Karpenter's prerequisites, from the EKS module's <code>karpenter</code> submodule.</li>
-        <li>Six Pod Identity associations, one per service that needs AWS, each allowed only its own queue and the topic.</li>
+        <li>Seven Pod Identity associations, one per service that needs AWS, each allowed only its own queue and the topic.</li>
         <li>Six database secrets with a recovery window of 0 (decision 10).</li>
       </ul></dd>
     <dt>Why</dt><dd>goaws stood in for exactly this, so copying its filters and redrive keeps the services unchanged. One role per service means a compromised payments pod can't read fulfillment's queue.</dd>
@@ -2237,29 +2237,46 @@ notifications-events: order.failed order.ticketed</div>
     <dt>Costs</dt><dd>SNS and SQS at free-tier scale. Secrets, $0.40 per secret-month prorated, and gone at destroy with a recovery window of 0.</dd>
   </dl></div>
 
-  <div class="step"><div class="head"><label><input type="checkbox" id="p4-s9"><h3>9. <code>make aws-up</code>, <code>make aws-down</code>, then the orphan check</h3></label></div><dl>
-    <dt>Do</dt><dd><code>aws-up</code> looks up your IP (<code>checkip.amazonaws.com</code>) and applies <code>cluster</code>. <code>aws-down</code> destroys <code>cluster</code> and never touches <code>foundation</code>. Then the orphan check.</dd>
+  <div class="step"><div class="head"><label><input type="checkbox" id="p4-s9"><h3>9. <code>make aws-up</code>, <code>make aws-down</code>, and the cluster plan in CI</h3></label></div><dl>
+    <dt>Do</dt><dd><ul>
+      <li><code>make aws-up</code> (<code>scripts/aws-up.sh</code>): checks the SSO session, looks up your IP (<code>checkip.amazonaws.com</code>), applies <code>cluster</code> with no prompt, adds <code>ticketdrop-eks</code> to kubectl and waits for Ready nodes.</li>
+      <li><code>make aws-down</code> (<code>scripts/aws-down.sh</code>): drops CoreDNS's policy from state, destroys <code>cluster</code> with no prompt, removes the kubectl entries, then runs the orphan check. It never touches <code>foundation</code>.</li>
+      <li><code>plan-cluster</code> in <code>ci.yaml</code>: a PR that changes <code>terraform/live/cluster/</code> is planned as <code>ticketdrop-ci-plan</code>, without a refresh or a lock, and <code>ci-ok</code> requires it. No apply job: this layer goes up and down from your laptop only (decision 78).</li>
+      <li>The node AMI is pinned, as the add-ons are (decision 78).</li>
+    </ul></dd>
     <dt>Why</dt><dd>"Rebuilds from Git in N minutes" is a result. A teardown you trust is what makes the cluster affordable.</dd>
-    <dt>Watch for</dt><dd>In Phase 5, <code>aws-down</code> must remove the Argo CD apps first, so the controllers delete what they created. You'll add that then.</dd>
-    <dt>Done when</dt><dd>Up from nothing gives Ready nodes, down leaves the orphan check empty, and both are timed.</dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>In Phase 5, <code>aws-down</code> must remove the Argo CD apps first, so the controllers delete what they created. The place is marked in the script.</li>
+      <li>The EKS API answers the address you had at <code>aws-up</code>. If it changes, run <code>make aws-up</code> again: the apply then changes only that.</li>
+      <li>Run the setup block first (<code>MY_IP</code> included), so Copy + save masks your address in the plan.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd>Up from nothing gives Ready nodes, down ends with the orphan check empty, both are timed, and the PR's <code>plan-cluster</code> passes.</dd>
     <dt>Run</dt><dd class="run">
       <div class="cmd" data-save="docs/evidence/phase-4/09-aws-up-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-aws-up-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
 cd "$TD"
-<span class="cm"># Create the cluster layer from nothing, and time it</span>
-time make aws-up
-<span class="cm"># Add the EKS cluster to kubectl as ticketdrop-eks and switch to it (only while the cluster is up)</span>
-aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks
-<span class="cm"># List the cluster's nodes and whether each is Ready</span>
-kubectl get nodes</code></pre></div>
+<span class="cm"># Create the cluster layer from nothing, wait for Ready nodes, and time it</span>
+time make aws-up</code></pre></div>
+      <div class="expect"><b>Expect</b>Apply complete! Resources: 142 added, 0 changed, 0 destroyed.
+node/ip-10-40-...   Ready   ...   v1.36.x-eks-...   (two of them)
+real    17m4.666s</div>
       <div class="cmd" data-save="docs/evidence/phase-4/09-aws-down-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-aws-down-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
 cd "$TD"
-<span class="cm"># Destroy the cluster layer, and time it</span>
+<span class="cm"># Destroy the cluster layer, then run the orphan check, and time both</span>
 time make aws-down</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-4/09-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+      <div class="expect"><b>Expect</b>Destroy complete! Resources: 141 destroyed.
+orphan-check: nothing billable found
+real    13m42.097s</div>
+      <p class="run-note">After the step's PR is pushed and its checks have run.</p>
+      <div class="cmd" data-save="docs/evidence/phase-4/09-plan-cluster-ci.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-plan-cluster-ci.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
 cd "$TD"
-<span class="cm"># List anything in the account that still bills; run it at the end of every session</span>
-make orphan-check</code></pre></div>
-      <div class="expect"><b>Expect</b>orphan-check: nothing billable found</div>
+<span class="cm"># The latest ci run on this branch</span>
+run=$(gh run list --workflow ci --branch "$(git branch --show-current)" --limit 1 --json databaseId --jq '.[0].databaseId')
+<span class="cm"># How plan-cluster ended, then its plan line and what it planned against</span>
+gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "plan-cluster") | "\(.name): \(.conclusion)"'
+gh run view "$run" --log | grep -E 'plan-cluster.*(The cluster is|Plan:)'</code></pre></div>
+      <div class="expect"><b>Expect</b>plan-cluster: success
+... The cluster is down: planned from nothing.
+... Plan: 142 to add, 0 to change, 0 to destroy.</div>
       <p class="run-note">The next day. Each Cost Explorer call costs $0.01.</p>
       <div class="cmd" data-save="docs/evidence/phase-4/09-session-cost.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 09-session-cost.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Yesterday's cost per AWS service, from Cost Explorer ($0.01 per call)</span>
 aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
@@ -2269,7 +2286,8 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><span class="once">Only now</span> <code>09-aws-up-timed.txt</code>: the first run from nothing.</li>
-      <li><code>09-aws-down-timed.txt</code>, <code>09-orphan-check-empty.txt</code>.</li>
+      <li><code>09-aws-down-timed.txt</code>, with the orphan check at its end.</li>
+      <li><code>09-plan-cluster-ci.txt</code>, from the PR's run.</li>
       <li><span class="once">Only now</span> <code>09-session-cost.txt</code>, the next day, from Cost Explorer.</li>
     </ul></dd>
   </dl></div>

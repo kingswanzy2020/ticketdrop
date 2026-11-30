@@ -43,6 +43,14 @@ outage-check: ## Take the payment provider down and prove no order or ticket is 
 demo-drop: ## Send a k6 crowd at a drop and check nothing was oversold (CUSTOMERS=1000 CAPACITY=1000 ARRIVE=15 TARGET=compose|cluster)
 	CUSTOMERS=$(CUSTOMERS) CAPACITY=$(CAPACITY) ARRIVE=$(ARRIVE) TARGET=$(TARGET) ./scripts/demo-drop.sh
 
+.PHONY: aws-up
+aws-up: ## Create the cluster layer on AWS and wait for Ready nodes; bills by the hour until aws-down
+	./scripts/aws-up.sh
+
+.PHONY: aws-down
+aws-down: ## Destroy the cluster layer (never foundation), then run the orphan check
+	./scripts/aws-down.sh
+
 .PHONY: orphan-check
 orphan-check: ## List anything in the AWS account that still bills (AWS_REGION=us-east-1, ALL_REGIONS=1 for every region)
 	./scripts/orphan-check.sh
