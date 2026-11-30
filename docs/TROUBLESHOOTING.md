@@ -528,13 +528,17 @@ Evidence:
 
 ## 24. Under strict mode the coredns add-on never turned ACTIVE, and the apply timed out after 20 minutes
 
-**Seen.** On 28 November 2026, step 8's apply (the first apply of a new
-cluster in strict mode) stopped with `waiting for EKS Add-On
+**Seen.** On 28 November 2026, step 8's apply, on a cluster created in strict
+mode the same day, stopped with `waiting for EKS Add-On
 (ticketdrop:coredns) create: timeout while waiting for state to become
 'ACTIVE' (last state: 'CREATING', timeout: 20m0s)`. Everything else was
 created. Both CoreDNS pods were `Running` but `0/1` Ready, with 30 restarts,
 and logged `read udp 10.40.85.58:41995->10.40.0.2:53: i/o timeout` and
 `waiting for Kubernetes API before starting server`.
+
+The saved run is a retry. CloudTrail shows the cluster created at 18:25 KST
+and the coredns add-on created at 18:38, again at 20:18 (the saved run), and
+at 21:52 (with the fix). The first attempt's output was not saved.
 
 **Cause.** In strict mode every pod that is not on the host network starts
 denied, and stays denied until a policy allows it (DECISIONS 74). On a new
@@ -549,8 +553,12 @@ Applied by hand first, it turned both pods Ready within 30 seconds. They
 then resolved `sqs.us-east-1.amazonaws.com` and
 `kubernetes.default.svc.cluster.local`. Two narrower versions also worked,
 each tested by restarting the pods: without the API endpoints' VPC addresses,
-so the policy agent sees the service address before kube-proxy rewrites it;
-and without an ingress rule for kubelet's probes, which the agent lets
-through. The plan was then 2 to add and 1 to destroy: the policy, and the
+and without an ingress rule for kubelet's probes. That the agent sees the
+service address before kube-proxy rewrites it is inferred from the first, not
+traced.
+
+Not tested: the rule that lets DNS in. Those lookups came from a pod on the
+host network, which strict mode does not restrict, so no ordinary pod has
+used it yet. The plan was then 2 to add and 1 to destroy: the policy, and the
 failed add-on, replaced. Evidence:
 [`fail-8-coredns-addon-timeout.txt`](evidence/phase-4/fail-8-coredns-addon-timeout.txt).

@@ -4,10 +4,9 @@
 # policy has to exist before the add-on can finish, so it lives here and not
 # in Git with the platform's other policies.
 #
-# Tested on the cluster on 28 November 2026: these three rules are enough.
-# Kubelet's health probes are let through by the policy agent without a rule,
-# and the API server is reached at its service address, before kube-proxy
-# rewrites it.
+# Tested on the cluster on 28 November 2026: with these rules both pods turn
+# Ready, with no rule for kubelet's probes and none for the API endpoints' VPC
+# addresses. Not tested: DNS in, from a pod that is not on the host network.
 
 provider "kubernetes" {
   host                   = module.eks.cluster_endpoint

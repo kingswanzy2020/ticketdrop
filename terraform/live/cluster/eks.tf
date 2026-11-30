@@ -49,7 +49,7 @@ module "eks" {
   endpoint_private_access      = true
 
   # Not the creator entry: it would follow whoever runs the plan, so CI's
-  # plan role (step 9) would see it change every time.
+  # plan role (plan-cluster, DECISIONS 78) would see it change every time.
   authentication_mode                      = "API"
   enable_cluster_creator_admin_permissions = false
   access_entries = {
@@ -124,9 +124,15 @@ module "eks" {
 
   eks_managed_node_groups = {
     system = {
-      ami_type       = "AL2023_ARM_64_STANDARD"
-      instance_types = [var.node_instance_type]
-      capacity_type  = "ON_DEMAND"
+      ami_type = "AL2023_ARM_64_STANDARD"
+      # Pinned like the add-ons, so a plan never rolls the nodes by itself.
+      # Not looked up: that reads SSM, which CI's plan role may not
+      # (DECISIONS 78). The latest is at
+      # /aws/service/eks/optimized-ami/1.36/amazon-linux-2023/arm64/standard/recommended/release_version
+      use_latest_ami_release_version = false
+      ami_release_version            = "1.36.5-20261119"
+      instance_types                 = [var.node_instance_type]
+      capacity_type                  = "ON_DEMAND"
 
       min_size     = 2
       desired_size = 2

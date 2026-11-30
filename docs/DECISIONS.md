@@ -1921,3 +1921,31 @@ in AWS; a new one is written only by raising `secret_string_wo_version`. A
 secret destroyed with a window of 0 cannot be recovered. Each cluster gets
 new passwords, so nothing that outlives the cluster may depend on them. $0.40
 per secret per month, prorated: about $0.003 an hour for the six.
+
+## 78. The cluster layer is planned on PRs without a refresh or a lock, and applied only from a laptop
+
+**Decision.** A PR that changes `terraform/live/cluster/` runs `plan-cluster`
+as `ticketdrop-ci-plan`, with `-refresh=false` and `-lock=false`, and
+`ci-ok` requires it as it does `plan-foundation`. While the cluster is up,
+`admin_cidr` is the cluster's own (from `eks describe-cluster`, masked in the
+log); while it is down, the placeholder `192.0.2.1/32`. There is no apply
+job: `make aws-up` and `make aws-down` (`scripts/aws-up.sh`, `aws-down.sh`)
+apply and destroy it from the laptop. The node group's AMI is pinned
+(`ami_release_version = "1.36.5-20261119"`,
+`use_latest_ami_release_version = false`).
+
+**Why.** While the cluster is up, a refresh would call its API for CoreDNS's
+policy, and the API answers only the laptop's address, not a runner's. A plan
+that writes nothing need not wait for the lock, and a laptop apply can hold
+it for 15 minutes or more (the first timed `aws-up` took 17m05s, `aws-down`
+13m42s). Using the live cluster's address keeps that one input from
+showing up as a change. The AMI's latest release is looked up in SSM, which
+the plan role is denied too, and left floating it would roll both nodes on
+whichever apply came after a new release, like an unpinned add-on.
+
+**Cost.** The PR's plan is worked out from the state file, not from AWS, so
+drift (a change made in the console, a resource deleted by hand) does not
+show in it. While the cluster is up, the plan may read a state that an apply
+is still writing. A new node AMI is taken only by changing the pin. `aws-down`
+drops CoreDNS's policy from state instead of deleting it, so the destroy does
+not need the API; it goes with the cluster.

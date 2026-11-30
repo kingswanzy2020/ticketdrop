@@ -13,8 +13,9 @@ on:
   workflow_dispatch:
 
 # The token can read the repository and nothing else. No job holds a stored
-# cloud key: plan-foundation and apply-foundation add id-token: write to get
-# an hour of AWS credentials through OIDC, and no other job can.
+# cloud key: plan-foundation, plan-cluster and apply-foundation add
+# id-token: write to get an hour of AWS credentials through OIDC, and no other
+# job can.
 permissions:
   contents: read
 
@@ -43,6 +44,7 @@ jobs:
       services: ${{ steps.list.outputs.services }}
       terraform: ${{ steps.list.outputs.terraform }}
       foundation: ${{ steps.list.outputs.foundation }}
+      cluster: ${{ steps.list.outputs.cluster }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +66,7 @@ jobs:
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             terraform=true
             foundation=false
+            cluster=false
           else
             if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
               changed=$(git diff --name-only --no-renames "$BASE...$HEAD")
@@ -73,6 +76,7 @@ jobs:
 
             terraform=false
             foundation=false
+            cluster=false
 
             while IFS= read -r path; do
               case "$path" in
@@ -85,16 +89,23 @@ jobs:
                 terraform/live/foundation/*)
                   foundation=true
                   ;;
+                terraform/live/cluster/*)
+                  cluster=true
+                  ;;
               esac
             done <<< "$changed"
           fi
 
-          echo "terraform=$terraform" >> "$GITHUB_OUTPUT"
-          echo "foundation=$foundation" >> "$GITHUB_OUTPUT"
+          {
+            echo "terraform=$terraform"
+            echo "foundation=$foundation"
+            echo "cluster=$cluster"
+          } >> "$GITHUB_OUTPUT"
 
           {
             echo "Terraform changed: $terraform"
             echo "Foundation changed: $foundation"
+            echo "Cluster changed: $cluster"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # One module: a change in pkg/ can break any service, so these run on every
@@ -336,6 +347,89 @@ jobs:
             )
           ' >> "$GITHUB_STEP_SUMMARY"
 
+  # PRs only, as ticketdrop-ci-plan, like plan-foundation. There is no apply
+  # job: this layer is applied and destroyed only from a laptop
+  # (scripts/aws-up.sh, aws-down.sh). The plan never refreshes and never
+  # locks (DECISIONS 78): a refresh would call the cluster's API, which answers
+  # one laptop's address, and a plan that writes nothing need not wait out an
+  # apply.
+  plan-cluster:
+    needs: changes
+    if: >-
+      github.event_name == 'pull_request' &&
+      needs.changes.outputs.cluster == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/ticketdrop-ci-plan
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      # While the cluster is up, its API's address is used, so the plan shows
+      # only the PR's changes; that address is masked in the log. While it is
+      # down, any address will do: everything is a create.
+      - name: Terraform init and plan
+        working-directory: terraform/live/cluster
+        run: |
+          if [ "$(aws eks list-clusters --query "contains(clusters, 'ticketdrop')" --output text)" = True ]; then
+            cidr=$(aws eks describe-cluster --name ticketdrop --output text \
+              --query 'cluster.resourcesVpcConfig.publicAccessCidrs[0]')
+            echo "::add-mask::$cidr"
+            echo "The cluster is up: planned against its state, without a refresh."
+          else
+            cidr=192.0.2.1/32
+            echo "The cluster is down: planned from nothing."
+          fi
+          terraform init -input=false
+          TF_VAR_admin_cidr=$cidr terraform plan -input=false -no-color \
+            -refresh=false -lock=false -out=tfplan
+
+      - name: summarize Terraform plan
+        working-directory: terraform/live/cluster
+        run: |
+          terraform show -json tfplan | jq -r '
+            [.resource_changes[]? | select(.change.actions != ["no-op"]) |
+              {
+                address: .address,
+                actions: (.change.actions | join(", "))
+              }
+            ] as $changes |
+
+            "### Cluster Terraform plan\n\n" +
+            "| Resource address | Actions |\n|---|---|\n" +
+            (
+              if ($changes | length) == 0 then
+                "| No resource changes | — |\n"
+              else
+                ($changes | map("| `\(.address)` | `\(.actions)` |") | join("\n")) + "\n"
+              end
+            ) +
+            "\n#### Action counts\n" +
+            (
+              [.resource_changes[]?.change.actions | join(", ")] |
+              group_by(.) |
+              map("- `\(.[0])`: \(length)") |
+              join("\n")
+            )
+          ' >> "$GITHUB_STEP_SUMMARY"
+
   # Apply only after a push to main, and only once the static checks pass. A
   # scheduled run can never reach this job, and the apply role's sub refuses
   # any job outside the foundation-apply environment.
@@ -387,7 +481,7 @@ jobs:
   # fails, and a skipped required check counts as passing. apply-foundation is
   # left out: it runs after the merge, so there is nothing left for it to block.
   ci-ok:
-    needs: [changes, go, build, terraform, plan-foundation]
+    needs: [changes, go, build, terraform, plan-foundation, plan-cluster]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -397,6 +491,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           TERRAFORM_CHANGED: ${{ needs.changes.outputs.terraform }}
           FOUNDATION_CHANGED: ${{ needs.changes.outputs.foundation }}
+          CLUSTER_CHANGED: ${{ needs.changes.outputs.cluster }}
           SAME_REPO_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
@@ -405,6 +500,7 @@ jobs:
             --arg event "$EVENT_NAME" \
             --arg terraform_changed "$TERRAFORM_CHANGED" \
             --arg foundation_changed "$FOUNDATION_CHANGED" \
+            --arg cluster_changed "$CLUSTER_CHANGED" \
             --arg same_repo_pr "$SAME_REPO_PR" '
               .changes.result == "success" and
               .go.result == "success" and
@@ -423,6 +519,17 @@ jobs:
                   (
                     $event != "pull_request" or
                     $foundation_changed != "true" or
+                    $same_repo_pr != "true"
+                  )
+                )
+              ) and
+              (
+                .["plan-cluster"].result == "success" or
+                (
+                  .["plan-cluster"].result == "skipped" and
+                  (
+                    $event != "pull_request" or
+                    $cluster_changed != "true" or
                     $same_repo_pr != "true"
                   )
                 )
