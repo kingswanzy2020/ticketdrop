@@ -50,8 +50,11 @@ tf init -input=false "${color[@]}"
 
 # CoreDNS's policy lives inside the cluster and goes with it. Dropped from
 # state first, so the destroy never has to call the Kubernetes API, which
-# answers only the address that was current at aws-up.
-if tf state list | grep -qx 'kubernetes_network_policy_v1.coredns'; then
+# answers only the address that was current at aws-up. Not `state list | grep
+# -q`: grep leaves at the first match, and terraform's broken pipe then reads as
+# "not there" (TROUBLESHOOTING 26).
+coredns=$(tf state pull | jq '[.resources[]? | select(.type == "kubernetes_network_policy_v1" and .name == "coredns")] | length')
+if [ "${coredns:-0}" -gt 0 ]; then
   tf state rm "${color[@]}" kubernetes_network_policy_v1.coredns
 fi
 

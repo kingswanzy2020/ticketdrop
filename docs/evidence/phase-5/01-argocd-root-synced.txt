@@ -1,0 +1,23 @@
+Tue Dec  1 10:00:21 PM KST 2026
++ kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISION:.status.sync.revision
+NAME   SYNC     HEALTH    REVISION
+root   Synced   Healthy   f69415bf08391dbd88fc4f099363f5004e837190
++ kubectl --context ticketdrop-eks get appprojects -n argocd
+NAME       AGE
+default    3m3s
+platform   2m8s
++ kubectl --context ticketdrop-eks get pods,networkpolicies -n argocd
+NAME                                      READY   STATUS    RESTARTS   AGE
+pod/argocd-application-controller-0       1/1     Running   0          3m14s
+pod/argocd-redis-9bc77c647-bd5nk          1/1     Running   0          3m16s
+pod/argocd-repo-server-7db94c6685-zjflp   1/1     Running   0          3m16s
+pod/argocd-server-798bdf48cf-lhnrl        1/1     Running   0          3m16s
+
+NAME                                                  POD-SELECTOR                                                                                       AGE
+networkpolicy.networking.k8s.io/allow-api-server      app.kubernetes.io/name in (argocd-application-controller,argocd-redis-secret-init,argocd-server)   8m
+networkpolicy.networking.k8s.io/allow-dns             <none>                                                                                             8m
+networkpolicy.networking.k8s.io/default-deny          <none>                                                                                             8m
+networkpolicy.networking.k8s.io/redis                 app.kubernetes.io/name=argocd-redis                                                                8m
+networkpolicy.networking.k8s.io/redis-clients         app.kubernetes.io/name in (argocd-application-controller,argocd-repo-server,argocd-server)         8m
+networkpolicy.networking.k8s.io/repo-server           app.kubernetes.io/name=argocd-repo-server                                                          8m
+networkpolicy.networking.k8s.io/repo-server-clients   app.kubernetes.io/name in (argocd-application-controller,argocd-server)                            8m

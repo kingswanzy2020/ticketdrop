@@ -557,8 +557,68 @@ and without an ingress rule for kubelet's probes. That the agent sees the
 service address before kube-proxy rewrites it is inferred from the first, not
 traced.
 
-Not tested: the rule that lets DNS in. Those lookups came from a pod on the
-host network, which strict mode does not restrict, so no ordinary pod has
-used it yet. The plan was then 2 to add and 1 to destroy: the policy, and the
+The rule that lets DNS in was not tested that day. Those lookups came from a
+pod on the host network, which strict mode does not restrict. It was first used
+on 1 December 2026, when Argo CD's repo-server, an ordinary pod, resolved
+github.com and fetched from it
+([`01-argocd-root-synced.txt`](evidence/phase-5/01-argocd-root-synced.txt)).
+The plan was then 2 to add and 1 to destroy: the policy, and the
 failed add-on, replaced. Evidence:
 [`fail-8-coredns-addon-timeout.txt`](evidence/phase-4/fail-8-coredns-addon-timeout.txt).
+
+## 25. An apply stopped on a duplicate security group rule that it had just created itself
+
+**Seen.** On 1 December 2026, `make aws-up` from nothing stopped with `A
+duplicate Security Group rule was found on (sg-...)` and
+`InvalidPermission.Duplicate`, for
+`module.eks.aws_security_group_rule.node["ingress_cluster_9443_webhook"]`. The
+rest of what had started finished, so the VPC and its NAT gateway were up and
+billing, but the EKS cluster was never created: it waits for every node rule.
+
+**Cause.** CloudTrail shows two calls from that apply to add the 9443 rule, a
+second apart. The first succeeded (11:43:25 UTC), and the second was refused
+because the rule was there (11:43:26). Every other ingress rule was added in one call.
+So the rule was in AWS but not in the state. Terraform did not create it
+twice on purpose: the AWS SDK repeats a call whose answer it does not get, and
+adding a rule is not safe to repeat. That the first answer was lost is
+inferred; CloudTrail shows only what AWS received. The message's own
+explanation, two groups overwriting each other in the state, does not fit: one
+rule, one group, and an empty state before the apply.
+
+**Fix.** Running it again would fail the same way, because the state still
+lacks the rule. Delete the rule in AWS by its ID, so the next apply creates it:
+
+    aws ec2 revoke-security-group-ingress --group-id <node sg> \
+      --security-group-rule-ids <sgr id from describe-security-group-rules>
+    make aws-up
+
+Nothing uses the rule at that point, as there are no nodes. `terraform import`
+would also work. With the rule deleted, the next `make aws-up` created it and
+finished. Nothing changes in the code: it is one lost answer, not a mistake in
+the configuration. Evidence:
+[`fail-1-duplicate-sg-rule.png`](evidence/phase-5/fail-1-duplicate-sg-rule.png)
+and [`fail-1-duplicate-sg-rule.txt`](evidence/phase-5/fail-1-duplicate-sg-rule.txt).
+
+## 26. aws-down sometimes did not drop CoreDNS's policy from state before the destroy
+
+**Seen.** On 1 December 2026, `make aws-down` destroyed 142 resources, not the
+141 of 30 November, and its output has no `Removed
+kubernetes_network_policy_v1.coredns`. Terraform deleted that policy through
+the Kubernetes API. Nothing failed, because the laptop's address had not
+changed. If it had, the API would not have answered.
+
+**Cause.** `aws-down.sh` decided with
+`if tf state list | grep -qx 'kubernetes_network_policy_v1.coredns'`, under
+`pipefail`. `grep -q` exits at the first match. If terraform is still printing,
+it is killed by the broken pipe (exit 141), and `pipefail` makes the whole test
+false, so "found" reads as "not there". Which one happens depends on timing: on
+a saved copy of that day's state, the same line found the policy 19 times out
+of 40. On 30 November it happened to work.
+
+**Fix.** The script reads the whole state with `state pull` and counts with jq,
+which reads to the end. It also stops if the state cannot be read, where the
+old test went on to the destroy. Run with stubbed tools: the policy was dropped
+40 times out of 40, and it behaved as intended with no policy, an empty state,
+no state, and an unreadable one. It has not run against a cluster yet.
+Evidence:
+[`01-down-with-argocd.txt`](evidence/phase-5/01-down-with-argocd.txt).
