@@ -278,9 +278,9 @@ November 19, 2026: GitOps proof PR set orders' pool size to "10x". Lint passed, 
 Dates: November 23 to November 28, 2026. Exit check: `make aws-up` gives Ready nodes, and
 `make aws-down` leaves nothing billing. Both are timed.
 
-I did step 1 by hand, wrote the step 5 jobs, and ran every apply and destroy
-from my laptop. Steps 2, 3, 4, 6 and 7, and the fixes to my step 5 jobs, were
-written for me.
+I did step 1 by hand, wrote the step 5 jobs, and ran the applies and destroys
+from my laptop, except step 6's second destroy, which was run for me. Steps 2,
+3, 4, 6, 7, 8 and 9, and the fixes to my step 5 jobs, were written for me.
 
 ### Notes
 November 22, 2026: The account check found a dangling delegation on `kahmedt.com`: Porkbun still named the name servers of a deleted Route 53 zone. Made a new zone and pointed Porkbun at it the same day.
@@ -297,17 +297,52 @@ November 27, 2026: Step 7's EKS plan is 60 to add. Trivy raised two CRITICALs in
 November 27, 2026: Applied EKS: 60 resources in 848s, both nodes Ready and arm64. Then the NetworkPolicy check failed before the policy: pods on different nodes could not reach each other on port 80. The module's node security group only opens 53 and 1025-65535 between nodes (TROUBLESHOOTING 23).
 November 27, 2026: After the fix: default-deny blocked the probe. The new-pod window is on EKS too: in standard mode a new pod's first three calls, about 1.5s, got through; in strict mode none did (TROUBLESHOOTING 18). Keeping standard.
 November 27, 2026: Changed my mind and made strict the default. A pod getting traffic out before its policy applies is not what I want, and our services retry their startup connections anyway.
+November 28, 2026: Step 8's apply waited 20 minutes for CoreDNS and timed out. Strict mode starts every pod denied and nothing allowed CoreDNS. A policy made with the cluster fixed it: 2 added, 1 destroyed (TROUBLESHOOTING 24).
+November 28, 2026: Published one of each event type to SNS. Each arrived only in the queues whose filter names it. Destroyed 142, nothing billable found.
+November 30, 2026: First timed run of my two commands. `make aws-up` from nothing: 142 added, two Ready nodes, 17m05s. `make aws-down`: 141 destroyed, nothing billable found, 13m42s.
+November 30, 2026: CloudTrail showed the CoreDNS timeout I saved was a retry, not the first attempt, and the DNS-in rule had only been tried from a host-network pod. Corrected the record (TROUBLESHOOTING 24).
+November 30, 2026: PR #24's `plan-cluster` ran as the CI plan role for the first time and passed: 142 to add (DECISIONS 78).
 
 ### 1. The problem
+1. Everything ran on my laptop. There was no network, cluster, queue or secret on AWS, and CI had no way in without a stored key.
+2. The cluster bills by the hour, so it has to come up and go away completely, and I need to see that nothing is left.
 
 ### 2. What I built
+1. The account, by hand: Identity Center, the budget and the `kahmedt.com` zone.
+2. The state bucket and `live/foundation`, which stay up: GitHub's OIDC provider, three CI roles and nine ECR repositories.
+3. Plan on PR and apply on merge for `foundation`. I wrote the jobs, and five bugs in them were fixed before the first run.
+4. `live/cluster`, which goes up and down: the VPC, EKS 1.36 with two arm64 nodes, the topic with five queues and five DLQs, six database secrets, seven pod roles, and what Karpenter needs.
+5. `make aws-up`, `make aws-down` and the orphan check, and a plan of the cluster layer on PRs.
 
 ### 3. Why this approach
+1. CI gets an hour of credentials through OIDC, and each role trusts one exact subject, so there is no AWS key in GitHub (DECISIONS 69).
+2. One NAT gateway, not one per zone, because the cluster is only up for a session (DECISIONS 71).
+3. The EKS API answers one address, access is by access entries, and pods get AWS access through Pod Identity (DECISIONS 72, 76).
+4. NetworkPolicy in strict mode. I kept standard at first, then changed my mind, because a pod should not get traffic out before its policy applies (DECISIONS 74).
+5. SNS and SQS copy the goaws setup, so the services only change two environment variables (DECISIONS 75).
+6. Database passwords are never in state, and the secrets are deleted outright at destroy (DECISIONS 77).
+7. CI plans the cluster layer but never applies it. It goes up and down from my laptop (DECISIONS 78).
 
 ### 4. What broke
+1. Porkbun still pointed `kahmedt.com` at a Route 53 zone that no longer existed.
+2. Identity Center's setup left an unused KMS key in two regions (TROUBLESHOOTING 21).
+3. The CI roles trusted the old subject format, and would have refused every run (DECISIONS 69).
+4. My destroy sat at a hidden prompt for almost two hours and left the state lock behind (TROUBLESHOOTING 22).
+5. Pods on different nodes could not reach each other on port 80 (TROUBLESHOOTING 23).
+6. Under strict mode CoreDNS never turned Ready, and the apply timed out (TROUBLESHOOTING 24).
 
 ### 5. What I changed
+1. Every capture that applies or destroys passes `-auto-approve` or applies a saved plan, so no prompt can hide in a pipe.
+2. The node security group lets nodes reach each other on every port, and NetworkPolicy decides what a pod may reach.
+3. CoreDNS's policy is created with the cluster, before its add-on has to be ready.
+4. The node AMI is pinned like the add-ons, so a plan never rolls the nodes by itself.
+5. The roles trust GitHub's immutable subjects, which carry the owner and repository IDs.
 
 ### 6. At a different scale
 
 ### Evidence
+1. The exit check: [09-aws-up-timed.txt](evidence/phase-4/09-aws-up-timed.txt) and [09-aws-down-timed.txt](evidence/phase-4/09-aws-down-timed.txt), with the orphan check at its end.
+2. Plan on PR and apply on merge in [05-plan-on-pr.png](evidence/phase-4/05-plan-on-pr.png) and [05-apply-on-merge.txt](evidence/phase-4/05-apply-on-merge.txt), and the cluster's plan in [09-plan-cluster-ci.txt](evidence/phase-4/09-plan-cluster-ci.txt).
+3. A new pod's first seconds in [standard](evidence/phase-4/07-new-pod-window-standard.txt) and [strict](evidence/phase-4/07-new-pod-window-strict.txt) mode.
+4. The event fan-out in [08-fanout-by-event-type.txt](evidence/phase-4/08-fanout-by-event-type.txt).
+5. What failed: the four `fail-` files in [evidence/phase-4/](evidence/phase-4/).

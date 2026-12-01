@@ -84,6 +84,23 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 30 November 2026: Phase 4 exit check, the cluster up and down
+
+From the laptop, on branch `phase-4-aws-up-down` before it was committed (its
+files were then committed as `bcb0e1e`, with later changes to comments and
+documents only). Each command ran once.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| `make aws-up` from nothing | Ready nodes | 142 added; two nodes Ready, v1.36.5, arm64; 17m05s | [`09-aws-up-timed.txt`](evidence/phase-4/09-aws-up-timed.txt) |
+| `make aws-down` | Everything gone | 141 destroyed (CoreDNS's policy is dropped from state and goes with the cluster); 13m42s | [`09-aws-down-timed.txt`](evidence/phase-4/09-aws-down-timed.txt) |
+| Orphan check, us-east-1 | Nothing billing | `nothing billable found`, at the end of `aws-down` and again on its own | [`09-orphan-check-empty.txt`](evidence/phase-4/09-orphan-check-empty.txt) |
+| `plan-cluster` on PR #24 | Passes as `ticketdrop-ci-plan` | 142 to add, cluster down | [`09-plan-cluster-ci.txt`](evidence/phase-4/09-plan-cluster-ci.txt) |
+
+Not part of the check: no service ran on the cluster. A plan while the cluster
+is up has not been run in CI.
+**Verdict: passed.**
+
 ### 19 November 2026: Phase 3 exit check, CI in both repos
 
 Not a run of the system but of the checks that guard it: each condition of the
