@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Destroys the cluster layer (terraform/live/cluster), then runs the orphan
-# check. Never touches live/foundation or the state bucket.
+# Destroys Argo CD (terraform/live/gitops-bootstrap), then the cluster layer
+# (terraform/live/cluster), then runs the orphan check. Never touches
+# live/foundation or the state bucket.
 #
 #   scripts/aws-down.sh   # or: make aws-down; CLUSTER, default ticketdrop
 #
@@ -12,6 +13,7 @@ cd "$(dirname "$0")/.."
 export AWS_PAGER=""
 CLUSTER=${CLUSTER:-ticketdrop}
 tf() { terraform -chdir=terraform/live/cluster "$@"; }
+tfb() { terraform -chdir=terraform/live/gitops-bootstrap "$@"; }
 
 color=()
 [ -t 1 ] || color=(-no-color)
@@ -21,9 +23,28 @@ if ! account=$(aws sts get-caller-identity --query Account --output text); then
   exit 2
 fi
 
-# Phase 5: delete the Argo CD applications here first, and wait for them to
-# go, so the controllers remove the load balancers and DNS records they made.
-# Terraform never knew about those.
+# Argo CD first, while the cluster it runs in is still there. Deleting the root
+# app deletes what it made. Phase 5 step 5: wait here until the controllers have
+# also removed their load balancers, DNS records and nodes, which Terraform
+# never knew about.
+tfb init -input=false "${color[@]}"
+# Counted from state pull, because state list fails before the first apply. A
+# state that cannot be read stops the script here.
+count=$(tfb state pull | jq '.resources // [] | length')
+if [ "${count:-0}" -gt 0 ]; then
+  up=$(aws eks list-clusters --query "contains(clusters, '$CLUSTER')" --output text)
+  if [ "$up" = True ]; then
+    if ! kubectl --context ticketdrop-eks get --raw /readyz --request-timeout=15s >/dev/null; then
+      echo "aws-down: the EKS API did not answer, and Argo CD is removed through it." >&2
+      echo "aws-down: if your address has changed, run make aws-up first, then this again." >&2
+      exit 2
+    fi
+    tfb destroy -input=false -auto-approve "${color[@]}"
+  else
+    # The cluster is already gone, and everything in this state with it.
+    while IFS= read -r r; do tfb state rm "${color[@]}" "$r" </dev/null; done < <(tfb state list)
+  fi
+fi
 
 tf init -input=false "${color[@]}"
 
