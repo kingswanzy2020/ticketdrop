@@ -1,0 +1,26 @@
+Tue Dec  1 08:55:02 PM KST 2026
+
+$ CloudTrail: every AuthorizeSecurityGroupIngress for port 9443 in the apply, and its result
+2026-12-01T11:43:25Z	4fcd696f-52d8-4ea8-b16f-2ed22d3c214d	OK	sgr-0d44e40af5d900735
+2026-12-01T11:43:26Z	362701ea-5d85-4e0b-9360-ab15cfc6fab0	Client.InvalidPermission.Duplicate	-
+
+$ AWS: the rule on the node security group
+sgr-0d44e40af5d900735	tcp	9443	9443	Cluster API to node 9443/tcp webhook
+
+$ terraform -chdir=terraform/live/cluster state list | grep 'aws_security_group_rule.node'   # no 9443
+module.eks.aws_security_group_rule.node["egress_all"]
+module.eks.aws_security_group_rule.node["ingress_cluster_10251_webhook"]
+module.eks.aws_security_group_rule.node["ingress_cluster_443"]
+module.eks.aws_security_group_rule.node["ingress_cluster_4443_webhook"]
+module.eks.aws_security_group_rule.node["ingress_cluster_6443_webhook"]
+module.eks.aws_security_group_rule.node["ingress_cluster_8443_webhook"]
+module.eks.aws_security_group_rule.node["ingress_cluster_kubelet"]
+module.eks.aws_security_group_rule.node["ingress_nodes_ephemeral"]
+module.eks.aws_security_group_rule.node["ingress_self_all"]
+module.eks.aws_security_group_rule.node["ingress_self_coredns_tcp"]
+module.eks.aws_security_group_rule.node["ingress_self_coredns_udp"]
+
+$ aws eks list-clusters
+{
+    "clusters": []
+}

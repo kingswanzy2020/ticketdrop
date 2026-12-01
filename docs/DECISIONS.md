@@ -1986,6 +1986,12 @@ could not show that the policies have to come first: with `default-deny` alone,
 the Job ran inside the new-pod window and did not fail. In a separate run, with the Helm CLI and no policies,
 the API was blocked for the first 22 seconds, and the Job waited and finished.
 
+Then on EKS, in strict mode, the same day: the Job finished 12 seconds after it
+was created, all four pods were Running with no restarts, and `root` was Synced
+and Healthy at the GitOps repo's `main`. The API server's rule worked as
+written. Destroying the layer took `root` first (5 seconds), then Argo CD (1m58s)
+([evidence](evidence/phase-5/)). Not tried on EKS: leaving a policy out.
+
 **Cost.** Argo CD's version changes by a Terraform apply, not by Git. Plans and
 destroys of this layer need the cluster's API, so if the laptop's address has
 changed, `aws-up` has to be run before `aws-down`. CI cannot plan it: the API
