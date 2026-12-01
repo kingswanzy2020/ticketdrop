@@ -1949,3 +1949,46 @@ show in it. While the cluster is up, the plan may read a state that an apply
 is still writing. A new node AMI is taken only by changing the pin. `aws-down`
 drops CoreDNS's policy from state instead of deleting it, so the destroy does
 not need the API; it goes with the cluster.
+
+## 79. Terraform installs Argo CD and one root app, in a layer of its own, and nothing else inside the cluster
+
+**Decision.** `terraform/live/gitops-bootstrap`, with its own state, installs
+the `argo-cd` chart 10.20.0 (Argo CD v3.6.3) and, as a second Helm release
+(`argocd-apps` 2.0.10), one Application, `root`, which follows
+`ticketdrop-gitops`' `bootstrap/` folder on `main`, with prune, self-heal and
+the resources finalizer. Dex and notifications are off and ApplicationSet is
+scaled to 0. Argo CD's NetworkPolicies are Terraform's too, and the chart's are
+off. `aws-up` applies this layer last and waits for `root` to be Synced and
+Healthy; `aws-down` destroys it first. CI lints and scans it but does not plan
+it.
+
+**Why.** Argo CD is the one thing it cannot install itself, and a cluster that
+is rebuilt every session needs that install to be a command, not a memory.
+Everything after it is a file in the GitOps repo, so Terraform and Argo CD
+never manage the same object. A separate state means it can be destroyed while
+the cluster is still there, and that the cluster's plan never needs the Helm
+provider. Two releases, because the Application kind does not exist until the
+first has installed its CRDs. The policies come first because, in strict mode
+(DECISIONS 74), the chart's `redis-secret-init` Job runs before anything the
+chart would have created. They are written here with port numbers, not the
+chart's port names. Nothing lets another pod in to `argocd-server`: its UI is
+reached by port-forward.
+
+Tested on 1 December 2026 on a throwaway kind cluster, with the chart, values
+and policies of this layer: `root` reached Synced and Healthy, a second plan
+changed nothing, probe pods were allowed and refused as intended, and the
+destroy took 19 seconds and removed what `root` had made. The copy differed in
+three ways: kind's providers and local state replaced the EKS lookups and S3;
+`root` followed `platform/`, because `bootstrap/` was not on `main` yet; and
+the API server's rule named the node's address and 6443, because kind checks
+that address after kube-proxy rewrites it. kind also has no strict mode, so it
+could not show that the policies have to come first: with `default-deny` alone,
+the Job ran inside the new-pod window and did not fail. In a separate run, with the Helm CLI and no policies,
+the API was blocked for the first 22 seconds, and the Job waited and finished.
+
+**Cost.** Argo CD's version changes by a Terraform apply, not by Git. Plans and
+destroys of this layer need the cluster's API, so if the laptop's address has
+changed, `aws-up` has to be run before `aws-down`. CI cannot plan it: the API
+does not answer runners. repo-server may reach any internet address on 443
+(Trivy KUBE-0002, accepted), because GitHub's and the chart repositories'
+addresses change and a NetworkPolicy cannot name a host.

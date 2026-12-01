@@ -1,0 +1,45 @@
+# Argo CD's Helm values, the same file `helm install -f` would take.
+
+# Only the pods used here: no single sign-on, no notifications, no
+# ApplicationSets. Each node takes 17 pods (DECISIONS 73).
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+
+# network-policies.tf has them, in place before the chart's first pod.
+global:
+  networkPolicy:
+    create: false
+
+configs:
+  cm:
+    # Argo CD has no health check for its own Application kind, so without this
+    # a sync wave does not wait for the app before it to be Healthy.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs
+
+# Requests only, so the scheduler and Karpenter count them.
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+server:
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+redis:
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }

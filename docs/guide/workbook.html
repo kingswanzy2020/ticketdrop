@@ -175,16 +175,17 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
 <div class="wrap">
 
 <header class="top">
-  <span class="eyebrow">TicketDrop workbook · your part · updated 24 November 2026</span>
+  <span class="eyebrow">TicketDrop workbook · your part · updated 1 December 2026</span>
   <h1>From a laptop to EKS, one phase at a time</h1>
-  <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2 and 3 are finished and folded away. Phase 4 is open.</p>
+  <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2, 3 and 4 are finished and folded away. Phase 5 is open.</p>
   <ul class="facts">
     <li>Repos: <b>ticketdrop/</b> and <b>ticketdrop-gitops/</b></li>
     <li>Commands: <b>each step's Run row</b>, and <a href="#commands">everyday ones here</a></li>
     <li>Evidence goes in <b>docs/evidence/phase-N/</b></li>
     <li><span class="pill done">Phase 2 finished 17 November</span></li>
     <li><span class="pill done">Phase 3 finished 19 November</span></li>
-    <li><span class="pill now">Phase 4 now</span></li>
+    <li><span class="pill done">Phase 4 finished 30 November</span></li>
+    <li><span class="pill now">Phase 5 now</span></li>
   </ul>
 </header>
 
@@ -196,8 +197,8 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
     <tbody>
       <tr><td><a href="#phase-2">2. Kubernetes on Docker Desktop</a></td><td><span class="pill done">Done</span></td><td>The drop passes through the Gateway, and KEDA scales fulfillment 0 → N → 0.</td></tr>
       <tr><td><a href="#phase-3">3. CI</a></td><td><span class="pill done">Done</span></td><td>A PR touching one service builds only that service, and a failing test or a critical CVE blocks the merge.</td></tr>
-      <tr><td><a href="#phase-4">4. AWS with Terraform</a></td><td><span class="pill now">Now</span></td><td><code>make aws-up</code> gives Ready nodes, and <code>make aws-down</code> leaves nothing billing. Both are timed.</td></tr>
-      <tr><td><a href="#phase-5">5. GitOps platform</a></td><td><span class="pill">Draft</span></td><td>Everything is Synced and Healthy with no hand applies, a route gets DNS and a certificate, and Karpenter adds and removes a node.</td></tr>
+      <tr><td><a href="#phase-4">4. AWS with Terraform</a></td><td><span class="pill done">Done</span></td><td><code>make aws-up</code> gives Ready nodes, and <code>make aws-down</code> leaves nothing billing. Both are timed.</td></tr>
+      <tr><td><a href="#phase-5">5. GitOps platform</a></td><td><span class="pill now">Now</span></td><td>Everything is Synced and Healthy with no hand applies, a route gets DNS and a certificate, and Karpenter adds and removes a node.</td></tr>
       <tr><td><a href="#phase-6">6. CD and going live</a></td><td><span class="pill">Draft</span></td><td>A one-line change reaches EKS without <code>kubectl</code>, the app is on HTTPS, and there are no static keys.</td></tr>
       <tr><td><a href="#phase-7">7. Observability</a></td><td><span class="pill">Draft</span></td><td>Each alert is fired once on purpose and seen firing.</td></tr>
       <tr><td><a href="#phase-8">8. Drills</a></td><td><span class="pill">Draft</span></td><td>Numbers and screenshots for each drill.</td></tr>
@@ -1463,8 +1464,8 @@ for f in docs/evidence/phase-3/*; do grep -rqF "$(basename "$f")" docs/*.md || e
   <p><strong>Phases 5 to 9 are drafts.</strong> They follow the approved plan and what Phases 1 to 4 changed. The coach refines each one when the phase starts: versions are pinned then, from current releases, and a step that turns out wrong is rewritten, not followed. Capture files keep the same pattern: <code>docs/evidence/phase-N/NN-&lt;what&gt;.txt</code>, <code>fail-NN-&lt;what&gt;.txt</code>, <code>date</code> first.</p>
 </div>
 
-<details class="phase" id="phase-4" open>
-<summary><span class="eyebrow">Phase 4 · AWS with Terraform · you</span><h2>A cluster that appears and disappears on command</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
+<details class="phase" id="phase-4">
+<summary><span class="eyebrow">Phase 4 · AWS with Terraform · you</span><h2>A cluster that appears and disappears on command</h2><span class="pill done">Finished 30 November 2026</span><span class="progress" data-progress></span></summary>
 <section>
   <span class="eyebrow">The picture</span>
   <h2>Pay by the hour, and prove nothing is left running</h2>
@@ -1472,7 +1473,7 @@ for f in docs/evidence/phase-3/*; do grep -rqF "$(basename "$f")" docs/*.md || e
     <p>The first phase that costs money: about $0.25 an hour while the cluster is up, under $1 a month while it is down. The rule for every session: bring it up, use it, then run <code>make aws-down</code> and the orphan check. The budget only warns, and hours late.</p>
     <p>Three Terraform layers keep the expensive part separate. <code>foundation</code> stays up and costs cents: identity, the registry, DNS, the budget. <code>cluster</code> lives only for a session: the network, EKS, messaging, secrets. <code>gitops-bootstrap</code> sits on top, in Phase 5.</p>
     <p class="muted">Steps reordered and corrected by the coach on 22 November from the earlier draft, after read-only checks of the account. Versions were checked that day; pin each a little behind the newest (DECISIONS 62).</p>
-    <p><strong>Where you are, 24 November:</strong> steps 1 to 3 are merged (PRs #13 and #14), and the branch <code>phase-4-foundation</code> is open for step 4.</p>
+    <p><strong>Finished 30 November:</strong> <code>make aws-up</code> took 17m05s and <code>make aws-down</code> 13m42s, with nothing left billing.</p>
   </div>
   <div class="facts-row prose">
     <ul class="facts">
@@ -1493,7 +1494,7 @@ for f in docs/evidence/phase-3/*; do grep -rqF "$(basename "$f")" docs/*.md || e
     <li><strong>A budget exists:</strong> "Budget for 20 dollars", monthly, alerts on actual spend at 70% and 90%. No forecast alert.</li>
     <li><strong><code>kahmedt.com</code> has a dangling delegation.</strong> It is registered at Porkbun until 11 November 2027, and Porkbun still names the four awsdns servers of the deleted zone (ns-127, ns-1511, ns-2011, ns-926). <code>dig NS</code> returns nothing. Anyone whose new Route 53 zone lands on those servers could answer for the domain. Fix this first.</li>
     <li><strong>The service chart has no ServiceAccount template,</strong> so every pod runs as <code>default</code>. Pod Identity is keyed by namespace and ServiceAccount, so each service needs its own. Pick the names now (the service name, in <code>ticketdrop</code>); the template comes in Phase 5.</li>
-    <li><strong>Six services need AWS:</strong> catalog publishes; orders, inventory, payments and fulfillment publish and consume; notifications consumes. Gateway, web and scheduler need nothing. Six pod roles, plus KEDA and Karpenter in Phase 5.</li>
+    <li><strong>Six services need AWS:</strong> catalog publishes; orders, inventory, payments and fulfillment publish and consume; notifications consumes. Gateway, web and scheduler need nothing. Six pod roles, plus KEDA and Karpenter in Phase 5. (Built as seven: scheduler reads its database secret, decision 76.)</li>
     <li><strong>Your sample-fastapi-react EKS wrapper is on module v20</strong> with AWS provider 5.x. v21 drops the <code>cluster_</code> prefix from its inputs and needs provider 6, so port it, don't copy it.</li>
   </ul></div>
 </section>
@@ -2316,31 +2317,87 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
 </section>
 </details>
 
-<details class="phase" id="phase-5">
-<summary><span class="eyebrow">Phase 5 · GitOps platform · you</span><h2>Argo CD installs everything else</h2><span class="pill">Not started</span><span class="progress" data-progress></span></summary>
+<details class="phase" id="phase-5" open>
+<summary><span class="eyebrow">Phase 5 · GitOps platform · you</span><h2>Argo CD installs everything else</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="prose"><p>On Docker Desktop, <code>rebuild.sh</code> installed the add-ons in order. On EKS, Terraform stops at Argo CD, and Argo CD installs the rest from <code>ticketdrop-gitops</code>, in the same order, using sync waves. The failures listed in the LinkedIn post are all ordering and discovery problems, and your teardown and rebuild work in Phase 2 was practice for them.</p></div>
 
+  <div class="prose">
+    <h3>Two repos: who manages what</h3>
+    <p>Argo CD can't read Git until it exists, so something outside it has to install it. That is Terraform, and the Terraform is in <code>ticketdrop</code>, so the installer is too. It ends with one pointer, the <code>root</code> app, which tells Argo CD to read everything else from <code>ticketdrop-gitops</code>.</p>
+  </div>
+  <div class="table"><table>
+    <thead><tr><th>Managed by</th><th>Repo</th><th>What</th></tr></thead>
+    <tbody>
+      <tr><td>Terraform</td><td><code>ticketdrop</code>, under <code>terraform/</code></td><td>AWS, the cluster, CoreDNS's policy, Argo CD, its namespace and policies, and the <code>root</code> app</td></tr>
+      <tr><td>Argo CD</td><td><code>ticketdrop-gitops</code></td><td>Everything else in the cluster: the <code>platform</code> project, then Traefik, KEDA, Karpenter and the other add-ons, then the nine services</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose">
+    <p><strong>Why not install Argo CD by hand?</strong> With Helm or <code>kubectl apply</code> is common, and fine for a cluster you keep. This one is destroyed after every session, so the install has to repeat itself. Terraform still uses Helm; it runs it for you.</p>
+    <p><strong>Where does a change go?</strong> After step 1, a change to what runs in the cluster goes in <code>ticketdrop-gitops</code>. A change to AWS, or to Argo CD itself, goes in <code>ticketdrop/terraform/</code>. Service code and the images CI builds from it stay in <code>ticketdrop</code>.</p>
+  </div>
+
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s1"><h3>1. <code>live/gitops-bootstrap</code>: Argo CD and the root app</h3></label></div><dl>
-    <dt>Do</dt><dd>A Terraform layer that installs Argo CD with Helm, plus one root Application pointing at <code>ticketdrop-gitops/bootstrap/</code>.</dd>
-    <dt>Why</dt><dd>It is the one install Argo CD cannot do for itself. Its own layer can be destroyed before <code>cluster</code>.</dd>
-    <dt>Done when</dt><dd>The root app is Synced, even with nothing under it yet.</dd>
+    <dt>Do</dt><dd><ul>
+      <li><code>ticketdrop-gitops/bootstrap/project.yaml</code>: an AppProject, <code>platform</code>. Merged to <code>main</code> first, because the root app reads <code>main</code>.</li>
+      <li><code>ticketdrop/terraform/live/gitops-bootstrap/</code>: a layer with its own state that creates the <code>argocd</code> namespace and its NetworkPolicies, then two Helm releases: Argo CD, and the root app (decision 79).</li>
+      <li><code>ticketdrop/scripts/aws-up.sh</code> applies it last and waits for the root app; <code>aws-down.sh</code> destroys it first.</li>
+    </ul></dd>
+    <dt>Why</dt><dd>It is the one install Argo CD cannot do for itself. Everything after it is a file in <code>ticketdrop-gitops</code>.</dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>In strict mode Argo CD's policies must exist before its first pod, a Job the chart runs before anything else.</li>
+      <li>It is the first time ordinary pods use CoreDNS's DNS-in rule on EKS.</li>
+      <li>If your address changed while the cluster was up, run <code>make aws-up</code> before <code>make aws-down</code>: Argo CD is removed through the API.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd><code>make aws-up</code> ends with the root app Synced and Healthy, and <code>make aws-down</code> with nothing billable.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/terraform/live/gitops-bootstrap</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the Argo CD layer</span>
-cd "$TD/terraform/live/gitops-bootstrap"
-<span class="cm"># Install Argo CD and the root app: init, plan, apply exactly that plan, delete the plan file</span>
-terraform init &amp;&amp; terraform plan -out=tfplan &amp;&amp; terraform apply tfplan &amp;&amp; rm tfplan
-<span class="cm"># Argo CD's pods: all Running</span>
-kubectl get pods -n argocd</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/01-argocd-root-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-argocd-root-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Each Argo CD app with its sync and health status</span>
-kubectl get applications -n argocd \
-  -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status</code></pre></div>
+      <p class="run-note">Only after <code>bootstrap/project.yaml</code> is on the GitOps repo's <code>main</code>. The first command should print 200.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The file the root app reads is on main: 200</span>
+curl -s -o /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com/kingswanzy2020/ticketdrop-gitops/main/bootstrap/project.yaml
+<span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Create the cluster, then Argo CD and the root app, and time it</span>
+time make aws-up</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/01-argocd-root-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-argocd-root-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Each Argo CD app with its sync and health status, and the commit it is at</span>
+kubectl --context ticketdrop-eks get applications -n argocd \
+  -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISION:.status.sync.revision
+<span class="cm"># What the root app made from Git: the platform project</span>
+kubectl --context ticketdrop-eks get appprojects -n argocd
+<span class="cm"># Argo CD's pods, all Running, and the policies they run under</span>
+kubectl --context ticketdrop-eks get pods,networkpolicies -n argocd</code></pre></div>
+      <div class="expect"><b>Expect</b>root   Synced   Healthy   ...
+platform and default, then four Running pods and seven policies</div>
       <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Print Argo CD's first admin password</span>
-kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl --context ticketdrop-eks get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d; echo
 <span class="cm"># Open the Argo CD UI at https://localhost:8443, user admin (Ctrl-C to stop)</span>
-kubectl port-forward -n argocd svc/argocd-server 8443:443</code></pre></div>
+kubectl --context ticketdrop-eks port-forward -n argocd svc/argocd-server 8443:443</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/01-down-with-argocd.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-down-with-argocd.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Destroy Argo CD, then the cluster, then run the orphan check</span>
+time make aws-down</code></pre></div>
+      <div class="expect"><b>Expect</b>Destroy complete! Resources: 10 destroyed.
+Destroy complete! Resources: 141 destroyed.
+orphan-check: nothing billable found</div>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-argocd-root-synced.txt</code>.</li></ul></dd>
+    <dt>The policies</dt><dd>
+      <p><code>default-deny</code> blocks every pod in the <code>argocd</code> namespace in both directions, even Argo CD's own pods from each other. So each connection they need is opened by name, in <code>ticketdrop/terraform/live/gitops-bootstrap/network-policies.tf</code>. For example:</p>
+      <div class="table"><table>
+        <thead><tr><th>Policy</th><th>Applies to</th><th>Opens</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td><code>allow-api-server</code></td><td>controller, server, the <code>redis-secret-init</code> Job</td><td>out, 443</td><td>Argo CD works by calling the Kubernetes API: it reads what is running and applies what Git says. The Job uses it to create Redis's password Secret. The policy does not protect the API server; it lets these pods reach it.</td></tr>
+          <tr><td><code>redis</code></td><td>the Redis pod</td><td>in, 6379</td><td>Redis is Argo CD's cache (rendered manifests, app state). Only the controller, server and repo-server may connect.</td></tr>
+          <tr><td><code>redis-clients</code></td><td>controller, server, repo-server</td><td>out, 6379</td><td>Lets those three connect to Redis.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Why Redis needs two.</strong> A connection must be allowed at both ends: out of the caller and into the receiver. With only <code>redis</code>, the callers can't send. With only <code>redis-clients</code>, Redis refuses them. <code>repo-server</code> and <code>repo-server-clients</code> are the same kind of pair.</p>
+      <p><strong>DNS goes one way.</strong> Argo CD's pods start the connection to CoreDNS, so <code>allow-dns</code> is egress only, on 53. NetworkPolicies are stateful, so the answer comes back without a rule of its own, and CoreDNS never starts a connection to Argo CD. The other end of the pair is CoreDNS's ingress on 53 from every namespace, in <code>ticketdrop/terraform/live/cluster/coredns-policy.tf</code>. CoreDNS also has an egress to the VPC's resolver, for outside names such as <code>github.com</code>.</p>
+    </dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul>
+      <li><code>01-argocd-root-synced.txt</code>, while the cluster is up.</li>
+      <li><code>01-down-with-argocd.txt</code>: the first teardown with Argo CD in it.</li>
+      <li><code>fail-1-&lt;what&gt;.txt</code> if the install fails: that failure can't be taken later.</li>
+    </ul></dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s2"><h3>2. The repo layout and sync waves</h3></label></div><dl>

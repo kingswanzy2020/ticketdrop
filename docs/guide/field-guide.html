@@ -129,15 +129,15 @@ td code, th code { overflow-wrap: normal; white-space: nowrap; }
 <div class="wrap">
 
 <header class="top">
-  <span class="eyebrow">Field guide · updated 13 October 2026</span>
+  <span class="eyebrow">Field guide · updated 1 December 2026</span>
   <h1>TicketDrop</h1>
   <p class="lede">A ticket-selling platform made of small Go services, built to run on Amazon EKS. It exists to practise, and to prove, the work of a DevOps engineer: packaging, deploying, scaling, securing and observing a real system.</p>
   <ul class="facts">
     <li><b>9 of 9</b> services built</li>
-    <li>Phases <b>1</b> and <b>2</b> done</li>
-    <li>Phase <b>3</b> is next, and it is yours</li>
-    <li><b>57</b> decisions recorded</li>
-    <li>AWS spend so far: <b>none</b></li>
+    <li>Phases <b>0</b> to <b>4</b> done</li>
+    <li>Phase <b>5</b> is open, and it is yours</li>
+    <li><b>79</b> decisions recorded</li>
+    <li>AWS cluster: <b>up only for a session</b></li>
   </ul>
 </header>
 
@@ -453,9 +453,9 @@ td code, th code { overflow-wrap: normal; white-space: nowrap; }
   <p class="muted prose">Phases 0 to 3 cost nothing on AWS. From Phase 4 the cluster is switched on for a work session and destroyed afterwards. Each phase also says what to capture into <code>docs/evidence/</code> before moving on; <span class="once">Only now</span> marks what cannot be taken afterwards.</p>
   <div class="stubs">
     <div class="stub"><div class="no"><b>0</b><span>Both</span></div><div class="body">
-      <div class="head"><h3>Foundations</h3><span class="pill now">Open items</span></div>
-      <p>Tools, accounts and a sanity check of AWS. Done so far: AWS access confirmed, the old cluster confirmed gone, the local messaging emulator chosen and tested.</p>
-      <p class="check">Still open: turn on Kubernetes in Docker Desktop and raise its memory; install trivy and k6; the <code>kahmedt.com</code> hosted zone no longer exists and gets recreated in Phase 4.</p></div></div>
+      <div class="head"><h3>Foundations</h3><span class="pill done">Done</span></div>
+      <p>Tools, accounts and a sanity check of AWS: AWS access confirmed, the old cluster confirmed gone, the local messaging emulator chosen and tested.</p>
+      <p class="check">Closed later: the <code>kahmedt.com</code> hosted zone was recreated in Phase 4, and Trivy and k6 run from their images.</p></div></div>
     <div class="stub"><div class="no"><b>1</b><span>Claude</span></div><div class="body">
       <div class="head"><h3>The services, running locally</h3><span class="pill done">Done</span></div>
       <p>The Go services under docker compose with Postgres and an SNS/SQS emulator. All nine exist, and the journey above runs from a click in the shopfront to the confirmation message. A k6 load test sends a crowd of customers at a drop through the shopfront. Its first run found the limit: one ticket counter per tier let about 120 holds a second through, and at 1,000 customers about half were turned away. Holds are now granted in batches (decision 56), and 4,000 customers passed with no one turned away.</p>
@@ -466,18 +466,18 @@ td code, th code { overflow-wrap: normal; white-space: nowrap; }
       <p>Move the same system from docker compose into a real Kubernetes cluster on your laptop: one Helm chart, a front door, a database operator, and autoscaling on queue depth.</p>
       <p class="check">Done when: the drop passes through the Gateway, and fulfillment scales from 0 to several pods and back on its own. The Phase 2 Workbook has the steps.</p>
       <p class="capture"><b>Capture</b> Every step in the Phase 2 Workbook has a Capture row naming its files. <span class="once">Only now</span> The shutdown log in step 6 and the scaling run in step 10 cannot be taken afterwards. Folder: <code>docs/evidence/phase-2/</code>.</p></div></div>
-    <div class="stub now"><div class="no"><b>3</b><span>You</span></div><div class="body">
-      <div class="head"><h3>Continuous integration</h3><span class="pill now">Next</span></div>
+    <div class="stub"><div class="no"><b>3</b><span>You</span></div><div class="body">
+      <div class="head"><h3>Continuous integration</h3><span class="pill done">Done</span></div>
       <p>Every pull request is linted, tested, built and scanned, with no cloud credentials involved. Only the services that changed are rebuilt.</p>
       <p class="check">Done when: a failing test or a critical vulnerability blocks the merge.</p>
       <p class="capture"><b>Capture</b> A pull request blocked by a failing test, and one blocked by a critical vulnerability, each with the checks list and the disabled merge button in view; a run where only the changed services were rebuilt. Folder: <code>docs/evidence/phase-3/</code>.</p></div></div>
     <div class="stub"><div class="no"><b>4</b><span>You</span></div><div class="body">
-      <div class="head"><h3>AWS with Terraform</h3><span class="pill">Later</span></div>
+      <div class="head"><h3>AWS with Terraform</h3><span class="pill done">Done</span></div>
       <p>The network, the EKS cluster, the queues, the secrets and the permissions, all as code. Split so the cheap long-lived parts survive and the expensive parts can be destroyed.</p>
       <p class="check">Done when: <code>make aws-up</code> builds it from nothing and <code>make aws-down</code> leaves nothing that bills.</p>
       <p class="capture"><b>Capture</b> The end of <code>make aws-up</code> with the time it took; the cluster and its nodes listed. <span class="once">Only now</span> After <code>make aws-down</code>, the check that nothing is left billing, and the next day the cost of that session. Folder: <code>docs/evidence/phase-4/</code>.</p></div></div>
-    <div class="stub"><div class="no"><b>5</b><span>You</span></div><div class="body">
-      <div class="head"><h3>The platform, installed by GitOps</h3><span class="pill">Later</span></div>
+    <div class="stub now"><div class="no"><b>5</b><span>You</span></div><div class="body">
+      <div class="head"><h3>The platform, installed by GitOps</h3><span class="pill now">Now</span></div>
       <p>Argo CD installs every cluster add-on from Git, in order: Karpenter, the load balancer controller, cert-manager, external-dns, Traefik, the secrets driver, KEDA, the database operator, monitoring.</p>
       <p class="check">Done when: a test route gets a DNS name and a valid certificate with no manual <code>kubectl apply</code>.</p>
       <p class="capture"><b>Capture</b> Argo CD with every application Synced and Healthy; the test route in a browser with its DNS name and a valid certificate showing. Folder: <code>docs/evidence/phase-5/</code>.</p></div></div>
