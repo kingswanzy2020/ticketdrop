@@ -1992,37 +1992,97 @@ orphan-check: nothing billable found</div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s2"><h3>2. The repo layout and sync waves</h3></label></div><dl>
     <dt>Do</dt><dd>
       <ul>
-        <li>One Application per add-on in <code>platform/&lt;addon&gt;/</code>.</li>
-        <li><code>apps/&lt;service&gt;/</code> for the nine services, with <code>envs/{local,eks}/</code> values.</li>
-        <li>Waves in this order: Gateway API CRDs; Karpenter and its NodePool; the AWS Load Balancer Controller; cert-manager; external-dns; Traefik; the Secrets Store CSI driver and AWS provider; KEDA; CloudNativePG; kube-prometheus-stack; then the apps.</li>
+        <li><code>ticketdrop-gitops/bootstrap/</code>: one Application per add-on, each with its wave (below). <code>project.yaml</code> also allows their chart repositories.</li>
+        <li><code>ticketdrop-gitops/platform/eks/&lt;addon&gt;.yaml</code>: each add-on's namespace and NetworkPolicies, plus <code>ticketdrop.yaml</code> for the services' namespace. The <code>namespaces</code> app applies the folder.</li>
+        <li><code>ticketdrop-gitops/platform/traefik/values-eks.yaml</code>: a ClusterIP Service until step 4.</li>
+        <li><code>ticketdrop/scripts/aws-up.sh</code> waits for every app, not only <code>root</code>.</li>
+        <li>Moved, because their IAM roles, disks or images don't exist yet: Karpenter to step 3; the load balancer controller, cert-manager and external-dns to step 4; the Secrets Store CSI driver and the nine services to Phase 6; Prometheus to Phase 7; Postgres after an EBS CSI driver (decision 80).</li>
       </ul></dd>
-    <dt>Why</dt><dd>It is the same order as <code>rebuild.sh</code>, for the same reasons: CRDs before their objects, and webhooks before what they check.</dd>
-    <dt>Watch for</dt><dd><ul>
-      <li>A wave waits for Healthy, and some CRD-only apps never report Healthy without a health check.</li>
-      <li>Large CRDs need <code>ServerSideApply=true</code> (DECISIONS 42).</li>
+    <dt>Waves</dt><dd>
+      <p>A sync wave is the <code>argocd.argoproj.io/sync-wave</code> annotation on each file in <code>bootstrap/</code>. When <code>root</code> syncs, Argo CD applies the lowest wave first and waits until everything in it is Healthy before it starts the next. Apps in the same wave start together. A file without the annotation is wave 0.</p>
+      <div class="table"><table>
+        <thead><tr><th>Wave</th><th>Application</th><th>Installs</th><th>Needs before it</th></tr></thead>
+        <tbody>
+          <tr><td>-1</td><td><code>project.yaml</code></td><td>the <code>platform</code> AppProject</td><td>nothing. Every app names this project, and Argo CD won't sync an app whose project is missing or whose repository the project doesn't list.</td></tr>
+          <tr><td>0</td><td><code>namespaces</code></td><td><code>platform/eks/</code>: the <code>keda</code>, <code>cnpg-system</code>, <code>traefik</code> and <code>ticketdrop</code> namespaces and their NetworkPolicies</td><td>the project. No app creates its own namespace, and KEDA's chart puts a RoleBinding in <code>ticketdrop</code>.</td></tr>
+          <tr><td>1</td><td><code>gateway-api</code></td><td>the 10 Gateway API CRDs</td><td>the project</td></tr>
+          <tr><td>2</td><td><code>cnpg</code></td><td>the CloudNativePG operator and its webhooks</td><td>its namespace and policies (wave 0)</td></tr>
+          <tr><td>2</td><td><code>keda</code></td><td>the KEDA operator, metrics server and webhooks</td><td>its namespace and policies, and <code>ticketdrop</code> (wave 0)</td></tr>
+          <tr><td>3</td><td><code>traefik</code></td><td>Traefik and its GatewayClass</td><td>the GatewayClass CRD (wave 1), and its namespace and policies (wave 0)</td></tr>
+        </tbody>
+      </table></div>
+    </dd>
+    <dt>Why this order</dt><dd><ul>
+      <li>Policies before pods. In strict mode a pod starts with everything denied (DECISIONS 74). Without its allow policies an operator can't reach DNS or the Kubernetes API and crash-loops, and the API can't reach its webhooks.</li>
+      <li>CRDs before their objects. An object whose kind doesn't exist yet fails the sync with "no matches for kind". Traefik's chart makes a GatewayClass, so it waits for wave 1.</li>
+      <li><code>cnpg</code> and <code>keda</code> share wave 2 because neither needs the other. Neither needs the Gateway API either, so wave 1 would work too; wave 2 keeps the CRDs in a wave of their own, in <code>rebuild.sh</code>'s order.</li>
+      <li>Operators before what they check. Their webhooks refuse a Cluster or a ScaledObject while they're down (<code>failurePolicy: Fail</code>), so the services in Phase 6 come in a later wave.</li>
+      <li>Waves order only <code>root</code>'s sync. After the first install each app syncs and heals on its own.</li>
     </ul></dd>
-    <dt>Done when</dt><dd>Everything is Synced and Healthy after <code>aws-up</code>, with no <code>kubectl apply</code> by hand.</dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>A wave waits for the one before to be Healthy. Argo CD needs a health check for its own Application kind to do that; <code>values-argocd.yaml</code> has it. Without it an app counts as Healthy as soon as it exists, and all the waves start together.</li>
+      <li>Large CRDs need <code>ServerSideApply=true</code> (DECISIONS 42).</li>
+      <li>A <code>LoadBalancer</code> Service on EKS makes AWS create a load balancer that Terraform doesn't know about, and it bills. In Traefik's chart the type is <code>service.spec.type</code>; <code>service.type</code> is ignored without an error. <code>validate.sh</code> fails if the EKS render has one.</li>
+      <li>Merge the GitOps PR before <code>make aws-up</code>: <code>root</code> reads <code>main</code>.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd><code>make aws-up</code> ends with every app Synced and Healthy, with no <code>kubectl apply</code> by hand, and <code>make aws-down</code> with nothing billable.</dd>
     <dt>Run</dt><dd class="run">
       <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
 cd "$TDG"
 <span class="cm"># Lint the chart and check every manifest against the Kubernetes and CRD schemas, with no cluster</span>
 scripts/validate.sh</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/02-all-apps-healthy.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-all-apps-healthy.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app with its sync wave, sync and health, sorted by wave</span>
-kubectl get applications -n argocd --no-headers -o custom-columns=\
-'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
-  | sort -n
-<span class="cm"># Wait until every app is Healthy, up to 30 minutes</span>
-kubectl wait applications --all -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=30m</code></pre></div>
-      <p class="run-note">When one is stuck: what it says, which of its objects is not right, and recent events.</p>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Why the app is stuck: its conditions and the last sync's message</span>
-kubectl get application &lt;app&gt; -n argocd -o json | jq '.status.conditions, .status.operationState.message'
+      <p class="run-note">After the GitOps PR is merged. The first command should print 200.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The last file of this step is on main: 200</span>
+curl -s -o /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com/kingswanzy2020/ticketdrop-gitops/main/bootstrap/traefik.yaml
+<span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Create the cluster, Argo CD and every app, and time it</span>
+time make aws-up</code></pre></div>
+      <div class="expect"><b>Expect</b>NAME          SYNC STATUS   HEALTH STATUS
+root          Synced        Healthy
+namespaces    Synced        Healthy
+gateway-api   Synced        Healthy
+cnpg          Synced        Healthy
+keda          Synced        Healthy
+traefik       Synced        Healthy</div>
+      <div class="cmd" data-save="docs/evidence/phase-5/02-all-apps-healthy.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-all-apps-healthy.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app with its sync wave, sync, health and commit, sorted by wave</span>
+kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=\
+'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,REVISION:.status.sync.revision' \
+  | (read -r h; echo "$h"; sort -n)
+<span class="cm"># Each add-on's pods and the policies they run under</span>
+for ns in cnpg-system keda traefik; do kubectl --context ticketdrop-eks get pods,networkpolicies -n "$ns"; done
+<span class="cm"># Traefik: a ClusterIP Service (no load balancer yet) and its GatewayClass, Accepted</span>
+kubectl --context ticketdrop-eks get svc -n traefik
+kubectl --context ticketdrop-eks get gatewayclass
+<span class="cm"># The Gateway API's CRDs at v1.6.3</span>
+kubectl --context ticketdrop-eks get crd -o name | grep -c gateway.networking.k8s.io</code></pre></div>
+      <div class="expect"><b>Expect</b>six apps Synced and Healthy, waves 0 to 3
+cnpg: 1 pod, 4 policies; keda: 3 pods, 7 policies; traefik: 1 pod, 3 policies
+traefik   ClusterIP   ...   &lt;none&gt;   8088/TCP
+traefik   traefik.io/gateway-controller   True
+10</div>
+      <p class="run-note">When one is stuck: <code>aws-up</code> prints what Argo CD says about each app that isn't ready. For more, which of its objects isn't right, and recent events.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Why the app is stuck: its health message, conditions and the last sync's message</span>
+kubectl --context ticketdrop-eks get application &lt;app&gt; -n argocd -o json | jq '.status.health, .status.conditions, .status.operationState.message'
 <span class="cm"># Which of the app's objects are not Synced or not Healthy</span>
-kubectl get application &lt;app&gt; -n argocd -o json \
+kubectl --context ticketdrop-eks get application &lt;app&gt; -n argocd -o json \
   | jq '.status.resources[] | select(.status != "Synced" or (.health.status // "Healthy") != "Healthy")'
 <span class="cm"># The cluster's 30 most recent events</span>
-kubectl get events -A --sort-by=.lastTimestamp | tail -30</code></pre></div>
+kubectl --context ticketdrop-eks get events -A --sort-by=.lastTimestamp | tail -30</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/02-down-with-platform.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-down-with-platform.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Destroy Argo CD and every app, then the cluster, then run the orphan check</span>
+time make aws-down</code></pre></div>
+      <div class="expect"><b>Expect</b>Destroy complete! Resources: 10 destroyed.
+Removed kubernetes_network_policy_v1.coredns
+Destroy complete! Resources: 141 destroyed.
+orphan-check: nothing billable found</div>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-all-apps-healthy.txt</code>, and <code>fail-2-&lt;what&gt;.txt</code> for each ordering failure.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul>
+      <li><code>02-all-apps-healthy.txt</code>, while the cluster is up.</li>
+      <li><code>02-down-with-platform.txt</code>: the first teardown with the apps in it, and the first run of the fixed <code>aws-down</code> (TROUBLESHOOTING 26).</li>
+      <li><code>fail-2-&lt;what&gt;.txt</code> for each ordering failure: it can't be taken later.</li>
+    </ul></dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s3"><h3>3. Karpenter</h3></label></div><dl>

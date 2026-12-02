@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates the cluster layer (terraform/live/cluster), waits for Ready nodes,
 # then installs Argo CD and its root app (terraform/live/gitops-bootstrap) and
-# waits for the app to be Synced and Healthy. It bills by the hour from here
+# waits for every app to be Synced and Healthy. It bills by the hour from here
 # until scripts/aws-down.sh.
 #
 #   scripts/aws-up.sh     # or: make aws-up; CLUSTER, default ticketdrop
@@ -48,10 +48,20 @@ k get nodes -o wide
 tfb init -input=false "${color[@]}"
 tfb apply -input=false -auto-approve "${color[@]}"
 
-# On failure, what Argo CD says is wrong: usually the repo or the path.
-if ! k wait application/root -n argocd --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m ||
-  ! k wait application/root -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m; then
-  k get application/root -n argocd -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' >&2
+# root is Synced once it has made every Application in bootstrap/, which it
+# does a wave at a time, each after the one before is Healthy. Then each app
+# must be Synced and Healthy itself. On failure, what Argo CD says about each
+# app that is not.
+if ! k wait application/root -n argocd --for=jsonpath='{.status.sync.status}'=Synced --timeout=15m ||
+  ! k wait applications --all -n argocd --for=jsonpath='{.status.sync.status}'=Synced --timeout=5m ||
+  ! k wait applications --all -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=10m; then
+  k get applications -n argocd -o json | jq -r '.items[]
+    | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
+    | "\(.metadata.name): \(.status.sync.status) and \(.status.health.status)",
+      (.status.health.message // empty | "  health: \(.)"),
+      (.status.conditions[]? | "  \(.type): \(.message)"),
+      (.status.operationState.message // empty | "  last sync: \(.)")' >&2
   exit 1
 fi
-k get applications -n argocd
+# By sync wave; root has none and comes first.
+k get applications -n argocd --sort-by='.metadata.annotations.argocd\.argoproj\.io/sync-wave'
