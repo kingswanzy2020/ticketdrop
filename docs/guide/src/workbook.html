@@ -1910,6 +1910,7 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
 <summary><span class="eyebrow">Phase 5 · GitOps platform · you</span><h2>Argo CD installs everything else</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="prose"><p>On Docker Desktop, <code>rebuild.sh</code> installed the add-ons in order. On EKS, Terraform stops at Argo CD, and Argo CD installs the rest from <code>ticketdrop-gitops</code>, in the same order, using sync waves. The failures listed in the LinkedIn post are all ordering and discovery problems, and your teardown and rebuild work in Phase 2 was practice for them.</p></div>
+  <figure class="diagram"><!--diagram:argocd-waves--></figure>
 
   <div class="prose">
     <h3>Two repos: who manages what</h3>

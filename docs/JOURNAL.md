@@ -346,3 +346,13 @@ November 30, 2026: PR #24's `plan-cluster` ran as the CI plan role for the first
 3. A new pod's first seconds in [standard](evidence/phase-4/07-new-pod-window-standard.txt) and [strict](evidence/phase-4/07-new-pod-window-strict.txt) mode.
 4. The event fan-out in [08-fanout-by-event-type.txt](evidence/phase-4/08-fanout-by-event-type.txt).
 5. What failed: the four `fail-` files in [evidence/phase-4/](evidence/phase-4/).
+
+## Phase 5: GitOps platform
+
+### Notes
+December 2, 2026: Step 2 gives each add-on its own Application in `bootstrap/`, ordered by sync wave: the project at -1, the namespaces and their policies at 0, the Gateway API CRDs at 1, CloudNativePG and KEDA at 2, Traefik at 3 (DECISIONS 80).
+December 2, 2026: A wave waits for the one before it to be Healthy. Policies come before pods because strict mode starts every pod denied, and CRDs come before the objects that use them. CloudNativePG and KEDA share a wave because neither needs the other.
+December 2, 2026: `root` and `platform` are not the same thing. `root` is an Application that reads `bootstrap/` and makes the other apps. `platform` is the AppProject that says which repos and clusters they may use. `root` creates it at wave -1.
+December 2, 2026: Merging the GitOps repo starts nothing and bills nothing. It only changes what Argo CD reads. Only `make aws-up` makes the cluster, so the GitOps PR has to merge first.
+December 2, 2026: On the kind test, Traefik stayed Progressing because its Service was a LoadBalancer. Chart 42 ignores `service.type` without an error; the key is `service.spec.type`. `validate.sh` now fails if the EKS render has a LoadBalancer.
+December 2, 2026: Also on kind: deleting CloudNativePG's API policy broke the operator only once its open connection dropped. Self-heal put the policy back within seconds.

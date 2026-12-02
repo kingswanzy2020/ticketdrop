@@ -416,6 +416,58 @@ def aws_network():
 
 
 # --------------------------------------------------------------------------
+# 8. Phase 5: Argo CD builds the platform, a sync wave at a time
+# --------------------------------------------------------------------------
+def argocd_waves():
+    d = Diagram.house()
+    d.title("Phase 5: how Argo CD builds the platform",
+            "make aws-up  ->  Terraform installs Argo CD and root  ->  root reads bootstrap/  ->  one wave at a time, each after the last is Healthy")
+
+    you = d.card(40, 140, "You", "make aws-up", color="gray", width=200)
+    tf = d.card(330, 140, "Terraform", "live/gitops-bootstrap", icon="terraform", color="teal", width=330)
+    repo = d.card(1000, 140, "ticketdrop-gitops", "main: bootstrap/ and platform/", icon="github", color="teal", width=400)
+    charts = d.card(1500, 140, "Helm chart repos", "cnpg, kedacore, traefik", icon="helm", color="teal", width=370)
+
+    d.zone(20, 280, 1880, 480, "EKS cluster", "blue")
+    ns = d.zone(50, 330, 680, 190, "argocd namespace", "violet")
+    argo = d.card(80, 390, "Argo CD", "chart 10.20.0, 7 policies", icon="argo", color="violet", width=290)
+    root = d.card(410, 390, "root", "the app that reads bootstrap/", icon="argo", color="violet", width=290)
+
+    waves = [
+        ("-1   platform", "AppProject: which repos\nand clusters apps may use", "violet"),
+        ("0   namespaces", "platform/eks/: 4 namespaces\nand their NetworkPolicies", "blue"),
+        ("1   gateway-api", "the 10 Gateway API CRDs", "blue"),
+        ("2   cnpg  +  keda", "two apps, one wave:\noperators and webhooks", "blue"),
+        ("3   traefik", "Traefik and its GatewayClass,\nClusterIP until step 4", "blue"),
+    ]
+    cards = []
+    for i, (title, sub, color) in enumerate(waves):
+        cards.append(d.card(50 + i * 380, 600, title, sub, icon="kubernetes", color=color, width=290, height=96))
+
+    d.flow(you, tf, "runs", "teal", step=1, from_side="right", to_side="left")
+    d.flow(tf, ns, "Helm: Argo CD, then root", "teal", step=2, from_side="bottom", to_side="top")
+    d.flow(root, repo, "pulls bootstrap/", "violet", dashed=True, step=3, from_side="right", to_side="bottom")
+    d.flow(root, cards[0], "creates, wave by wave", "violet", step=4, from_side="bottom", to_side="top")
+    for a, b in zip(cards, cards[1:]):
+        d.flow(a, b, "Healthy", "violet", from_side="right", to_side="left")
+    d.flow(cards[4], charts, "pulls charts", "violet", dashed=True, from_side="top", to_side="bottom")
+
+    d.note(40, 800, "A wave starts only when every app in the one before is Healthy (values-argocd.yaml's health check).\n"
+           "Strict mode starts every pod denied, so the policies (0) come before the operators (2),\n"
+           "and the CRDs (1) before Traefik's GatewayClass (3). Each chart app reads its values from\n"
+           "ticketdrop-gitops as $values.", width=880)
+    d.note(960, 800, "Nothing pushes into the cluster: Argo CD pulls from GitHub and the chart repos.\n"
+           "Merging to main changes what it reads; only make aws-up makes the cluster.\n"
+           "make aws-down deletes root, and with it every app.", color="gray", width=900)
+    d.legend(40, 930, [
+        ("Terraform, from your laptop", "teal", False),
+        ("Argo CD pulling from Git or a chart repo", "violet", True),
+        ("Next wave, once this one is Healthy", "violet", False),
+    ])
+    return d
+
+
+# --------------------------------------------------------------------------
 # Excalidraw JSON -> SVG
 # --------------------------------------------------------------------------
 FONT = "ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
@@ -463,7 +515,7 @@ def to_svg(elements, title, files=None, background="#ffffff"):
             mid = "m" + stroke.lstrip("#")
             markers[mid] = stroke
             end = f' marker-end="url(#{mid})"' if t == "arrow" else ""
-            body.append(f'<polyline points="{pts}" fill="none" stroke="{stroke}" stroke-width="{sw}"{end}/>')
+            body.append(f'<polyline points="{pts}" fill="none" stroke="{stroke}" stroke-width="{sw}"{dash}{end}/>')
         elif t == "text":
             lines = e["text"].split("\n")
             size = e["fontSize"]
@@ -504,6 +556,7 @@ DIAGRAMS = {
     "scaling-loop": ("The scaling loop a ticket drop sets off", scaling_loop),
     "service-calls": ("Which services call which, by URL", service_calls),
     "aws-network": ("The AWS network: three zones, their subnets, one NAT and the S3 endpoint", aws_network),
+    "argocd-waves": ("Phase 5: Terraform installs Argo CD and root, and root creates each app a sync wave at a time", argocd_waves),
 }
 
 if __name__ == "__main__":

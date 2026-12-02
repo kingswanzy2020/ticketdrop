@@ -65,12 +65,12 @@
 <polyline points="986.0,575.0 994.0,575.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
 <polyline points="1394.0,575.0 1450.0,588.0" fill="none" stroke="#2f9e44" stroke-width="2" marker-end="url(#m2f9e44)"/>
 <polyline points="1394.0,659.0 1450.0,708.0" fill="none" stroke="#e8590c" stroke-width="2" marker-end="url(#me8590c)"/>
-<polyline points="1645.0,870.0 1645.0,756.0" fill="none" stroke="#6741d9" stroke-width="2" marker-end="url(#m6741d9)"/>
+<polyline points="1645.0,870.0 1645.0,756.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
 <polyline points="1450.0,909.0 1394.0,743.0" fill="none" stroke="#6741d9" stroke-width="2" marker-end="url(#m6741d9)"/>
 <polyline points="464.0,1038.0 508.0,1038.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
 <polyline points="464.0,1064.0 508.0,1064.0" fill="none" stroke="#2f9e44" stroke-width="2" marker-end="url(#m2f9e44)"/>
 <polyline points="464.0,1090.0 508.0,1090.0" fill="none" stroke="#e8590c" stroke-width="2" marker-end="url(#me8590c)"/>
-<polyline points="464.0,1116.0 508.0,1116.0" fill="none" stroke="#6741d9" stroke-width="2" marker-end="url(#m6741d9)"/>
+<polyline points="464.0,1116.0 508.0,1116.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
 <rect x="343.2" y="454.2" width="127.6" height="21.5" rx="4" fill="#ffffff"/>
 <rect x="387.6" y="616.8" width="64.9" height="21.5" rx="4" fill="#ffffff"/>
 <rect x="731.5" y="641.8" width="57.0" height="21.5" rx="4" fill="#ffffff"/>
