@@ -1163,7 +1163,7 @@ with them. The values set requests only, so the chart's default limits apply: 1 
 and `1000Mi` for each of the three containers, unlike the nine services, which have
 no CPU limit (entries 30 and 36), and Traefik's `500m` (entry 47). With one operator
 replica, scaling stops while it restarts; it restarted once in its first two minutes
-on install, and the cause was not captured. The operator in `keda` has no
+on install, and the cause was not captured then (entry 80 has it). The operator in `keda` has no
 NetworkPolicy of its own, so on EKS, where `data` moves outside the cluster, its
 route to the queue has to be opened and proven again.
 
@@ -1998,3 +1998,91 @@ changed, `aws-up` has to be run before `aws-down`. CI cannot plan it: the API
 does not answer runners. repo-server may reach any internet address on 443
 (Trivy KUBE-0002, accepted), because GitHub's and the chart repositories'
 addresses change and a NetworkPolicy cannot name a host.
+
+## 80. Each add-on is one Application in `bootstrap/`, and its namespace and policies come first, from `platform/eks/`
+
+**Decision.** In `ticketdrop-gitops`, `bootstrap/<addon>.yaml` is one
+Application in the `platform` project, with a sync wave, the resources
+finalizer, prune, self-heal and server-side apply. A chart's Application has two
+sources: the chart at a pinned version, and the repo as `$values`, so the values
+file is the one Docker Desktop uses. EKS-only namespaces and NetworkPolicies
+are in `platform/eks/<addon>.yaml`, applied by one Application in wave 0. Phase
+5 step 2 installs, by wave:
+
+| Wave | Application | What |
+|---|---|---|
+| -1 | (`project.yaml`) | the `platform` AppProject, which allows the three chart repositories |
+| 0 | `namespaces` | `platform/eks/`: the `keda`, `cnpg-system`, `traefik` and `ticketdrop` namespaces and their policies |
+| 1 | `gateway-api` | `platform/gateway-api/`, the Standard CRDs (entry 42) |
+| 2 | `cnpg` | the operator only, chart 0.29.1 |
+| 2 | `keda` | chart 2.21.0 |
+| 3 | `traefik` | chart 42.1.3, with `skipCrds` and `platform/traefik/values-eks.yaml` |
+
+`values-eks.yaml` makes Traefik's Service `ClusterIP` until step 4's NLB.
+`aws-up` waits for every app, not only `root`, and on failure prints what Argo
+CD says about each one that is not Synced and Healthy. What needs AWS roles,
+disks or images moves to the step or phase that makes them: Karpenter to step 3;
+the load balancer controller, cert-manager and external-dns to step 4; the
+Secrets Store CSI driver and the nine services to Phase 6; Prometheus to Phase 7;
+Postgres after an EBS CSI driver.
+
+**Why.** `root` reads only the top level of `bootstrap/`. In strict mode a
+pod needs its policies before it starts (entry 74), and a Helm chart cannot be
+made to wait for manifests beside it as surely as for an earlier wave. CRDs come
+before their objects: Traefik's chart makes a GatewayClass. `rebuild.sh` and the
+GitOps repo's CI use the existing `platform/` files, so those do not change. A
+chart version that differs from `scripts/lib.sh`'s fails `validate.sh`. A
+`LoadBalancer` Service on EKS makes AWS create a load balancer that Terraform
+does not know about, so `validate.sh` also fails if Traefik's EKS render has one.
+`ticketdrop` is created now because KEDA's chart puts a RoleBinding there.
+
+Tested on a throwaway kind cluster (Kubernetes 1.37; EKS runs 1.36), with this
+layer's Terraform, a copy of the GitOps repo served by a local git server, and
+the API's address and port changed for kind in every `allow-api-server`:
+
+- **KEDA**, on its own first, on 2 December 2026: all Synced and Healthy; a
+  ScaledObject scaled a Deployment 0 to 2, with the HPA reading its metric; the
+  admission webhook refused a second ScaledObject on the same target; without
+  either half of the 9666 pair the metric call hung, and it worked again when
+  the policy was back; Argo CD undid a deleted policy and a scaled-down
+  Deployment. The operator's one restart on install, whose cause entry 52 did
+  not have, is KEDA's own: its log ends `Secrets have been updated; exiting so
+  pod can be restarted`, after it makes its certificates.
+- **All of step 2**, the same day: the apply took 67 seconds, and every app
+  was Synced and Healthy 85 seconds later, except Traefik. Its Service was still
+  a `LoadBalancer`, so it stayed Progressing: in chart 42 the type is
+  `service.spec.type`, and the `service.type` first written in `values-eks.yaml`
+  was ignored without an error. (Docker Desktop's `values.yaml` sets
+  `service.type` too, which also does nothing; its `LoadBalancer` is the
+  chart's default.) With `service.spec.type` it was Healthy at once. `aws-up`'s
+  wait gave up after its 10 minutes and named `root` and `traefik`. The Gateway
+  API's ten CRDs were Established at v1.6.3 and no Traefik CRD was installed.
+  Traefik's GatewayClass was Accepted. CloudNativePG's validating webhook refused
+  a fixed parameter, and its mutating webhook filled in defaults.
+- **A policy left out:** with Argo CD's controller stopped, CloudNativePG's
+  operator was restarted without `allow-api-server`. It came up anyway, because
+  kind applies a new pod's policies a moment late and the operator had connected
+  in that moment. Once that connection was dropped on the node, it could not
+  reconnect and went into CrashLoopBackOff. With the controller back, Argo CD
+  restored the policy in 4 seconds and the operator was Ready 12 seconds later.
+  A probe pod with no allow policy could reach nothing: not the API, not Traefik,
+  not the internet.
+- **Destroy:** `terraform destroy` of the layer took 31 seconds, 16 of them for
+  `root` to delete what it made. No namespace, Application, policy or webhook
+  was left; every CRD was (Argo CD's, KEDA's 6, CloudNativePG's 11, which the
+  chart marks `keep`, and the Gateway API's 10). The cause for those without
+  `keep` was not checked: on EKS the cluster is destroyed next.
+
+Not shown by kind: strict mode, and the API server's rules for calls in to the
+webhooks and the metrics server, which on kind come from the node and are always
+allowed.
+
+**Cost.** Any address in the private subnets, pods included, may open a
+connection to KEDA's metrics server and to the webhooks, because the API
+server's own addresses are not known in advance. KEDA has no way out to SQS yet,
+CloudNativePG none to Postgres, and Traefik none in from a load balancer or out
+to the services. With a ScaledObject left, deleting `root` hung in the KEDA test:
+the operator was deleted before it could remove `finalizer.keda.sh`, so
+`ticketdrop` stayed Terminating. ScaledObjects must be deleted before KEDA,
+which the teardown has to do before services run on EKS. Traefik runs one
+replica until step 4 makes it the way in.
