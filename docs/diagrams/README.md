@@ -11,6 +11,7 @@ Pick whichever suits the document you are writing.
 | `aws-network.excalidraw` (+ `.svg`) | The Phase 4 network: three zones, their public and private subnets, the one NAT and the S3 endpoint | Hand-drawn house style, with logos | Excalidraw |
 | `delivery.excalidraw` (+ `.svg`) | How a change reaches the cluster | Hand-drawn house style, with logos | Excalidraw |
 | `scaling-loop.excalidraw` (+ `.svg`) | KEDA and Karpenter during a drop | Hand-drawn house style, with logos | Excalidraw |
+| `argocd-waves.excalidraw` (+ `.svg`) | Phase 5: Terraform installs Argo CD and `root`, and `root` creates each app a sync wave at a time | Hand-drawn house style, with logos | Excalidraw |
 
 All of them are generated, so change the script and rebuild; an edit made by hand
 is overwritten by the next build.
