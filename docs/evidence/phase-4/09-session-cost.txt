@@ -1,0 +1,15 @@
+Tue Dec  1 08:01:45 PM KST 2026
+++ date -u -d yesterday +%F
+++ date -u +%F
++ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost --time-period Start=2026-11-30,End=2026-12-01 --group-by Type=DIMENSION,Key=SERVICE --query 'ResultsByTime[].Groups[].[Keys[0],Metrics.UnblendedCost.Amount]' --output text
+AWS Key Management Service	0
+AWS Secrets Manager	0.0020624
+EC2 - Other	0.0461018107
+Amazon Elastic Compute Cloud - Compute	0.0153253296
+Amazon Elastic Container Service for Kubernetes	0.032319972
+Amazon Route 53	0.0001872
+Amazon Simple Notification Service	0
+Amazon Simple Queue Service	0
+Amazon Simple Storage Service	0.0001953561
+Amazon Virtual Private Cloud	0.00210972
+AmazonCloudWatch	0
