@@ -2242,41 +2242,188 @@ orphan-check: nothing billable found</div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s4"><h3>4. The front door on AWS</h3></label></div><dl>
     <dt>Do</dt><dd>
       <ul>
-        <li>Traefik behind an NLB from the load balancer controller, with <code>ip</code> targets.</li>
-        <li>A Gateway with an HTTPS listener.</li>
-        <li>cert-manager issuing by DNS-01 through Route 53.</li>
-        <li>external-dns creating records from the HTTPRoutes.</li>
+        <li><code>ticketdrop/terraform/live/cluster/front-door.tf</code>: a Pod Identity role for each controller, and <code>policies/aws-load-balancer-controller-v3.6.3.json</code>, the controller's own IAM policy, copied unchanged.</li>
+        <li><code>ticketdrop-gitops/bootstrap/</code>, wave 2: <code>aws-load-balancer-controller.yaml</code> (chart 3.6.3, in <code>kube-system</code>), <code>cert-manager.yaml</code> (v1.21.3) and <code>external-dns.yaml</code> (1.24.0), each with its values in <code>platform/&lt;name&gt;/values.yaml</code>.</li>
+        <li><code>ticketdrop-gitops/platform/traefik/values-eks.yaml</code>: Traefik's Service becomes an internet-facing NLB with <code>ip</code> targets, and HTTP redirects to HTTPS.</li>
+        <li><code>ticketdrop-gitops/bootstrap/front-door.yaml</code>, wave 4: <code>platform/front-door/</code>, with the two ClusterIssuers, the HTTPS Gateway, and the smoke test, whoami at <code>smoke.kahmedt.com</code>.</li>
+        <li><code>ticketdrop-gitops/platform/eks/</code>, wave 0: policies for the three controllers, for <code>smoke</code>, and for Traefik in from the NLB.</li>
+        <li><code>ticketdrop/scripts/aws-down.sh</code> removes the records, then the NLB, then Karpenter's nodes, before Argo CD (DECISIONS 82).</li>
       </ul></dd>
-    <dt>Why</dt><dd>These are the same Gateway and HTTPRoutes as Phase 2, plus a hostname and a certificate.</dd>
-    <dt>Watch for</dt><dd><ul>
-      <li>The target type: <code>instance</code> versus <code>ip</code>.</li>
-      <li>The security groups between NLB and pods.</li>
-      <li>cert-manager and external-dns each need their own Route 53 role. Check that Pod Identity works at the pinned versions, or use IRSA for that one controller.</li>
-    </ul></dd>
-    <dt>Done when</dt><dd>A test route gets a DNS record and a valid certificate.</dd>
-    <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Traefik's Service: EXTERNAL-IP is the NLB's DNS name</span>
-kubectl get svc -n traefik
-<span class="cm"># The Gateways and routes in every namespace</span>
-kubectl get gateway -A; kubectl get httproute -A
-<span class="cm"># cert-manager's certificates (READY True) and any DNS-01 challenge still open</span>
-kubectl get certificate -A; kubectl get challenges -A</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/04-test-route-https.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-test-route-https.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The record external-dns created for the route</span>
-dig +short &lt;host&gt;.kahmedt.com
-<span class="cm"># Call the route over HTTPS: the certificate's subject, issuer and expiry, and the status line</span>
-curl -sv https://&lt;host&gt;.kahmedt.com/ -o /dev/null 2&gt;&amp;1 | grep -E 'subject:|issuer:|expire date:|HTTP/'</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># external-dns's recent log, for when no record appears</span>
-kubectl logs -n &lt;external-dns namespace&gt; deploy/external-dns --tail=50
-<span class="cm"># Why a certificate's DNS-01 challenge is stuck</span>
-kubectl describe challenge -A
-<span class="cm"># Whether the NLB's targets are healthy</span>
-aws elbv2 describe-target-health --target-group-arn &lt;arn&gt;</code></pre></div>
+    <dt>Why</dt><dd>The Gateway and HTTPRoutes are Phase 2's, plus a public name and a certificate. Each AWS piece comes from a controller that reads the cluster: the NLB from Traefik's Service, the certificate from the Gateway's annotation, and the record from the route's hostname.</dd>
+    <dt>How it fits</dt><dd>
+      <figure class="diagram"><!--diagram:front-door--></figure>
+      <p>A request to <code>https://smoke.kahmedt.com</code>, hop by hop:</p>
+      <div class="table"><table>
+        <thead><tr><th>Hop</th><th>What</th><th>Made by</th></tr></thead>
+        <tbody>
+          <tr><td><code>smoke.kahmedt.com</code></td><td>an alias A record to the NLB, plus a TXT record that marks it as this cluster's</td><td>external-dns, from the HTTPRoute's hostname and the address Traefik copies into the Gateway's status</td></tr>
+          <tr><td>NLB</td><td>80 and 443, in the public subnets, sending to the Traefik pod's own address</td><td>the load balancer controller, from Traefik's Service (<code>loadBalancerClass: service.k8s.aws/nlb</code>)</td></tr>
+          <tr><td>Traefik, 8000</td><td>redirects to HTTPS (308)</td><td><code>values-eks.yaml</code></td></tr>
+          <tr><td>Traefik, 8443</td><td>the Gateway's HTTPS listener; TLS ends here, with the <code>*.kahmedt.com</code> certificate</td><td>Gateway <code>ticketdrop</code>; Secret <code>kahmedt-com-wildcard</code> from cert-manager, after a DNS-01 challenge in Route 53</td></tr>
+          <tr><td>whoami, 8080</td><td>replies with the request it got</td><td>HTTPRoute <code>whoami</code> in <code>smoke</code></td></tr>
+        </tbody>
+      </table></div>
+      <p><b>Terminate</b> in the Gateway's listener means TLS ends at Traefik: it decrypts on 8443, reads the host and path to choose a route, and sends plain HTTP to whoami on 8080. The other mode, <code>Passthrough</code>, would send the encrypted bytes on to the pod, which would then need the certificate itself.</p>
+      <p><b>The redirect</b> is not in the Gateway or in AWS. It's in <code>platform/traefik/values-eks.yaml</code>, under <code>ports.web.http.redirections</code>: Traefik's <code>web</code> entrypoint (8000) answers every request with a 308 to <code>https://</code>, before any route is looked at. The NLB can't do it because it works on TCP and never sees a URL. There's nothing to set in the console: all of it comes from Git.</p>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>04-test-route-https.txt</code>: <code>dig</code> plus <code>curl -v</code> showing the certificate.</li></ul></dd>
+    <dt>What each piece does</dt><dd>
+      <div class="table"><table>
+        <thead><tr><th>Piece</th><th>Its job</th><th>Reads, then makes</th><th>Set in, and its AWS rights</th></tr></thead>
+        <tbody>
+          <tr><td>AWS Load Balancer Controller<br><code>kube-system</code></td>
+            <td>Builds the NLB for any Service of class <code>service.k8s.aws/nlb</code>, keeps it matching, and deletes it when the Service goes. Nothing else here: its Ingress class, Service webhook and Gateway API support are off, because Traefik is the Gateway.</td>
+            <td>Traefik's Service and the Traefik pod's address. Makes the NLB in the public subnets (the ones tagged <code>kubernetes.io/role/elb</code>), a target group per port with the pod's IP as the target, its security groups, and a rule letting the NLB into the nodes' security group. Writes the NLB's name into the Service's status, and re-registers the target when the pod moves.</td>
+            <td><code>platform/aws-load-balancer-controller/values.yaml</code>. Role <code>ticketdrop-aws-load-balancer-controller</code>, with the controller's own published policy.</td></tr>
+          <tr><td>Traefik's EKS values<br><code>values-eks.yaml</code></td>
+            <td>Traefik is the proxy that runs the Gateway and its routes. This file changes only how the internet reaches it on EKS.</td>
+            <td>Makes the Service a LoadBalancer with the NLB class (without it, EKS's built-in controller would make a Classic Load Balancer), internet-facing, with <code>ip</code> targets. Port 80 goes to the pod's 8000 (<code>web</code>), which answers every request with a 308 to HTTPS. Port 443 goes to 8443 (<code>websecure</code>), where the Gateway's listener is. By the chart's default, Traefik copies its Service's address, the NLB's name, into the Gateway's status.</td>
+            <td>Read after <code>values.yaml</code>, by <code>bootstrap/traefik.yaml</code> on EKS only. Docker Desktop keeps 8088 and no TLS. No AWS rights.</td></tr>
+          <tr><td>cert-manager<br><code>cert-manager</code></td>
+            <td>Gets the HTTPS certificate from Let's Encrypt and renews it 30 days before its 90 run out.</td>
+            <td>The Gateway's <code>cert-manager.io/cluster-issuer</code> annotation. Makes a Certificate for the listener's <code>*.kahmedt.com</code> and proves the domain by DNS-01, the only way to prove a wildcard: a TXT record at <code>_acme-challenge.kahmedt.com</code>, checked through CoreDNS, then by Let's Encrypt. Stores the result in the Secret <code>kahmedt-com-wildcard</code> in <code>traefik</code> and removes the TXT record. Three pods: the controller does the work, the webhook checks cert-manager objects as they're applied, and the cainjector gives the webhook its CA.</td>
+            <td><code>platform/cert-manager/values.yaml</code>; the issuers in <code>platform/front-door/cluster-issuers.yaml</code>. Role <code>ticketdrop-cert-manager</code>: TXT records under <code>_acme-challenge</code> in kahmedt.com, nothing else.</td></tr>
+          <tr><td>external-dns<br><code>external-dns</code></td>
+            <td>Keeps Route 53 matching the hostnames the routes ask for.</td>
+            <td>Every minute, each HTTPRoute's hostname under kahmedt.com, and the address in the status of the Gateway that accepted it. Makes an alias A record to the NLB and a TXT record saying <code>owner=ticketdrop</code>. It changes only records carrying that TXT, and with <code>policy: sync</code> deletes them when the route goes, which <code>aws-down</code> waits for.</td>
+            <td><code>platform/external-dns/values.yaml</code>. Role <code>ticketdrop-external-dns</code>: A, AAAA and TXT records in kahmedt.com, nothing else.</td></tr>
+          <tr><td>The Gateway<br><code>traefik</code></td>
+            <td>Says what Traefik serves. It makes nothing in AWS. The three controllers above read it.</td>
+            <td>One listener, <code>https</code>, on Traefik's 8443 (the NLB's 443), for <code>*.kahmedt.com</code>, ending TLS with the Secret <code>kahmedt-com-wildcard</code>. Routes may attach only from <code>smoke</code> and <code>ticketdrop</code>, with <code>sectionName: https</code>. It has no HTTP listener, because the redirect happens before any listener. Traefik reads the listener, cert-manager reads the annotation, hostname and Secret name, and external-dns reads the status address.</td>
+            <td><code>platform/front-door/gateway.yaml</code>, wave 4, class <code>traefik</code>. No AWS rights.</td></tr>
+        </tbody>
+      </table></div>
+      <p>In order, after <code>aws-up</code>:</p>
+      <ol>
+        <li>Wave 2: the three controllers start, each getting its role through Pod Identity.</li>
+        <li>Wave 3: Traefik's Service appears, and the load balancer controller makes the NLB and writes its name back. The NLB takes a few minutes to become active.</li>
+        <li>Wave 4: the Gateway, the issuers and whoami's route. Traefik copies the NLB's name into the Gateway's status. Until the Secret exists, Traefik answers 443 with its own self-signed default certificate.</li>
+        <li>cert-manager writes the TXT record, Let's Encrypt checks it, and the Secret appears, usually within two minutes. Traefik picks it up without a restart.</li>
+        <li>external-dns writes the A and TXT records on its next pass. From then, <code>smoke.kahmedt.com</code> answers.</li>
+      </ol>
+      <p><code>aws-down</code> runs this in reverse, while the controllers still run: first the records, then the NLB, then Karpenter's nodes.</p>
+    </dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>Merge both PRs, then <code>git pull</code> in <code>ticketdrop</code>. <code>aws-up</code> applies your local checkout, and the three roles are new. No <code>apply-foundation</code> this time: nothing in <code>foundation</code> changed.</li>
+      <li>The Gateway names <code>letsencrypt-staging</code>, so browsers warn and <code>curl</code> needs <code>-k</code>. That's on purpose: each session issues a new certificate, and production allows 5 for the same names a week. Switch the annotation to <code>letsencrypt</code> only for a session where you want a trusted one.</li>
+      <li>The record appears on external-dns's next pass, within a minute of the NLB having an address. If you looked the name up before that, your resolver may keep "no such name" for up to 15 minutes.</li>
+      <li>NLB targets <code>unhealthy</code> means the NLB can't reach Traefik on 8000 or 8443. Check Traefik's <code>from-nlb</code> policy first, then the rule the controller adds to the node security group.</li>
+      <li>Every policy here is new and untested on EKS. A controller that logs timeouts to AWS or to the API is the first sign of a missing rule, as it would be for Karpenter.</li>
+      <li>The three controllers and whoami add about 370Mi of requests. If Karpenter launches a node for one of them, that's expected, and <code>aws-down</code> removes it.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd><code>https://smoke.kahmedt.com</code> answers through the NLB with a certificate for <code>*.kahmedt.com</code>, plain HTTP redirects, and <code>make aws-down</code> removes the record and the NLB and ends with nothing billable.</dd>
+    <dt>Run</dt><dd class="run">
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Check every manifest, the three new charts rendered with their values, and the versions</span>
+scripts/validate.sh</code></pre></div>
+      <p class="run-note">After both PRs are merged.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The last file of this step is on main: 200</span>
+curl -s -o /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com/kingswanzy2020/ticketdrop-gitops/main/bootstrap/front-door.yaml
+<span class="cm"># Go to the ticketdrop repo (app code and Terraform), and take main with the new roles</span>
+cd "$TD"
+git switch main &amp;&amp; git pull
+<span class="cm"># Create the cluster, Argo CD and every app, and time it</span>
+time make aws-up</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/04-front-door-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-front-door-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app by wave: the three controllers in 2, front-door in 4</span>
+kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=\
+'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
+  | (read -r h; echo "$h"; sort -n)
+<span class="cm"># The controllers, each Running</span>
+kubectl --context ticketdrop-eks get pods -n kube-system -l app.kubernetes.io/name=aws-load-balancer-controller
+kubectl --context ticketdrop-eks get pods -n cert-manager
+kubectl --context ticketdrop-eks get pods -n external-dns
+<span class="cm"># Traefik's Service: EXTERNAL-IP is the NLB's name</span>
+kubectl --context ticketdrop-eks get service traefik -n traefik
+<span class="cm"># The Gateway (PROGRAMMED True, the NLB's name as its address) and the route</span>
+kubectl --context ticketdrop-eks get gateway -n traefik
+kubectl --context ticketdrop-eks get httproute -n smoke
+<span class="cm"># The issuers and the certificate, all READY True</span>
+kubectl --context ticketdrop-eks get clusterissuers
+kubectl --context ticketdrop-eks get certificate -n traefik
+<span class="cm"># The NLB as AWS sees it: internet-facing and active</span>
+AWS_PAGER="" AWS_PROFILE=ticketdrop aws elbv2 describe-load-balancers --output text \
+  --query "LoadBalancers[?Type=='network'].[LoadBalancerName,Scheme,State.Code]"
+<span class="cm"># Its targets: the Traefik pod's address on 8000 and 8443, healthy</span>
+for tg in $(AWS_PAGER="" AWS_PROFILE=ticketdrop aws elbv2 describe-target-groups --output text \
+  --query "TargetGroups[?starts_with(TargetGroupName,'k8s-traefik')].TargetGroupArn"); do
+  AWS_PAGER="" AWS_PROFILE=ticketdrop aws elbv2 describe-target-health --target-group-arn "$tg" --output text \
+    --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State]'
+done
+<span class="cm"># The records external-dns made: an A (alias) and its TXT owner records</span>
+zone=$(AWS_PAGER="" AWS_PROFILE=ticketdrop aws route53 list-hosted-zones-by-name --dns-name kahmedt.com --max-items 1 --query 'HostedZones[0].Id' --output text)
+AWS_PAGER="" AWS_PROFILE=ticketdrop aws route53 list-resource-record-sets --hosted-zone-id "$zone" --output text \
+  --query "ResourceRecordSets[?contains(Name,'smoke')].[Name,Type,AliasTarget.DNSName]"</code></pre></div>
+      <div class="expect"><b>Expect</b>twelve apps Synced and Healthy, waves -1 to 4 (root has none)
+aws-load-balancer-controller-...   1/1   Running; cert-manager, cainjector, webhook; external-dns
+traefik   LoadBalancer   172.20.x.x   k8s-traefik-traefik-....elb.us-east-1.amazonaws.com   80:...,443:...
+ticketdrop   traefik   k8s-traefik-traefik-...   True
+whoami   ["smoke.kahmedt.com"]
+letsencrypt   True; letsencrypt-staging   True
+kahmedt-com-wildcard   True
+k8s-traefik-traefik-...   internet-facing   active
+10.40.x.x   8000   healthy; 10.40.x.x   8443   healthy
+smoke.kahmedt.com.   A   k8s-traefik-traefik-....elb.us-east-1.amazonaws.com.
+and TXT records beside it</div>
+      <div class="cmd" data-save="docs/evidence/phase-5/04-test-route-https.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-test-route-https.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The record, from your own resolver: the NLB's addresses</span>
+dig +short smoke.kahmedt.com
+<span class="cm"># Plain HTTP: a 308 to https</span>
+curl -sI http://smoke.kahmedt.com/ | grep -iE '^HTTP/|^location:'
+<span class="cm"># HTTPS: the certificate's subject, issuer and expiry, and the status line. -k only because staging isn't trusted</span>
+curl -skv https://smoke.kahmedt.com/ -o /dev/null 2&gt;&amp;1 | grep -E 'subject:|issuer:|expire date:|^&lt; HTTP/'
+<span class="cm"># What whoami received: Traefik's address as RemoteAddr, and the headers Traefik added</span>
+curl -sk https://smoke.kahmedt.com/ | grep -E '^(Hostname|RemoteAddr|X-Forwarded|X-Real-Ip)'</code></pre></div>
+      <div class="expect"><b>Expect</b>two or three addresses
+HTTP/1.1 308 Permanent Redirect
+location: https://smoke.kahmedt.com/
+subject: CN=*.kahmedt.com
+issuer: C=US; O=(STAGING) Let's Encrypt; CN=(STAGING) ...
+expire date: about 90 days from now
+&lt; HTTP/2 200
+Hostname: whoami-..., RemoteAddr: 10.40.x.x (Traefik), X-Forwarded-For: an NLB address in 10.40.96-98.x</div>
+      <p class="run-note">When something doesn't appear: each controller's own account of it.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># No NLB, or targets unhealthy: the Service's events, then the controller's log</span>
+kubectl --context ticketdrop-eks describe service traefik -n traefik
+kubectl --context ticketdrop-eks logs -n kube-system deploy/aws-load-balancer-controller --tail=50
+<span class="cm"># No certificate: the chain from Certificate to Challenge, and why the challenge waits</span>
+kubectl --context ticketdrop-eks get certificaterequests,orders,challenges -A
+kubectl --context ticketdrop-eks describe challenges -A
+kubectl --context ticketdrop-eks logs -n cert-manager deploy/cert-manager --tail=50
+<span class="cm"># The Gateway's listener: ResolvedRefs False means the certificate's Secret isn't there yet</span>
+kubectl --context ticketdrop-eks describe gateway ticketdrop -n traefik
+<span class="cm"># No record: external-dns says what it saw and what it changed, each minute</span>
+kubectl --context ticketdrop-eks logs -n external-dns deploy/external-dns --tail=50</code></pre></div>
+      <p class="run-note">Before the teardown: put a Karpenter node back, so this <code>aws-down</code> also proves the NodeClaim wait that step 3's run skipped.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Five pods that don't fit on the managed nodes, as in step 3</span>
+kubectl --context ticketdrop-eks create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+kubectl --context ticketdrop-eks set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=5
+<span class="cm"># Ctrl-C once a NodeClaim is Ready, and leave inflate running</span>
+kubectl --context ticketdrop-eks get nodeclaims -w</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/04-down-with-front-door.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-down-with-front-door.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Remove the records, the NLB and Karpenter's nodes, then Argo CD and every app, then the cluster, then the orphan check</span>
+time make aws-down</code></pre></div>
+      <div class="expect"><b>Expect</b>application.argoproj.io/root patched
+application.argoproj.io "front-door" deleted
+application.argoproj.io "traefik" deleted
+service/traefik condition met
+application.argoproj.io "karpenter-nodes" deleted
+nodeclaim.karpenter.sh/default-... condition met
+Destroy complete! Resources: 10 destroyed.
+Destroy complete! Resources: ... destroyed.
+orphan-check: nothing billable found
+and no "aws-down:" warnings</div>
+    </dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul>
+      <li><code>04-front-door-ready.txt</code>, while the cluster is up.</li>
+      <li><code>04-test-route-https.txt</code>: <code>dig</code>, the redirect, and <code>curl -v</code> showing the certificate.</li>
+      <li><code>04-down-with-front-door.txt</code>: the first teardown that removes records and an NLB, and the first with a Karpenter node still running.</li>
+      <li><span class="once">Only now</span> <code>fail-4-&lt;what&gt;.txt</code> for each failure: it can't be taken later.</li>
+    </ul></dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s5"><h3>5. Teardown through Argo CD</h3></label></div><dl>
-    <dt>Do</dt><dd>Change <code>aws-down</code> to delete the Applications first and wait for the controllers to remove the NLB, the DNS records, the Karpenter nodes and the volumes. Only then destroy <code>gitops-bootstrap</code> and <code>cluster</code>.</dd>
+    <dt>Do</dt><dd>Steps 3 and 4 already made <code>aws-down</code> remove the DNS records, the NLB and the Karpenter nodes, and wait for each, before it destroys <code>gitops-bootstrap</code> and <code>cluster</code>. What's left is a full run proven clean, and volumes once Postgres is on EKS.</dd>
     <dt>Why</dt><dd>Deletion order again (TROUBLESHOOTING 6). A controller that is gone cannot clean up after itself, and what it leaves keeps billing.</dd>
     <dt>Done when</dt><dd>The orphan check is empty after a full down.</dd>
     <dt>Run</dt><dd class="run">

@@ -426,23 +426,24 @@ def argocd_waves():
     you = d.card(40, 140, "You", "make aws-up", color="gray", width=200)
     tf = d.card(330, 140, "Terraform", "live/gitops-bootstrap", icon="terraform", color="teal", width=330)
     repo = d.card(1000, 140, "ticketdrop-gitops", "main: bootstrap/ and platform/", icon="github", color="teal", width=400)
-    charts = d.card(1500, 140, "Helm chart repos", "cnpg, kedacore, traefik, karpenter", icon="helm", color="teal", width=370)
+    charts = d.card(1580, 140, "Helm chart repos", "7: cnpg, keda, traefik, karpenter,\neks-charts, jetstack, external-dns", icon="helm", color="teal", width=520, height=96)
 
-    d.zone(20, 280, 1880, 480, "EKS cluster", "blue")
+    d.zone(20, 280, 2110, 480, "EKS cluster", "blue")
     ns = d.zone(50, 330, 680, 190, "argocd namespace", "violet")
     argo = d.card(80, 390, "Argo CD", "chart 10.20.0, 7 policies", icon="argo", color="violet", width=290)
     root = d.card(410, 390, "root", "the app that reads bootstrap/", icon="argo", color="violet", width=290)
 
     waves = [
         ("-1   platform", "AppProject: which repos\nand clusters apps may use", "violet"),
-        ("0   namespaces", "platform/eks/: 4 namespaces\nand their NetworkPolicies", "blue"),
+        ("0   namespaces", "platform/eks/: 7 namespaces\nand every NetworkPolicy", "blue"),
         ("1   gateway-api", "the 10 Gateway API CRDs", "blue"),
-        ("2   cnpg, keda, karpenter", "three apps, one wave:\nthe operators", "blue"),
-        ("3   traefik, karpenter-nodes", "Traefik and its GatewayClass;\nthe NodePool and EC2NodeClass", "blue"),
+        ("2   the six operators", "cnpg, keda, karpenter,\ncert-manager, external-dns,\nthe load balancer controller", "blue"),
+        ("3   traefik, karpenter-nodes", "Traefik, GatewayClass, NLB;\nNodePool and EC2NodeClass", "blue"),
+        ("4   front-door", "ClusterIssuers, the HTTPS\nGateway, the smoke test", "blue"),
     ]
     cards = []
     for i, (title, sub, color) in enumerate(waves):
-        cards.append(d.card(45 + i * 372, 600, title, sub, icon="kubernetes", color=color, width=320, height=96))
+        cards.append(d.card(45 + i * 352, 600, title, sub, icon="kubernetes", color=color, width=300, height=112))
 
     d.flow(you, tf, "runs", "teal", step=1, from_side="right", to_side="left")
     d.flow(tf, ns, "Helm: Argo CD, then root", "teal", step=2, from_side="bottom", to_side="top")
@@ -450,20 +451,93 @@ def argocd_waves():
     d.flow(root, cards[0], "creates, wave by wave", "violet", step=4, from_side="bottom", to_side="top")
     for a, b in zip(cards, cards[1:]):
         d.flow(a, b, "Healthy", "violet", from_side="right", to_side="left")
-    d.flow(cards[4], charts, "pulls charts", "violet", dashed=True, from_side="top", to_side="bottom")
+    d.flow(cards[5], charts, "pulls charts", "violet", dashed=True, from_side="top", to_side="bottom")
 
     d.note(40, 800, "A wave starts only when every app in the one before is Healthy (values-argocd.yaml's health check).\n"
            "Strict mode starts every pod denied, so the policies (0) come before the operators (2),\n"
-           "and the CRDs (1) before what uses them (3). Each chart app reads its values from\n"
+           "and the CRDs (1, 2) before what uses them (3, 4). Each chart app reads its values from\n"
            "ticketdrop-gitops as $values.", width=880)
     d.note(960, 800, "Nothing pushes into the cluster: Argo CD pulls from GitHub and the chart repos.\n"
            "Merging to main changes what it reads; only make aws-up makes the cluster.\n"
-           "make aws-down deletes root, and with it every app.", color="gray", width=900)
+           "make aws-down deletes front-door, traefik and karpenter-nodes first, waiting\n"
+           "for the records, the NLB and the nodes to go, then root and every other app.", color="gray", width=1000)
     d.legend(40, 930, [
         ("Terraform, from your laptop", "teal", False),
         ("Argo CD pulling from Git or a chart repo", "violet", True),
         ("Next wave, once this one is Healthy", "violet", False),
     ])
+    return d
+
+
+# --------------------------------------------------------------------------
+# 9. Phase 5: a request through the front door on EKS
+# --------------------------------------------------------------------------
+def front_door():
+    d = Diagram.house()
+    d.title("Phase 5: a request through the front door",
+            "https://smoke.kahmedt.com  ->  Route 53  ->  NLB (TCP only)  ->  Traefik (TLS ends, routes)  ->  whoami   |   "
+            "http:// gets a 308 from Traefik")
+
+    customer = d.card(40, 130, "Customer", "a browser or curl", color="gray", width=280)
+    r53 = d.card(1440, 130, "Route 53   kahmedt.com", "smoke.kahmedt.com: alias A to the NLB,\nplus a TXT record, owner=ticketdrop",
+                 icon="amazonroute53", color="cyan", width=480, height=96)
+    le = d.card(2020, 660, "Let's Encrypt", "staging: checks the TXT,\nsigns *.kahmedt.com", icon="letsencrypt",
+                color="gray", width=300, height=96)
+
+    d.zone(20, 280, 1960, 940, "AWS us-east-1   -   VPC 10.40.0.0/16", "black", fill=False)
+
+    d.zone(50, 330, 1330, 230, "public subnets   10.40.96.0/24, .97.0/24, .98.0/24", "cyan")
+    nlb = d.zone(70, 375, 1290, 170, "NLB   internet-facing, ip targets", "cyan", fill=False)
+    d.text(90, 430, "TCP only: it passes bytes on,\nnever decrypts and never sees\na URL, so it can't redirect", size=14, hex_color="#495057")
+    l80 = d.card(620, 430, "listener TCP 80", "to the Traefik pod's 8000", color="yellow", width=340, height=90)
+    l443 = d.card(980, 430, "listener TCP 443", "to the Traefik pod's 8443,\nstill encrypted", color="cyan", width=340, height=90)
+
+    d.zone(50, 580, 1330, 610, "EKS cluster   -   private subnets 10.40.0.0/19, .32.0/19, .64.0/19", "blue")
+
+    d.zone(80, 630, 470, 530, "namespace smoke", "gray")
+    d.card(110, 740, "Service whoami :8080", "Traefik reads its endpoints\nand sends to the pod's IP", color="gray", width=410, height=84)
+    pod = d.card(110, 880, "whoami pod :8080", "replies with the request it got", color="blue", width=410, height=80)
+    d.text(110, 1010, "Phase 6: namespace ticketdrop,\nthe shopfront and the public API,\nrouted the same way through\nthis Gateway", size=14, hex_color="#868e96")
+
+    d.zone(580, 630, 780, 530, "namespace traefik", "gray")
+    d.zone(600, 680, 740, 300, "Traefik pod   (the Gateway API implementation)", "blue")
+    web = d.card(620, 730, "web  :8000", "answers 308 to https://\n(values-eks.yaml); the browser\ncomes back as 2", color="yellow", width=340, height=100)
+    websecure = d.card(980, 730, "websecure  :8443", "the Gateway's https listener:\nTLS Terminate, decrypts here", color="blue", width=340, height=96)
+    router = d.card(980, 870, "Router", "HTTPRoute whoami:\nHost smoke.kahmedt.com -> whoami", color="blue", width=340, height=96)
+    d.card(600, 1010, "Gateway ticketdrop", "listener https :8443, *.kahmedt.com\nTLS Terminate, cert kahmedt-com-wildcard\nroutes from smoke and ticketdrop",
+           color="gray", width=370, height=110)
+    secret = d.card(990, 1010, "Secret kahmedt-com-wildcard", "the *.kahmedt.com certificate,\nwritten by cert-manager", color="green", width=350, height=96)
+
+    d.zone(1410, 330, 560, 860, "controllers: build it, never on the request path", "violet")
+    xdns = d.card(1440, 390, "external-dns", "HTTPRoute hostname + Gateway address\n-> A and TXT records", color="violet", width=500, height=96)
+    lbc = d.card(1440, 520, "AWS Load Balancer Controller", "kube-system: Traefik's Service\n-> the NLB, its targets, its SGs", color="violet", width=500, height=96)
+    cm = d.card(1440, 660, "cert-manager", "Gateway's annotation -> TXT in Route 53,\nLet's Encrypt's answer -> the Secret", color="violet", width=500, height=96)
+
+    d.flow(customer, r53, "DNS: smoke.kahmedt.com?", "black", step=1, from_side="right", to_side="left")
+    d.flow(customer, l443, "https://", "black", step=2, from_side="bottom", to_side="top")
+    d.flow(l443, websecure, "443 -> 8443", "black", step=3, from_side="bottom", to_side="top")
+    d.flow(websecure, router, "plain HTTP", "black", step=4, from_side="bottom", to_side="top")
+    d.flow(router, pod, "to the pod's IP, 8080", "black", step=5, from_side="left", to_side="right")
+    d.flow(customer, l80, "http://", "yellow", from_side="bottom", to_side="top")
+    d.flow(l80, web, "80 -> 8000", "yellow", from_side="bottom", to_side="top")
+    d.flow(xdns, r53, "writes", "violet", dashed=True, from_side="top", to_side="bottom")
+    d.flow(lbc, nlb, "makes", "violet", dashed=True, from_side="left", to_side="right")
+    d.flow(cm, le, "DNS-01 order", "violet", dashed=True, from_side="right", to_side="left")
+    d.flow(cm, secret, "writes", "violet", dashed=True, from_side="left", to_side="right")
+
+    d.legend(40, 1250, [
+        ("The request, HTTPS", "black", False),
+        ("Plain HTTP, redirected", "yellow", False),
+        ("A controller making something", "violet", True),
+    ])
+    d.note(520, 1250, "Port 80: Traefik's web entrypoint answers every request with a 308 to https://.\n"
+           "The redirect is in values-eks.yaml, before any route; nothing is set in AWS.\n"
+           "Port 443: Traefik's websecure entrypoint is the Gateway's https listener.\n"
+           "TLS Terminate: Traefik decrypts here, and whoami gets plain HTTP on 8080.", width=700)
+    d.note(1260, 1250, "NetworkPolicies on the way (strict mode)\n"
+           "traefik   from-nlb: 8000 and 8443 in, from the public /24s\n"
+           "traefik   to-backends: out to whoami on 8080\n"
+           "smoke     from-traefik: 8080 in, from Traefik", color="gray", width=620)
     return d
 
 
@@ -557,6 +631,7 @@ DIAGRAMS = {
     "service-calls": ("Which services call which, by URL", service_calls),
     "aws-network": ("The AWS network: three zones, their subnets, one NAT and the S3 endpoint", aws_network),
     "argocd-waves": ("Phase 5: Terraform installs Argo CD and root, and root creates each app a sync wave at a time", argocd_waves),
+    "front-door": ("Phase 5: a request through Route 53, the NLB and Traefik to whoami, and the controllers that build each part", front_door),
 }
 
 if __name__ == "__main__":
