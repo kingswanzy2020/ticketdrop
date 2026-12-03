@@ -1,0 +1,20 @@
+Fri Dec  4 03:19:57 AM KST 2026
+$ dig +short smoke.kahmedt.com
+54.205.141.153
+$ curl -sI http://smoke.kahmedt.com/ | grep -iE '^HTTP/|^location:'
+HTTP/1.1 308 Permanent Redirect
+Location: https://smoke.kahmedt.com/
+$ curl -skv https://smoke.kahmedt.com/ -o /dev/null | grep -E 'subject:|issuer:|expire date:|^< HTTP/'
+*  subject: CN=*.kahmedt.com
+*  expire date: Feb  5 16:56:05 2027 GMT
+*  issuer: C=US; O=Let's Encrypt; CN=(STAGING) Ersatz Emmer YR2
+< HTTP/2 200 
+$ curl -sk https://smoke.kahmedt.com/ | grep -E '^(Hostname|RemoteAddr|X-Forwarded|X-Real-Ip)'
+Hostname: whoami-66685cf4c-xmxmv
+RemoteAddr: 10.40.95.254:54872
+X-Forwarded-For: 10.40.98.219
+X-Forwarded-Host: smoke.kahmedt.com
+X-Forwarded-Port: 443
+X-Forwarded-Proto: https
+X-Forwarded-Server: traefik-6679fd67db-2lwlb
+X-Real-Ip: 10.40.98.219
