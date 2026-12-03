@@ -437,8 +437,8 @@ def argocd_waves():
         ("-1   platform", "AppProject: which repos\nand clusters apps may use", "violet"),
         ("0   namespaces", "platform/eks/: 7 namespaces\nand every NetworkPolicy", "blue"),
         ("1   gateway-api", "the 10 Gateway API CRDs", "blue"),
-        ("2   the six operators", "cnpg, keda, karpenter,\ncert-manager, external-dns,\nthe load balancer controller", "blue"),
-        ("3   traefik, karpenter-nodes", "Traefik, GatewayClass, NLB;\nNodePool and EC2NodeClass", "blue"),
+        ("2   five operators", "cnpg, keda, karpenter,\ncert-manager, external-dns", "blue"),
+        ("3   three apps", "traefik, karpenter-nodes, and\nthe load balancer controller,\nwhich makes Traefik's NLB", "blue"),
         ("4   front-door", "ClusterIssuers, the HTTPS\nGateway, the smoke test", "blue"),
     ]
     cards = []

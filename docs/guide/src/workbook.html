@@ -2243,7 +2243,7 @@ orphan-check: nothing billable found</div>
     <dt>Do</dt><dd>
       <ul>
         <li><code>ticketdrop/terraform/live/cluster/front-door.tf</code>: a Pod Identity role for each controller, and <code>policies/aws-load-balancer-controller-v3.6.3.json</code>, the controller's own IAM policy, copied unchanged.</li>
-        <li><code>ticketdrop-gitops/bootstrap/</code>, wave 2: <code>aws-load-balancer-controller.yaml</code> (chart 3.6.3, in <code>kube-system</code>), <code>cert-manager.yaml</code> (v1.21.3) and <code>external-dns.yaml</code> (1.24.0), each with its values in <code>platform/&lt;name&gt;/values.yaml</code>.</li>
+        <li><code>ticketdrop-gitops/bootstrap/</code>: <code>cert-manager.yaml</code> (v1.21.3) and <code>external-dns.yaml</code> (1.24.0) in wave 2, and <code>aws-load-balancer-controller.yaml</code> (chart 3.6.3, in <code>kube-system</code>) in wave 3, since cert-manager makes its webhook's certificate. Each has its values in <code>platform/&lt;name&gt;/values.yaml</code>.</li>
         <li><code>ticketdrop-gitops/platform/traefik/values-eks.yaml</code>: Traefik's Service becomes an internet-facing NLB with <code>ip</code> targets, and HTTP redirects to HTTPS.</li>
         <li><code>ticketdrop-gitops/bootstrap/front-door.yaml</code>, wave 4: <code>platform/front-door/</code>, with the two ClusterIssuers, the HTTPS Gateway, and the smoke test, whoami at <code>smoke.kahmedt.com</code>.</li>
         <li><code>ticketdrop-gitops/platform/eks/</code>, wave 0: policies for the three controllers, for <code>smoke</code>, and for Traefik in from the NLB.</li>
@@ -2273,7 +2273,7 @@ orphan-check: nothing billable found</div>
           <tr><td>AWS Load Balancer Controller<br><code>kube-system</code></td>
             <td>Builds the NLB for any Service of class <code>service.k8s.aws/nlb</code>, keeps it matching, and deletes it when the Service goes. Nothing else here: its Ingress class, Service webhook and Gateway API support are off, because Traefik is the Gateway.</td>
             <td>Traefik's Service and the Traefik pod's address. Makes the NLB in the public subnets (the ones tagged <code>kubernetes.io/role/elb</code>), a target group per port with the pod's IP as the target, its security groups, and a rule letting the NLB into the nodes' security group. Writes the NLB's name into the Service's status, and re-registers the target when the pod moves.</td>
-            <td><code>platform/aws-load-balancer-controller/values.yaml</code>. Role <code>ticketdrop-aws-load-balancer-controller</code>, with the controller's own published policy.</td></tr>
+            <td><code>platform/aws-load-balancer-controller/values.yaml</code>; its webhook's certificate comes from cert-manager. Role <code>ticketdrop-aws-load-balancer-controller</code>, with the controller's own published policy.</td></tr>
           <tr><td>Traefik's EKS values<br><code>values-eks.yaml</code></td>
             <td>Traefik is the proxy that runs the Gateway and its routes. This file changes only how the internet reaches it on EKS.</td>
             <td>Makes the Service a LoadBalancer with the NLB class (without it, EKS's built-in controller would make a Classic Load Balancer), internet-facing, with <code>ip</code> targets. Port 80 goes to the pod's 8000 (<code>web</code>), which answers every request with a 308 to HTTPS. Port 443 goes to 8443 (<code>websecure</code>), where the Gateway's listener is. By the chart's default, Traefik copies its Service's address, the NLB's name, into the Gateway's status.</td>
@@ -2294,8 +2294,8 @@ orphan-check: nothing billable found</div>
       </table></div>
       <p>In order, after <code>aws-up</code>:</p>
       <ol>
-        <li>Wave 2: the three controllers start, each getting its role through Pod Identity.</li>
-        <li>Wave 3: Traefik's Service appears, and the load balancer controller makes the NLB and writes its name back. The NLB takes a few minutes to become active.</li>
+        <li>Wave 2: cert-manager and external-dns start, each getting its role through Pod Identity.</li>
+        <li>Wave 3: cert-manager issues the load balancer controller's webhook certificate, and the controller starts. Traefik's Service appears in the same wave; the controller makes the NLB and writes its name back. The NLB takes a few minutes to become active.</li>
         <li>Wave 4: the Gateway, the issuers and whoami's route. Traefik copies the NLB's name into the Gateway's status. Until the Secret exists, Traefik answers 443 with its own self-signed default certificate.</li>
         <li>cert-manager writes the TXT record, Let's Encrypt checks it, and the Secret appears, usually within two minutes. Traefik picks it up without a restart.</li>
         <li>external-dns writes the A and TXT records on its next pass. From then, <code>smoke.kahmedt.com</code> answers.</li>
@@ -2306,6 +2306,7 @@ orphan-check: nothing billable found</div>
       <li>Merge both PRs, then <code>git pull</code> in <code>ticketdrop</code>. <code>aws-up</code> applies your local checkout, and the three roles are new. No <code>apply-foundation</code> this time: nothing in <code>foundation</code> changed.</li>
       <li>The Gateway names <code>letsencrypt-staging</code>, so browsers warn and <code>curl</code> needs <code>-k</code>. That's on purpose: each session issues a new certificate, and production allows 5 for the same names a week. Switch the annotation to <code>letsencrypt</code> only for a session where you want a trusted one.</li>
       <li>The record appears on external-dns's next pass, within a minute of the NLB having an address. If you looked the name up before that, your resolver may keep "no such name" for up to 15 minutes.</li>
+      <li>Traefik stuck at Progressing, with <code>EXTERNAL-IP &lt;pending&gt;</code>, means no NLB was made: read the controller's log. <code>x509: certificate signed by unknown authority</code> from its webhook is TROUBLESHOOTING 28.</li>
       <li>NLB targets <code>unhealthy</code> means the NLB can't reach Traefik on 8000 or 8443. Check Traefik's <code>from-nlb</code> policy first, then the rule the controller adds to the node security group.</li>
       <li>Every policy here is new and untested on EKS. A controller that logs timeouts to AWS or to the API is the first sign of a missing rule, as it would be for Karpenter.</li>
       <li>The three controllers and whoami add about 370Mi of requests. If Karpenter launches a node for one of them, that's expected, and <code>aws-down</code> removes it.</li>
@@ -2324,7 +2325,7 @@ cd "$TD"
 git switch main &amp;&amp; git pull
 <span class="cm"># Create the cluster, Argo CD and every app, and time it</span>
 time make aws-up</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-5/04-front-door-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-front-door-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app by wave: the three controllers in 2, front-door in 4</span>
+      <div class="cmd" data-save="docs/evidence/phase-5/04-front-door-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-front-door-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app by wave: cert-manager and external-dns in 2, the load balancer controller in 3, front-door in 4</span>
 kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=\
 'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
   | (read -r h; echo "$h"; sort -n)

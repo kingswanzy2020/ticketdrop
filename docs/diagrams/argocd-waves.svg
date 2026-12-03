@@ -77,10 +77,10 @@
 <text font-size="13" text-anchor="start" fill="#495057"><tspan x="467.0" y="665.0">platform/eks/: 7 namespaces</tspan><tspan x="467.0" y="681.2">and every NetworkPolicy</tspan></text>
 <text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="819.0" y="653.5">1   gateway-api</tspan></text>
 <text font-size="13" text-anchor="start" fill="#495057"><tspan x="819.0" y="673.5">the 10 Gateway API CRDs</tspan></text>
-<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1171.0" y="636.5">2   the six operators</tspan></text>
-<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1171.0" y="656.5">cnpg, keda, karpenter,</tspan><tspan x="1171.0" y="672.8">cert-manager, external-dns,</tspan><tspan x="1171.0" y="689.0">the load balancer controller</tspan></text>
-<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1523.0" y="645.0">3   traefik, karpenter-nodes</tspan></text>
-<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1523.0" y="665.0">Traefik, GatewayClass, NLB;</tspan><tspan x="1523.0" y="681.2">NodePool and EC2NodeClass</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1171.0" y="645.0">2   five operators</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1171.0" y="665.0">cnpg, keda, karpenter,</tspan><tspan x="1171.0" y="681.2">cert-manager, external-dns</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1523.0" y="636.5">3   three apps</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1523.0" y="656.5">traefik, karpenter-nodes, and</tspan><tspan x="1523.0" y="672.8">the load balancer controller,</tspan><tspan x="1523.0" y="689.0">which makes Traefik&#x27;s NLB</tspan></text>
 <text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1875.0" y="645.0">4   front-door</tspan></text>
 <text font-size="13" text-anchor="start" fill="#495057"><tspan x="1875.0" y="665.0">ClusterIssuers, the HTTPS</tspan><tspan x="1875.0" y="681.2">Gateway, the smoke test</tspan></text>
 <text font-size="14" text-anchor="middle" fill="#099268"><tspan x="285.0" y="184.2">1  runs</tspan></text>
