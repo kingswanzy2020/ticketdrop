@@ -1,0 +1,46 @@
+Fri Dec  4 02:46:19 AM KST 2026
+
+$ kubectl get applications -n argocd   # traefik never Healthy, so front-door (wave 4) was never created
+WAVE     NAME                           SYNC        HEALTH
+0        namespaces                     Synced      Healthy
+<none>   root                           OutOfSync   Progressing
+1        gateway-api                    Synced      Healthy
+2        aws-load-balancer-controller   Synced      Healthy
+2        cert-manager                   Synced      Healthy
+2        cnpg                           Synced      Healthy
+2        external-dns                   Synced      Healthy
+2        karpenter                      Synced      Healthy
+2        keda                           Synced      Healthy
+3        karpenter-nodes                Synced      Healthy
+3        traefik                        Synced      Progressing
+
+$ kubectl get service traefik -n traefik   # no NLB
+NAME      TYPE           CLUSTER-IP     EXTERNAL-IP   PORT(S)                      AGE
+traefik   LoadBalancer   172.20.60.35   <pending>     80:31107/TCP,443:31252/TCP   41m
+
+$ kubectl logs -n kube-system deploy/aws-load-balancer-controller   # each try, the error only
+2026/12/03 17:16:36 http: TLS handshake error from 10.40.69.11:56156: remote error: tls: bad certificate
+{"level":"error","ts":"2026-12-03T17:16:36Z","msg":"Reconciler error","controller":"service","namespace":"traefik","name":"traefik","error":"Internal error occurred: failed calling webhook \"mtargetgroupbinding.elbv2.k8s.aws\": failed to call webhook: Post \"https://aws-load-balancer-webhook-service.kube-system.svc:443/mutate-elbv2-k8s-aws-v1beta1-targetgroupbinding?timeout=10s\": tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of \"crypto/rsa: verification error\" while trying to verify candidate authority certificate \"aws-load-balancer-controller-ca\")"}
+2026/12/03 17:27:32 http: TLS handshake error from 10.40.69.11:47110: remote error: tls: bad certificate
+{"level":"error","ts":"2026-12-03T17:27:32Z","msg":"Reconciler error","controller":"service","namespace":"traefik","name":"traefik","error":"Internal error occurred: failed calling webhook \"mtargetgroupbinding.elbv2.k8s.aws\": failed to call webhook: Post \"https://aws-load-balancer-webhook-service.kube-system.svc:443/mutate-elbv2-k8s-aws-v1beta1-targetgroupbinding?timeout=10s\": tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of \"crypto/rsa: verification error\" while trying to verify candidate authority certificate \"aws-load-balancer-controller-ca\")"}
+2026/12/03 17:44:13 http: TLS handshake error from 10.40.69.11:43544: remote error: tls: bad certificate
+{"level":"error","ts":"2026-12-03T17:44:13Z","msg":"Reconciler error","controller":"service","namespace":"traefik","name":"traefik","error":"Internal error occurred: failed calling webhook \"mtargetgroupbinding.elbv2.k8s.aws\": failed to call webhook: Post \"https://aws-load-balancer-webhook-service.kube-system.svc:443/mutate-elbv2-k8s-aws-v1beta1-targetgroupbinding?timeout=10s\": tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of \"crypto/rsa: verification error\" while trying to verify candidate authority certificate \"aws-load-balancer-controller-ca\")"}
+
+$ kubectl get events -n traefik --field-selector reason=FailedDeployModel
+LAST SEEN   TYPE      REASON              OBJECT            MESSAGE
+2m20s       Warning   FailedDeployModel   service/traefik   Failed deploy model due to Internal error occurred: failed calling webhook "mtargetgroupbinding.elbv2.k8s.aws": failed to call webhook: Post "https://aws-load-balancer-webhook-service.kube-system.svc:443/mutate-elbv2-k8s-aws-v1beta1-targetgroupbinding?timeout=10s": tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of "crypto/rsa: verification error" while trying to verify candidate authority certificate "aws-load-balancer-controller-ca")
+
+$ The CA the webhook serves from (Secret aws-load-balancer-tls) and the CA the API server trusts (caBundle)
+Secret ca.crt:                  subject=CN = aws-load-balancer-controller-ca notBefore=Dec  3 17:04:15 2026 GMT sha256 Fingerprint=16:59:22:87:87:CA:E9:4E:71:94:25:24:79:D9:44:50:8B:40:D4:29:93:21:20:97:DB:B3:6B:E4:05:40:7A:C6 
+Secret tls.crt:                 subject=CN = aws-load-balancer-controller notBefore=Dec  3 17:04:16 2026 GMT sha256 Fingerprint=64:3B:3A:A8:37:2D:38:AF:7C:EF:50:14:2B:EA:DD:6B:09:F3:B4:8E:D4:01:68:02:F8:8D:EA:E8:B5:FC:E4:3D 
+Mutating webhook caBundle:      subject=CN = aws-load-balancer-controller-ca notBefore=Dec  3 17:04:20 2026 GMT sha256 Fingerprint=E0:A1:52:31:A4:3E:B4:9C:55:C2:9A:06:DD:B3:CC:99:08:13:EC:E6:F2:67:43:69:5B:CA:76:44:52:05:9E:75 
+Validating webhook caBundle:    subject=CN = aws-load-balancer-controller-ca notBefore=Dec  3 17:04:20 2026 GMT sha256 Fingerprint=E0:A1:52:31:A4:3E:B4:9C:55:C2:9A:06:DD:B3:CC:99:08:13:EC:E6:F2:67:43:69:5B:CA:76:44:52:05:9E:75 
+
+$ openssl verify: the serving certificate against each CA
+against the caBundle: error 20 at 0 depth lookup: unable to get local issuer certificate
+against the Secret:   OK
+
+$ kubectl get application aws-load-balancer-controller -n argocd   # one sync, both from Argo CD
+{"history":[{"id":0,"deployedAt":"2026-12-03T17:04:26Z","revisions":["3.6.3","e2caca8e7cf229fc17c9f8fe5beaf4f1bd0607bb"]}]}
+Secret created:   2026-12-03T17:04:19Z by argocd-controller
+Webhooks created: 2026-12-03T17:04:25Z by argocd-controller
