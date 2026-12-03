@@ -2166,9 +2166,9 @@ for each controller in `terraform/live/cluster/front-door.tf`:
 
 | Wave | Application | What |
 |---|---|---|
-| 2 | `aws-load-balancer-controller` | chart 3.6.3, in `kube-system` |
 | 2 | `cert-manager` | chart v1.21.3 with its CRDs, in `cert-manager` |
 | 2 | `external-dns` | chart 1.24.0, in `external-dns` |
+| 3 | `aws-load-balancer-controller` | chart 3.6.3, in `kube-system`, after cert-manager |
 | 4 | `front-door` | `platform/front-door/`: two ClusterIssuers, the Gateway, the smoke test |
 
 - **The NLB:** Traefik's Service becomes `LoadBalancer` with
@@ -2177,9 +2177,10 @@ for each controller in `terraform/live/cluster/front-door.tf`:
 - **The load balancer controller:** one replica. It finds the VPC by its
   `Name` tag. Its Service webhook and its Gateway API controllers are off. Its
   IAM policy is the project's own `iam_policy.json` at v3.6.3, copied unchanged
-  into `terraform/live/cluster/policies/`. Argo CD ignores its webhook
-  certificate after the first sync (`ignoreDifferences` with
-  `RespectIgnoreDifferences`).
+  into `terraform/live/cluster/policies/`. Its webhook's certificate comes
+  from cert-manager (`enableCertManager`), whose cainjector writes the
+  matching CA into the webhook configurations; Argo CD ignores that one
+  field (`ignoreDifferences` on `caBundle`, with `RespectIgnoreDifferences`).
 - **TLS:** the Gateway `ticketdrop` in `traefik` has one HTTPS listener,
   `*.kahmedt.com` on 8443. cert-manager reads its
   `cert-manager.io/cluster-issuer` annotation and keeps one wildcard
@@ -2240,6 +2241,14 @@ for each controller in `terraform/live/cluster/front-door.tf`:
   The tag also means nothing needs the instance metadata service.
 - **The Gateway API controllers off:** both default on in v3, and Traefik is
   the Gateway here.
+- **The webhook's certificate from cert-manager:** left to the chart, the
+  certificate is made when the chart renders, with a new CA each time. Under
+  Argo CD the Secret and the webhook configurations came from different
+  renders, and the API server refused the webhook, so no NLB was made. The
+  `ignoreDifferences` first chosen here kept the two apart
+  (TROUBLESHOOTING 28). cert-manager issues the certificate once and injects
+  its own CA, so the two always match, and `validate.sh` fails if the render
+  holds a Secret.
 - **Staging by default:** each session is a new cluster with a new
   certificate, and production allows 5 for the same names a week.
 - **A wildcard:** one certificate covers every route, so a new hostname needs
@@ -2283,5 +2292,8 @@ policies, the certificate and the records.
 - **No ALB features:** no AWS WAF, no authentication at the load balancer,
   and no rules to change in the console. Adding WAF later would mean an ALB,
   or a CloudFront distribution in front.
+- **cert-manager comes first:** the controller's pod can't start until
+  cert-manager has issued its certificate, so the controller is in wave 3,
+  and Traefik's Service waits for it there.
 - **Client addresses:** with `ip` targets and no client IP preservation,
   Traefik sees the NLB's addresses, not the client's.

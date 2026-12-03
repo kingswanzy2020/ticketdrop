@@ -654,3 +654,47 @@ to `ticketdrop`. Before anything else, they stop unless the caller is the SSO
 role. Tested against both profiles: `ticketdrop` is allowed, and `default` is
 refused as `user/Jose`. Evidence:
 [`fail-3-unauthorized-as-iam-user.png`](evidence/phase-5/fail-3-unauthorized-as-iam-user.png).
+
+## 28. The NLB was never made: the load balancer controller's webhook and its CA came from two renders
+
+**Seen.** On 3 December 2026, after `make aws-up`, `traefik` stayed Synced
+and Progressing, and `front-door` (wave 4) was never created. Traefik's
+Service had no address (`EXTERNAL-IP <pending>`). From 17:05 UTC on, each
+time the load balancer controller tried to build the NLB, it logged:
+`failed calling webhook "mtargetgroupbinding.elbv2.k8s.aws": ... x509:
+certificate signed by unknown authority`. Its webhook server logged `TLS
+handshake error ... bad certificate` at the same second. The same text was
+on the Service as a `FailedDeployModel` event.
+
+**Cause.** The controller builds an NLB by creating a TargetGroupBinding,
+and that call goes through its own webhook. The chart makes the webhook's
+certificate and CA when it renders, with new ones each render. The Secret
+`aws-load-balancer-tls` held a CA made at 17:04:15. The `caBundle` in both
+webhook configurations held a different one, made at 17:04:20. `openssl
+verify` passed the serving certificate against the Secret's CA and failed it
+against the `caBundle`. Argo CD created both, in what its history shows as
+one sync (17:04:26), so they came from two renders. What was captured
+doesn't show why Argo CD used two. Either way, a chart that generates its
+own certificates gives different output on every render, so it can't be
+trusted under Argo CD. The `ignoreDifferences` on the Secret and the
+`caBundle` (DECISIONS 82, first version), with `RespectIgnoreDifferences`,
+then kept the live values, so no later sync or self-heal could fix the
+mismatch.
+
+**Fix.** cert-manager makes the certificate (`enableCertManager: true` in
+`ticketdrop-gitops/platform/aws-load-balancer-controller/values.yaml`).
+The chart then renders a self-signed Issuer, a CA Certificate, a CA Issuer
+and the serving Certificate, and no Secret. It also annotates both webhook
+configurations with `cert-manager.io/inject-ca-from`, so cert-manager's
+cainjector writes the CA that signed the certificate. Three other changes:
+- the controller moves to wave 3, after cert-manager;
+- the Secret's `ignoreDifferences` is dropped, and the `caBundle`'s stays,
+  since the cainjector writes it;
+- `validate.sh` fails if the render holds a Secret, or lacks the two
+  annotations.
+
+Not yet run on EKS. For a cluster already in this state, copying the
+Secret's `ca.crt` into each webhook's `caBundle` and restarting the
+controller lets it retry. Evidence:
+[`fail-4-webhook-ca-mismatch.txt`](evidence/phase-5/fail-4-webhook-ca-mismatch.txt),
+[`fail-4-webhook-ca-mismatch.png`](evidence/phase-5/fail-4-webhook-ca-mismatch.png).
