@@ -1,0 +1,51 @@
+Thu Dec  3 02:09:41 PM KST 2026
++ AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ aws iam get-role --role-name AWSServiceRoleForEC2Spot --query 'Role.[RoleName,CreateDate]' --output text
+AWSServiceRoleForEC2Spot	2026-12-03T03:57:43+00:00
++ kubectl --context ticketdrop-eks get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'
++ read -r h
++ echo 'WAVE     NAME              SYNC     HEALTH'
+WAVE     NAME              SYNC     HEALTH
++ sort -n
+0        namespaces        Synced   Healthy
+<none>   root              Synced   Healthy
+1        gateway-api       Synced   Healthy
+2        cnpg              Synced   Healthy
+2        karpenter         Synced   Healthy
+2        keda              Synced   Healthy
+3        karpenter-nodes   Synced   Healthy
+3        traefik           Synced   Healthy
++ kubectl --context ticketdrop-eks get pods -n kube-system -l app.kubernetes.io/name=karpenter -o wide
+NAME                         READY   STATUS    RESTARTS   AGE   IP             NODE                           NOMINATED NODE   READINESS GATES
+karpenter-7954944694-lb29d   1/1     Running   0          12m   10.40.88.2     ip-10-40-73-119.ec2.internal   <none>           <none>
+karpenter-7954944694-zrkd2   1/1     Running   0          12m   10.40.53.187   ip-10-40-60-32.ec2.internal    <none>           <none>
++ kubectl --context ticketdrop-eks get networkpolicy karpenter -n kube-system
+NAME        POD-SELECTOR                       AGE
+karpenter   app.kubernetes.io/name=karpenter   12m
++ kubectl --context ticketdrop-eks get nodepools,ec2nodeclasses
+NAME                            NODECLASS   NODES   READY   AGE
+nodepool.karpenter.sh/default   default     0       True    11m
+
+NAME                                     READY   AGE
+ec2nodeclass.karpenter.k8s.aws/default   True    11m
++ kubectl --context ticketdrop-eks get ec2nodeclass default -o json
++ jq '{amis: [.status.amis[].name], subnets: [.status.subnets[].zone], securityGroups: [.status.securityGroups[].name], instanceProfile: .status.instanceProfile}'
+{
+  "amis": [
+    "amazon-eks-node-al2023-arm64-nvidia-1.36-v20261119",
+    "amazon-eks-node-al2023-x86_64-neuron-1.36-v20261119",
+    "amazon-eks-node-al2023-arm64-standard-1.36-v20261119",
+    "amazon-eks-node-al2023-x86_64-nvidia-1.36-v20261119",
+    "amazon-eks-node-al2023-x86_64-standard-1.36-v20261119"
+  ],
+  "subnets": [
+    "us-east-1a",
+    "us-east-1c",
+    "us-east-1b"
+  ],
+  "securityGroups": [
+    "ticketdrop-node-1cf89139d5e41671e4c22345ba"
+  ],
+  "instanceProfile": "ticketdrop_17792938335555815916"
+}
