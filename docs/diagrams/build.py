@@ -426,7 +426,7 @@ def argocd_waves():
     you = d.card(40, 140, "You", "make aws-up", color="gray", width=200)
     tf = d.card(330, 140, "Terraform", "live/gitops-bootstrap", icon="terraform", color="teal", width=330)
     repo = d.card(1000, 140, "ticketdrop-gitops", "main: bootstrap/ and platform/", icon="github", color="teal", width=400)
-    charts = d.card(1500, 140, "Helm chart repos", "cnpg, kedacore, traefik", icon="helm", color="teal", width=370)
+    charts = d.card(1500, 140, "Helm chart repos", "cnpg, kedacore, traefik, karpenter", icon="helm", color="teal", width=370)
 
     d.zone(20, 280, 1880, 480, "EKS cluster", "blue")
     ns = d.zone(50, 330, 680, 190, "argocd namespace", "violet")
@@ -437,12 +437,12 @@ def argocd_waves():
         ("-1   platform", "AppProject: which repos\nand clusters apps may use", "violet"),
         ("0   namespaces", "platform/eks/: 4 namespaces\nand their NetworkPolicies", "blue"),
         ("1   gateway-api", "the 10 Gateway API CRDs", "blue"),
-        ("2   cnpg  +  keda", "two apps, one wave:\noperators and webhooks", "blue"),
-        ("3   traefik", "Traefik and its GatewayClass,\nClusterIP until step 4", "blue"),
+        ("2   cnpg, keda, karpenter", "three apps, one wave:\nthe operators", "blue"),
+        ("3   traefik, karpenter-nodes", "Traefik and its GatewayClass;\nthe NodePool and EC2NodeClass", "blue"),
     ]
     cards = []
     for i, (title, sub, color) in enumerate(waves):
-        cards.append(d.card(50 + i * 380, 600, title, sub, icon="kubernetes", color=color, width=290, height=96))
+        cards.append(d.card(45 + i * 372, 600, title, sub, icon="kubernetes", color=color, width=320, height=96))
 
     d.flow(you, tf, "runs", "teal", step=1, from_side="right", to_side="left")
     d.flow(tf, ns, "Helm: Argo CD, then root", "teal", step=2, from_side="bottom", to_side="top")
@@ -454,7 +454,7 @@ def argocd_waves():
 
     d.note(40, 800, "A wave starts only when every app in the one before is Healthy (values-argocd.yaml's health check).\n"
            "Strict mode starts every pod denied, so the policies (0) come before the operators (2),\n"
-           "and the CRDs (1) before Traefik's GatewayClass (3). Each chart app reads its values from\n"
+           "and the CRDs (1) before what uses them (3). Each chart app reads its values from\n"
            "ticketdrop-gitops as $values.", width=880)
     d.note(960, 800, "Nothing pushes into the cluster: Argo CD pulls from GitHub and the chart repos.\n"
            "Merging to main changes what it reads; only make aws-up makes the cluster.\n"

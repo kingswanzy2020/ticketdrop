@@ -2087,31 +2087,133 @@ orphan-check: nothing billable found</div>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s3"><h3>3. Karpenter</h3></label></div><dl>
-    <dt>Do</dt><dd>A NodePool allowing Spot and on-demand, on amd64 and arm64, with consolidation on. An EC2NodeClass that finds subnets and security groups by tag.</dd>
-    <dt>Why</dt><dd>Karpenter adds right-sized nodes when pods are pending, and the multi-arch images from Phase 3 let it pick Graviton.</dd>
-    <dt>Watch for</dt><dd>It sizes nodes from the pods' resource requests, which is why the chart sets them. Missing discovery tags mean nothing ever launches.</dd>
-    <dt>Done when</dt><dd>A pending pod brings up a node, and the node goes away after the pod is deleted.</dd>
-    <dt>Run</dt><dd class="run">
-      <p class="run-note">Start the watch first. Leave it running through both the node coming up and going away.</p>
-      <div class="cmd" data-save="docs/evidence/phase-5/03-karpenter-node-up-and-down.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-karpenter-node-up-and-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Watch nodes come and go with capacity type, CPU and instance type, each line timed</span>
-kubectl get nodes -L karpenter.sh/capacity-type,kubernetes.io/arch,node.kubernetes.io/instance-type -w \
-  | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Karpenter's NodePool and EC2NodeClass: both should be Ready</span>
-kubectl get nodepools,ec2nodeclasses
-<span class="cm"># A deployment of do-nothing pause pods, starting at 0 replicas</span>
-kubectl create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
-<span class="cm"># Ask for 1 CPU and 1 GiB per pod, so 5 of them will not fit on the current nodes</span>
-kubectl set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
-<span class="cm"># Scale to 5: the pods go Pending and Karpenter launches a node for them</span>
-kubectl scale deployment inflate -n default --replicas=5
-<span class="cm"># Watch Karpenter's claim become a node; Ctrl-C when Ready</span>
-kubectl get nodeclaims -w
-<span class="cm"># Delete the pods: consolidation then removes the empty node</span>
-kubectl delete deployment inflate -n default</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Karpenter's recent log, for when nothing launches</span>
-kubectl logs -n &lt;karpenter namespace&gt; -l app.kubernetes.io/name=karpenter --tail=50</code></pre></div>
+    <dt>Do</dt><dd>
+      <ul>
+        <li><code>ticketdrop-gitops/bootstrap/karpenter.yaml</code>, wave 2: the chart, 1.15.3, from <code>oci://public.ecr.aws/karpenter/karpenter</code>, into <code>kube-system</code>, with <code>platform/karpenter/values.yaml</code>.</li>
+        <li><code>ticketdrop-gitops/bootstrap/karpenter-nodes.yaml</code>, wave 3: <code>platform/karpenter/nodes/</code>, an EC2NodeClass and a NodePool, both named <code>default</code>.</li>
+        <li><code>ticketdrop-gitops/platform/eks/karpenter.yaml</code>, wave 0: the controller's policy in <code>kube-system</code>.</li>
+        <li><code>ticketdrop/terraform/live/foundation/spot.tf</code>: the account's Spot service-linked role, created by CI on merge.</li>
+        <li><code>ticketdrop/scripts/aws-down.sh</code> removes Karpenter's nodes before Argo CD (DECISIONS 81).</li>
+      </ul></dd>
+    <dt>Why</dt><dd>Karpenter watches for pods the scheduler can't place, and launches an EC2 instance sized for them, picked from many types by price. When a node is empty or could be packed onto fewer, it removes it. The multi-arch images from Phase 3 let it pick Graviton.</dd>
+    <dt>How it fits</dt><dd>
+      <div class="table"><table>
+        <thead><tr><th>Piece</th><th>Says</th><th>Comes from</th></tr></thead>
+        <tbody>
+          <tr><td>Controller</td><td>runs on the two managed nodes, never on one it launched, so it can't remove itself</td><td>the chart's default affinity</td></tr>
+          <tr><td>Its AWS rights</td><td>launch and terminate instances, read the interruption queue, make an instance profile</td><td>Pod Identity, role <code>ticketdrop-karpenter</code> (Phase 4 step 8)</td></tr>
+          <tr><td>EC2NodeClass</td><td><em>how</em> a node is built: AMI, node role, subnets, security group</td><td>the discovery tag <code>karpenter.sh/discovery: ticketdrop</code></td></tr>
+          <tr><td>NodePool</td><td><em>what</em> it may launch: Spot or on-demand, arm64 or amd64, c/m/r from generation 6, up to 8 vCPUs a node, 16 in all</td><td><code>platform/karpenter/nodes/nodepool.yaml</code></td></tr>
+          <tr><td>NodeClaim</td><td>one per node it launches: the request, then the instance</td><td>made by Karpenter, never by you</td></tr>
+        </tbody>
+      </table></div>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>03-karpenter-node-up-and-down.txt</code>: a <code>kubectl get nodes -w</code> running through both, with timestamps.</li></ul></dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>Run step 2 on EKS and take its captures first. <code>root</code> reads <code>main</code>, so once this step's GitOps PR is merged, step 2's run shows eight apps.</li>
+      <li>Merge the app repo PR and let <code>apply-foundation</code> finish before <code>make aws-up</code>: without the Spot role the first Spot launch fails. If that job fails with AccessDenied on the role, re-run it: the policy that allows it is applied in the same run, and IAM can take a few seconds.</li>
+      <li>Karpenter sizes nodes from the pods' resource <em>requests</em>, which is why the service chart sets them. A pod with none counts as almost nothing.</li>
+      <li>A missing discovery tag means nothing launches, and the EC2NodeClass is not Ready.</li>
+      <li>Never delete a Karpenter node's instance in the EC2 console. Delete the NodeClaim, and Karpenter drains it first.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd>A Pending pod brings up a node, the node goes away after the pod is deleted, and <code>make aws-down</code> ends with nothing billable.</dd>
+    <dt>Run</dt><dd class="run">
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
+cd "$TDG"
+<span class="cm"># Check every manifest, Karpenter's chart rendered from its registry, and the versions</span>
+scripts/validate.sh</code></pre></div>
+      <p class="run-note">After both PRs are merged and <code>apply-foundation</code> has passed.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The last file of this step is on main: 200</span>
+curl -s -o /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com/kingswanzy2020/ticketdrop-gitops/main/bootstrap/karpenter-nodes.yaml
+<span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Create the cluster, Argo CD and every app, and time it</span>
+time make aws-up</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/03-karpenter-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-karpenter-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The Spot service-linked role exists, made by CI</span>
+AWS_PAGER="" AWS_PROFILE=ticketdrop aws iam get-role --role-name AWSServiceRoleForEC2Spot --query 'Role.[RoleName,CreateDate]' --output text
+<span class="cm"># Every app by wave: karpenter in 2, karpenter-nodes in 3</span>
+kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=\
+'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
+  | (read -r h; echo "$h"; sort -n)
+<span class="cm"># The two controller pods, one on each managed node, and their policy</span>
+kubectl --context ticketdrop-eks get pods -n kube-system -l app.kubernetes.io/name=karpenter -o wide
+kubectl --context ticketdrop-eks get networkpolicy karpenter -n kube-system
+<span class="cm"># The NodePool and EC2NodeClass, both Ready</span>
+kubectl --context ticketdrop-eks get nodepools,ec2nodeclasses
+<span class="cm"># What the EC2NodeClass found: two AMIs (arm64, amd64), three subnets, one security group, an instance profile</span>
+kubectl --context ticketdrop-eks get ec2nodeclass default -o json \
+  | jq '{amis: [.status.amis[].name], subnets: [.status.subnets[].zone], securityGroups: [.status.securityGroups[].name], instanceProfile: .status.instanceProfile}'</code></pre></div>
+      <div class="expect"><b>Expect</b>AWSServiceRoleForEC2Spot   2026-...
+eight apps Synced and Healthy, waves -1 to 3 (root has none)
+karpenter-...   1/1   Running   ...   ip-10-40-...   (two, on different nodes)
+nodepool.karpenter.sh/default   default   0   True
+ec2nodeclass.karpenter.k8s.aws/default   True
+amis: 2, subnets: 3 zones, securityGroups: 1, instanceProfile: a name Karpenter made</div>
+      <p class="run-note">Now the launch. Start the watch first, and leave it running through both the node coming up and going away.</p>
+      <div class="cmd" data-save="docs/evidence/phase-5/03-karpenter-node-up-and-down.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-karpenter-node-up-and-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Watch nodes come and go with capacity type, arch and instance type, each line timed</span>
+kubectl --context ticketdrop-eks get nodes -L karpenter.sh/capacity-type,kubernetes.io/arch,node.kubernetes.io/instance-type -w \
+  | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># A deployment of do-nothing pause pods, starting at 0 replicas</span>
+kubectl --context ticketdrop-eks create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+<span class="cm"># Ask for 1 CPU and 1 GiB per pod, so 5 of them can't fit on the managed nodes</span>
+kubectl --context ticketdrop-eks set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+<span class="cm"># Scale to 5: the pods go Pending and Karpenter launches a node for them</span>
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=5
+<span class="cm"># Karpenter's claim: Launched, then Registered, then Initialized; Ctrl-C when the node is Ready</span>
+kubectl --context ticketdrop-eks get nodeclaims -o wide -w</code></pre></div>
+      <div class="expect"><b>Expect</b>the pods Pending for under a minute
+a NodeClaim with an instance type, zone and capacity type, probably spot and arm64
+a new node Ready about a minute after the claim, and the 5 pods Running on it</div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Delete the pods: after consolidateAfter (1m), Karpenter drains and removes the empty node</span>
+kubectl --context ticketdrop-eks delete deployment inflate -n default
+<span class="cm"># Ctrl-C when the NodeClaim is gone, then stop the watch in terminal 1</span>
+kubectl --context ticketdrop-eks get nodeclaims -w</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/03-karpenter-log.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-karpenter-log.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># What Karpenter decided and why, from both pods (one leads), one JSON line per decision</span>
+kubectl --context ticketdrop-eks logs -n kube-system -l app.kubernetes.io/name=karpenter --since=20m --prefix \
+  | sed 's/^[^{]*//' \
+  | jq -cR 'fromjson? | select(.message) | del(.level, .logger, .commit, .controllerGroup, .controllerKind, .reconcileID)'</code></pre></div>
+      <div class="expect"><b>Expect</b>messages close to these, in this order:
+found provisionable pod(s), computed new nodeclaim(s) to fit pod(s)
+created nodeclaim, launched nodeclaim, registered nodeclaim, initialized nodeclaim
+after the delete: disrupting the node, with reason empty</div>
+      <p class="run-note">When nothing launches: the NodePool and EC2NodeClass conditions, the claim's events, and Karpenter's errors.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Not Ready? Their conditions say which part (AMI, subnets, security groups, instance profile)</span>
+kubectl --context ticketdrop-eks describe ec2nodeclass default
+kubectl --context ticketdrop-eks describe nodepool default
+<span class="cm"># A claim that never becomes a node: its events name the EC2 error</span>
+kubectl --context ticketdrop-eks describe nodeclaims
+<span class="cm"># Karpenter's last 50 lines, errors included</span>
+kubectl --context ticketdrop-eks logs -n kube-system -l app.kubernetes.io/name=karpenter --tail=50</code></pre></div>
+      <p class="run-note">Optional, for learning: two more tests while the cluster is up. Neither is a capture.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># 1. The cost cap: 20 pods need 20 CPUs, more than the NodePool's 16 in all</span>
+kubectl --context ticketdrop-eks create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+kubectl --context ticketdrop-eks set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=20
+<span class="cm"># Some pods stay Pending; the NodePool shows the CPU it has used against its limit</span>
+kubectl --context ticketdrop-eks get pods -n default --field-selector=status.phase=Pending
+kubectl --context ticketdrop-eks get nodepool default -o jsonpath='{.status.resources}{"\n"}'
+<span class="cm"># 2. Consolidation: shrink to 2 pods, and Karpenter replaces or removes nodes to fit them more cheaply</span>
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=2
+kubectl --context ticketdrop-eks get nodeclaims -o wide -w
+<span class="cm"># Clean up: no inflate pods, then the nodes go</span>
+kubectl --context ticketdrop-eks delete deployment inflate -n default</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-5/03-down-with-karpenter.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-down-with-karpenter.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Remove Karpenter's nodes, then Argo CD and every app, then the cluster, then the orphan check</span>
+time make aws-down</code></pre></div>
+      <div class="expect"><b>Expect</b>application.argoproj.io/root patched
+application.argoproj.io "karpenter-nodes" deleted
+application.argoproj.io/karpenter-nodes condition met
+Destroy complete! Resources: 10 destroyed.
+Destroy complete! Resources: 141 destroyed.
+orphan-check: nothing billable found</div>
+    </dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul>
+      <li><code>03-karpenter-ready.txt</code>, while the cluster is up.</li>
+      <li><span class="once">Only now</span> <code>03-karpenter-node-up-and-down.txt</code>: the timed watch through both.</li>
+      <li><span class="once">Only now</span> <code>03-karpenter-log.txt</code>: Karpenter's decisions, which go with the cluster.</li>
+      <li><code>03-down-with-karpenter.txt</code>: the first teardown that removes Karpenter's nodes first.</li>
+      <li><code>fail-3-&lt;what&gt;.txt</code> if a launch fails: it can't be taken later.</li>
+    </ul></dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s4"><h3>4. The front door on AWS</h3></label></div><dl>

@@ -14,6 +14,7 @@ export AWS_PAGER=""
 CLUSTER=${CLUSTER:-ticketdrop}
 tf() { terraform -chdir=terraform/live/cluster "$@"; }
 tfb() { terraform -chdir=terraform/live/gitops-bootstrap "$@"; }
+k() { kubectl --context ticketdrop-eks "$@"; }
 
 color=()
 [ -t 1 ] || color=(-no-color)
@@ -25,8 +26,8 @@ fi
 
 # Argo CD first, while the cluster it runs in is still there. Deleting the root
 # app deletes what it made. Phase 5 step 5: wait here until the controllers have
-# also removed their load balancers, DNS records and nodes, which Terraform
-# never knew about.
+# also removed their load balancers and DNS records, which Terraform never knew
+# about. Karpenter's nodes are removed first, below.
 tfb init -input=false "${color[@]}"
 # Counted from state pull, because state list fails before the first apply. A
 # state that cannot be read stops the script here.
@@ -38,6 +39,23 @@ if [ "${count:-0}" -gt 0 ]; then
       echo "aws-down: the EKS API did not answer, and Argo CD is removed through it." >&2
       echo "aws-down: if your address has changed, run make aws-up first, then this again." >&2
       exit 2
+    fi
+    # Karpenter's nodes are EC2 instances Terraform never knew about, and only
+    # a running Karpenter removes them. So before root goes: stop root putting
+    # karpenter-nodes back, delete that app, whose finalizer deletes the
+    # NodePool and EC2NodeClass, and wait for every NodeClaim to go. Karpenter
+    # then terminates the instances and deletes the instance profile it made
+    # for the node role, which would otherwise stop the node role's destroy.
+    if k get application/karpenter-nodes -n argocd >/dev/null 2>&1; then
+      k patch application/root -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+      k delete application/karpenter-nodes -n argocd --wait=false
+      # kubectl wait fails on an empty list, so only when there is one.
+      if [ -n "$(k get nodeclaims -o name)" ] &&
+        ! k wait nodeclaims --all --for=delete --timeout=10m; then
+        echo "aws-down: Karpenter's nodes did not go; see: kubectl --context ticketdrop-eks get nodeclaims" >&2
+        exit 1
+      fi
+      k wait application/karpenter-nodes -n argocd --for=delete --timeout=5m
     fi
     tfb destroy -input=false -auto-approve "${color[@]}"
   else

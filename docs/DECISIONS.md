@@ -2086,3 +2086,75 @@ the operator was deleted before it could remove `finalizer.keda.sh`, so
 `ticketdrop` stayed Terminating. ScaledObjects must be deleted before KEDA,
 which the teardown has to do before services run on EKS. Traefik runs one
 replica until step 4 makes it the way in.
+
+## 81. Karpenter runs on the managed nodes, launches Spot or on-demand up to 16 vCPUs, and its nodes are removed before Argo CD
+
+**Decision.** Two Applications in `ticketdrop-gitops/bootstrap/`:
+
+| Wave | Application | What |
+|---|---|---|
+| 2 | `karpenter` | chart 1.15.3 from `oci://public.ecr.aws/karpenter/karpenter`, in `kube-system`, with `platform/karpenter/values.yaml` |
+| 3 | `karpenter-nodes` | `platform/karpenter/nodes/`: one EC2NodeClass and one NodePool, both `default` |
+
+- **The controller:** two replicas on the two managed nodes, never on a node it
+  launched (the chart's default affinity), with 100m CPU, 512Mi memory
+  requested and a 1Gi limit.
+- **The EC2NodeClass:** the node role `ticketdrop-karpenter-node`; the private
+  subnets and the node security group by `karpenter.sh/discovery: ticketdrop`;
+  AL2023 pinned at `al2023@v20261119`, the managed node group's release.
+- **The NodePool:**
+  - Spot or on-demand, arm64 or amd64;
+  - c, m and r families from generation 6, up to 8 vCPUs a node;
+  - at most 16 vCPUs in all;
+  - consolidation `WhenEmptyOrUnderutilized` after 1 minute;
+  - a node lives at most 168 hours and drains for at most 5 minutes.
+- **The policy:** `platform/eks/karpenter.yaml` (wave 0) lets the controller
+  reach CoreDNS, the API at 172.20.0.1:443, the Pod Identity agent at
+  169.254.170.23:80, and 443 anywhere outside the VPC, the service range and
+  the link-local range. Nothing comes in.
+- **Spot:** `terraform/live/foundation/spot.tf` creates the account's Spot
+  service-linked role. The CI apply role may create and tag that one role.
+- **`aws-down`:** before the gitops-bootstrap destroy, it turns off `root`'s
+  automated sync, deletes `karpenter-nodes`, and waits up to 10 minutes for
+  every NodeClaim to go.
+
+**Why.**
+- Karpenter must not remove the node it runs on, so it stays on the managed
+  nodes, which it does not manage.
+- Spot is allowed for the price, and on-demand so a launch still succeeds when
+  Spot has no capacity; with both allowed, Karpenter takes Spot first.
+- arm64 is allowed because the images are multi-arch (Phase 3).
+- The vCPU cap bounds what a mistake or a runaway Deployment can cost: 16 vCPUs
+  of Spot is well under $1 an hour.
+- The AMI is pinned for the same reason as the managed nodes' (entry 78), so a
+  new release never replaces nodes by itself.
+- **The Spot role:** `AWSServiceRoleForEC2Spot` did not exist in the account on
+  2 December 2026, and EC2 needs it before the account's first Spot launch. It
+  is account-wide and free, so it belongs in `foundation`, not in the layer
+  that is destroyed.
+- **The teardown order:** Terraform never knew about Karpenter's instances. If
+  `root` were deleted with Karpenter, the NodePool's deletion could outlive the
+  controller: the instances would keep billing, and the instance profile
+  Karpenter made for the node role would stop that role's destroy. `root`'s
+  automated sync is turned off first because it would otherwise create
+  `karpenter-nodes` again.
+- **The AWS egress rule:** AWS's endpoints have no fixed addresses, so 443 is
+  open to anything outside the VPC, as for Argo CD's repo-server.
+- **The probes:** Argo CD's pods turned Ready on EKS with no policy that admits
+  the kubelet, so its probes need no rule.
+
+Checked only without a cluster: `validate.sh` with the chart rendered from its
+registry, `terraform validate`, tflint and shellcheck. Argo CD's docs give an
+OCI chart's `repoURL` without `oci://` and with no repository Secret for a
+public registry; the AppProject lists it the same way. The first `make aws-up`
+is the first test of that, of the policy, and of a launch.
+
+**Cost.** Every pod on a Karpenter node has to tolerate being moved:
+consolidation and Spot interruptions both evict, so the services' disruption
+budgets (entry 39) matter from here. The controller's 512Mi on each 4 GiB
+managed node is taken from what Argo CD and the operators can use. A NodePool
+change to `limits`, families or architectures is a cost decision, not only a
+scheduling one. `aws-down` takes longer by however long the nodes take to
+drain, at most the 5-minute grace period plus termination. If Karpenter cannot
+run at teardown, its instances are found by the orphan check and must be
+terminated by hand.

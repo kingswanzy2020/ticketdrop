@@ -183,6 +183,26 @@ data "aws_iam_policy_document" "apply" {
     actions   = ["budgets:ModifyBudget", "budgets:TagResource", "budgets:UntagResource"]
     resources = ["arn:aws:budgets::${local.account_id}:budget/*"]
   }
+
+  # The Spot service-linked role (spot.tf), and no other. Tag and untag for the
+  # provider's default tags. Never deleted by CI: that is done by hand.
+  statement {
+    sid       = "SpotServiceLinkedRole"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = [local.spot_role_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["spot.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "SpotServiceLinkedRoleTags"
+    actions   = ["iam:TagRole", "iam:UntagRole"]
+    resources = [local.spot_role_arn]
+  }
 }
 
 resource "aws_iam_role_policy" "apply" {
