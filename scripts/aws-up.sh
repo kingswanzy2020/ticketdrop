@@ -22,9 +22,19 @@ k() { kubectl --context ticketdrop-eks "$@"; }
 color=()
 [ -t 1 ] || color=(-no-color)
 
-# An expired SSO session fails here, in a second, not minutes into an apply.
-if ! aws sts get-caller-identity --query Arn --output text >/dev/null; then
-  echo "aws-up: no AWS session; run: aws sso login" >&2
+# Only the SSO role has an access entry (cluster/eks.tf). As anyone else, the
+# AWS side applies and the cluster's API answers Unauthorized, which leaves
+# CoreDNS without its policy (TROUBLESHOOTING 27). So the profile is the
+# default, and the identity is checked. An expired SSO session also fails
+# here, in a second, not minutes into an apply.
+export AWS_PROFILE=${AWS_PROFILE:-ticketdrop}
+if ! arn=$(aws sts get-caller-identity --query Arn --output text); then
+  echo "aws-up: no AWS session; run: aws sso login --profile $AWS_PROFILE" >&2
+  exit 2
+fi
+if [[ $arn != *:assumed-role/AWSReservedSSO_AdministratorAccess_* ]]; then
+  echo "aws-up: running as ${arn##*:}, which the cluster does not let in." >&2
+  echo "aws-up: use the SSO role: unset AWS_PROFILE, or set it to ticketdrop." >&2
   exit 2
 fi
 
