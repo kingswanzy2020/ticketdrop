@@ -622,3 +622,35 @@ old test went on to the destroy. Run with stubbed tools: the policy was dropped
 no state, and an unreadable one. It has not run against a cluster yet.
 Evidence:
 [`01-down-with-argocd.txt`](evidence/phase-5/01-down-with-argocd.txt).
+
+## 27. Run as the IAM user, the apply built the cluster but its API answered Unauthorized
+
+**Seen.** On 3 December 2026, `time make aws-up` stopped with two errors.
+`kubernetes_network_policy_v1.coredns` failed with `Error: Unauthorized`, and
+the coredns add-on with `timeout while waiting for state to become 'ACTIVE'
+(last state: 'CREATING', timeout: 20m0s)`. Everything else was created: the
+cluster was ACTIVE (04:04 UTC) and both nodes were up, so it was billing.
+Terraform marked the add-on tainted, and warned that the next apply would
+replace it.
+
+**Cause.** The shell had no `AWS_PROFILE`, so every call ran as the default
+profile, the IAM user `Jose`, not the SSO role. The AWS side does not care:
+that user may create everything. The cluster does: only the SSO role has an
+access entry (`cluster/eks.tf`). The authenticator log, in the cluster's
+CloudWatch log group, shows it at 04:15:37 UTC: `access denied` for
+`user/Jose`, `error="identity is not mapped"`. A 401 is the API not knowing
+who is calling. A 403 would have been a known caller without the rights.
+Without its policy CoreDNS could not turn Ready, and the add-on timed out
+as in entry 24.
+
+**Fix.** Run it again as the SSO role: `AWS_PROFILE=ticketdrop make aws-up`.
+The re-run passed. It created the policy at 04:53:51 UTC, and two seconds later
+the replacement add-on, which turned ACTIVE. The two CoreDNS pods were the
+same ones as before, 45 minutes old with 11 restarts each. Replacing the
+add-on kept them, and they turned Ready once the policy existed. Every
+Application, Karpenter's two included, ended Synced and Healthy. To stop it
+happening again, `aws-up` and `aws-down` now default `AWS_PROFILE`
+to `ticketdrop`. Before anything else, they stop unless the caller is the SSO
+role. Tested against both profiles: `ticketdrop` is allowed, and `default` is
+refused as `user/Jose`. Evidence:
+[`fail-3-unauthorized-as-iam-user.png`](evidence/phase-5/fail-3-unauthorized-as-iam-user.png).

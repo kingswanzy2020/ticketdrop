@@ -1,0 +1,32 @@
+Thu Dec  3 02:13:39 PM KST 2026
++ kubectl --context ticketdrop-eks get nodes -L karpenter.sh/capacity-type,kubernetes.io/arch,node.kubernetes.io/instance-type -w
+14:13:42 NAME                           STATUS   ROLES    AGE   VERSION               CAPACITY-TYPE   ARCH    INSTANCE-TYPE
+14:13:42 ip-10-40-60-32.ec2.internal    Ready    <none>   56m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:13:42 ip-10-40-73-119.ec2.internal   Ready    <none>   56m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:13:51 ip-10-40-73-119.ec2.internal   Ready    <none>   56m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:17:57 ip-10-40-60-32.ec2.internal    Ready    <none>   60m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:18:26 ip-10-40-73-119.ec2.internal   Ready    <none>   61m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:18:28 ip-10-40-60-32.ec2.internal    Ready    <none>   61m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:38 ip-10-40-43-84.ec2.internal    NotReady   <none>   0s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:41 ip-10-40-43-84.ec2.internal    NotReady   <none>   3s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:47 ip-10-40-43-84.ec2.internal    NotReady   <none>   9s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:48 ip-10-40-43-84.ec2.internal    Ready      <none>   10s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:48 ip-10-40-43-84.ec2.internal    Ready      <none>   10s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:51 ip-10-40-43-84.ec2.internal    Ready      <none>   13s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:18:51 ip-10-40-43-84.ec2.internal    Ready      <none>   13s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:19:07 ip-10-40-43-84.ec2.internal    Ready      <none>   29s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:21:19 ip-10-40-73-119.ec2.internal   Ready      <none>   63m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:21:41 ip-10-40-60-32.ec2.internal    Ready      <none>   64m   v1.36.5-eks-9adbfea                   arm64   t4g.medium
+14:22:16 ip-10-40-43-84.ec2.internal    Ready      <none>   3m38s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:22:16 ip-10-40-43-84.ec2.internal    Ready      <none>   3m38s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:22:16 ip-10-40-43-84.ec2.internal    Ready      <none>   3m38s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:22:23 ip-10-40-43-84.ec2.internal    NotReady   <none>   3m44s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:22:23 ip-10-40-43-84.ec2.internal    NotReady   <none>   3m44s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:22:26 ip-10-40-43-84.ec2.internal    NotReady   <none>   3m48s   v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge
+14:22:42 ip-10-40-43-84.ec2.internal    NotReady   <none>   4m4s    v1.36.5-eks-9adbfea   spot            amd64   c8i.xlarge

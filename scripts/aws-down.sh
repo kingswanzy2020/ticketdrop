@@ -19,8 +19,17 @@ k() { kubectl --context ticketdrop-eks "$@"; }
 color=()
 [ -t 1 ] || color=(-no-color)
 
+# The same identity as aws-up: only the SSO role can reach the cluster's API
+# (TROUBLESHOOTING 27).
+export AWS_PROFILE=${AWS_PROFILE:-ticketdrop}
 if ! account=$(aws sts get-caller-identity --query Account --output text); then
-  echo "aws-down: no AWS session; run: aws sso login" >&2
+  echo "aws-down: no AWS session; run: aws sso login --profile $AWS_PROFILE" >&2
+  exit 2
+fi
+arn=$(aws sts get-caller-identity --query Arn --output text)
+if [[ $arn != *:assumed-role/AWSReservedSSO_AdministratorAccess_* ]]; then
+  echo "aws-down: running as ${arn##*:}, which the cluster does not let in." >&2
+  echo "aws-down: use the SSO role: unset AWS_PROFILE, or set it to ticketdrop." >&2
   exit 2
 fi
 
