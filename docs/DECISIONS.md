@@ -2158,3 +2158,130 @@ scheduling one. `aws-down` takes longer by however long the nodes take to
 drain, at most the 5-minute grace period plus termination. If Karpenter cannot
 run at teardown, its instances are found by the orphan check and must be
 terminated by hand.
+
+## 82. The front door: an NLB to Traefik with ip targets, a wildcard certificate by DNS-01, records from external-dns, all removed before Argo CD
+
+**Decision.** Four Applications in `ticketdrop-gitops/bootstrap/`, and a role
+for each controller in `terraform/live/cluster/front-door.tf`:
+
+| Wave | Application | What |
+|---|---|---|
+| 2 | `aws-load-balancer-controller` | chart 3.6.3, in `kube-system` |
+| 2 | `cert-manager` | chart v1.21.3 with its CRDs, in `cert-manager` |
+| 2 | `external-dns` | chart 1.24.0, in `external-dns` |
+| 4 | `front-door` | `platform/front-door/`: two ClusterIssuers, the Gateway, the smoke test |
+
+- **The NLB:** Traefik's Service becomes `LoadBalancer` with
+  `loadBalancerClass: service.k8s.aws/nlb`, internet-facing, with `ip` targets:
+  80 to Traefik's 8000, which redirects to HTTPS, and 443 to 8443.
+- **The load balancer controller:** one replica. It finds the VPC by its
+  `Name` tag. Its Service webhook and its Gateway API controllers are off. Its
+  IAM policy is the project's own `iam_policy.json` at v3.6.3, copied unchanged
+  into `terraform/live/cluster/policies/`. Argo CD ignores its webhook
+  certificate after the first sync (`ignoreDifferences` with
+  `RespectIgnoreDifferences`).
+- **TLS:** the Gateway `ticketdrop` in `traefik` has one HTTPS listener,
+  `*.kahmedt.com` on 8443. cert-manager reads its
+  `cert-manager.io/cluster-issuer` annotation and keeps one wildcard
+  certificate in `kahmedt-com-wildcard`. The two ClusterIssuers,
+  `letsencrypt-staging` and `letsencrypt`, both solve DNS-01 in Route 53;
+  the Gateway names staging.
+- **cert-manager's DNS check:** against CoreDNS at 172.20.0.10:53 only
+  (`dns01RecursiveNameserversOnly`), not the zone's name servers.
+- **Records:** external-dns reads HTTPRoutes (`gateway-httproute`) in
+  `kahmedt.com`, with `policy: sync` and TXT owner records for owner
+  `ticketdrop`. Traefik copies its Service's address into the Gateway's
+  status, where external-dns reads it.
+- **IAM:** by Pod Identity, like the services' roles:
+  - `ticketdrop-aws-load-balancer-controller`: the project's policy;
+  - `ticketdrop-cert-manager`: TXT records named `_acme-challenge.*` in the
+    zone, and reading it;
+  - `ticketdrop-external-dns`: A, AAAA and TXT records in the zone, and
+    reading it.
+
+  The zone is found by name; the cluster layer reads nothing else from
+  `foundation`.
+- **Policies (wave 0, `platform/eks/`):**
+  - Traefik takes 8000 and 8443 in from the three public subnets, and calls
+    whoami on 8080.
+  - The load balancer controller's webhook takes 9443 in, and cert-manager's
+    takes 10250 in, both from the private subnets, where the API calls from.
+  - The three controllers reach CoreDNS, the API, the Pod Identity agent, and
+    443 outside the VPC.
+  - whoami takes only Traefik in, and reaches nothing.
+- **The smoke test:** `traefik/whoami` v1.12.0 in namespace `smoke`, at
+  `smoke.kahmedt.com`, until the services' routes arrive in Phase 6.
+- **`aws-down`:** before the gitops-bootstrap destroy, with `root`'s automated
+  sync off, it removes things in this order:
+  1. It deletes `front-door` and waits up to 5 minutes for no TXT record owned
+     by `ticketdrop`. If any are left, it warns and goes on.
+  2. It deletes `traefik` and waits up to 10 minutes for Traefik's Service,
+     which keeps its finalizer until the NLB is gone. If the Service is still
+     there, it stops.
+  3. Karpenter's nodes go, as in entry 81.
+
+**Why.**
+- **An NLB, not an ALB:** Traefik already ends TLS, routes on host and path,
+  and redirects HTTP to HTTPS. An ALB would do all of that again in front of
+  it, with its own certificate from ACM and its rules in AWS settings, so the
+  routing would live in two places and only Traefik's half would work on
+  Docker Desktop and kind. An NLB passes TCP, so the Gateway, its routes and
+  cert-manager are the same everywhere, and `values-eks.yaml` is the only
+  AWS-specific part. It costs about the same an hour.
+- **ip targets:** the NLB sends to the pod's own address. There is no node
+  port and no kube-proxy hop, and the NLB's subnets are the source the pod's
+  policy can name.
+- **`loadBalancerClass` instead of the controller's Service webhook:** with the
+  class written in the Service, EKS's own controller leaves it alone. That
+  makes no Classic Load Balancer, and leaves no webhook that every new Service
+  in the cluster waits for. `validate.sh` fails if Traefik's LoadBalancer has
+  no class.
+- **The VPC by tag:** the VPC is new each session, so its ID cannot be in Git.
+  The tag also means nothing needs the instance metadata service.
+- **The Gateway API controllers off:** both default on in v3, and Traefik is
+  the Gateway here.
+- **Staging by default:** each session is a new cluster with a new
+  certificate, and production allows 5 for the same names a week.
+- **A wildcard:** one certificate covers every route, so a new hostname needs
+  no new issuance.
+- **CoreDNS for the DNS check:** the namespace's DNS policy already allows
+  it, so no port 53 opens to the internet. CoreDNS forwards to the VPC's
+  resolver.
+- **`policy: sync`:** it is what deletes a record when its route goes, which
+  the teardown relies on.
+- **The teardown order:** Terraform never knew about the NLB, its security
+  groups or the records. If `root` went with the controllers, the NLB would
+  outlive the load balancer controller and keep billing, and its network
+  interfaces and security groups would stop the VPC's destroy. The records
+  bill nothing, so a stale one is a warning; an NLB is not.
+
+Checked only without a cluster:
+- `validate.sh` with all three charts rendered at their versions, including
+  the ClusterIssuers against cert-manager's schema;
+- a negative run of the class check: rendered without the class, it counts 0;
+- `terraform validate`, tflint, and a targeted plan that builds the three
+  roles' policies and finds the zone;
+- shellcheck on `aws-down`. Its zone lookup and record count were run
+  read-only against Route 53: the zone is found, the count is 0, and a failed
+  call gives "unknown", not 0.
+
+All three controllers use the AWS SDK for Go v2, whose default credential
+chain includes Pod Identity. The first `make aws-up` is the first test of the
+policies, the certificate and the records.
+
+**Cost.**
+- **Money:** the NLB costs about $0.0225 an hour, plus its public IPv4
+  addresses at $0.005 an hour each and its capacity units.
+- **Memory:** the three controllers and whoami add about 370Mi of requests, which may
+  push a pod onto a Karpenter node.
+- **The IAM policy copy:** a new controller version needs its policy copied
+  again and the two compared.
+- **Certificates:** while the Gateway names staging, browsers warn. Switching
+  to `letsencrypt` spends one of the week's 5 for each session.
+- **Teardown time:** `aws-down` waits for external-dns's next pass, up to a
+  minute, and for the NLB's deletion.
+- **No ALB features:** no AWS WAF, no authentication at the load balancer,
+  and no rules to change in the console. Adding WAF later would mean an ALB,
+  or a CloudFront distribution in front.
+- **Client addresses:** with `ip` targets and no client IP preservation,
+  Traefik sees the NLB's addresses, not the client's.

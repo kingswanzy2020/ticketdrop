@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 2348 1400" role="img" aria-label="Phase 5: a request through Route 53, the NLB and Traefik to whoami, and the controllers that build each part" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<rect x="-4" y="-4" width="2348" height="1400" fill="#f6faff"/>
+<defs>
+<marker id="m1e1e1e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1e1e1e"/></marker>
+<marker id="mf08c00" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f08c00"/></marker>
+<marker id="m6741d9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6741d9"/></marker>
+</defs>
+<rect x="40.0" y="130.0" width="280.0" height="78.0" rx="10" fill="#e9ecef" stroke="#868e96" stroke-width="2"/>
+<rect x="1440.0" y="130.0" width="480.0" height="96.0" rx="10" fill="#99e9f2" stroke="#0c8599" stroke-width="2"/>
+<image x="1454.0" y="156.0" width="44.0" height="44.0" href="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjOEM0RkZGIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+QW1hem9uIFJvdXRlIDUzPC90aXRsZT48cGF0aCBkPSJNMjQgMTUuNzY2NGMwIDIuODcxNS0yLjM1NzEgNS4wMTQzLTYuMyA1LjctMi45NTcxLjU1NzItNS40IDIuNC01LjQ0MjkgMi40NDI5cS0uMTI4NS4wODU3LS4yNTcxLjA4NTd0LS4yNTcxLS4wODU3QzExLjcgMjMuODY2NCA5LjI1NyAyMi4wMjM2IDYuMyAyMS40NjY0Yy0zLjk0MjktLjY4NTctNi4zLTIuODI4NS02LjMtNS43IDAtMS43NTcxLjY4NTctMi45MTQzIDEuMjg1Ny0zLjk0MjguNTE0My0uOS45ODU3LTEuNjcxNS45ODU3LTIuNzQyOSAwLTIuMjcxNC0xLjc1NzEtMy43NzE0LTEuOC0zLjc3MTRRLjM0MyA1LjE4MDcuMyA1LjAwOTNxMC0uMTcxNC4xMjg2LS4zQy40Mjg2IDQuNjY2NCAzLjI1NyAxLjI4MDcgMy45LjM4MDdjLjA4NTctLjA4NTcuMTcxNC0uMTcxNC4zLS4xNzE0cy4yNTcxLjA0MjguMzQyOS4xMjg2YzEuMTE0MiAxLjE1NzEgMi4zNTcxIDEuOCAzLjYgMS44IDEuMzcxNCAwIDIuNDg1Ny0uNiAzLjUxNDItMS45NzE1LjE3MTUtLjIxNDMuNTE0My0uMjE0My42ODU4IDBDMTMuMzcxNCAxLjUzOCAxNC40ODU3IDIuMTM4IDE1Ljg1NyAyLjEzOGMxLjI0MjkgMCAyLjQ4NTgtLjY0MjkgMy42LTEuOC4wODU4LS4wODU4LjIxNDMtLjEyODYuMzQyOS0uMTI4NnMuMjE0My4wODU3LjMuMTcxNGMuNjQyOS45IDMuNDcxNCA0LjI4NTcgMy40NzE0IDQuMzI4NnEuMTI4Ni4xMjg2LjEyODYuMy0uMDQyOS4xNzE0LS4xNzE0LjNjLS4wNDI5IDAtMS44IDEuNS0xLjggMy43NzE0IDAgMS4wNzE0LjQ3MTQgMS44NDI5Ljk4NTcgMi43NDI5LjYgMS4wMjg1IDEuMjg1NyAyLjE4NTcgMS4yODU3IDMuOTQyOFptLS44NTcxIDBjMC0xLjUtLjYtMi41Mjg1LTEuMTU3Mi0zLjUxNDMtLjU1NzEtLjktMS4xMTQzLTEuODg1Ny0xLjExNDMtMy4xNzE0IDAtMi4xIDEuMi0zLjU1NzEgMS44LTQuMTU3MS0uNjQyOC0uNzI4Ni0yLjE4NTctMi42NTcyLTIuOTU3MS0zLjY0MjlDMTguNTU3IDIuMzk1IDE3LjE4NTcgMi45OTUgMTUuODU3IDIuOTk1Yy0xLjUgMC0yLjc0MjgtLjYtMy44NTcxLTEuODg1N0MxMC44ODU3IDIuMzk1IDkuNjQyOSAyLjk5NSA4LjE0MjkgMi45OTVjLTEuMzI4NiAwLTIuNy0uNi0zLjg1NzItMS43MTQzLS43NzE0Ljk4NTctMi4zMTQzIDIuOTE0My0yLjk1NzEgMy42NDI5LjYuNiAxLjggMi4wNTcxIDEuOCA0LjE1NzEgMCAxLjI4NTctLjU1NzIgMi4yNzE0LTEuMTE0MyAzLjE3MTRDMS40NTcgMTMuMjM4Ljg1NyAxNC4yNjY0Ljg1NyAxNS43NjY0YzAgLjkuMzg1OCAzLjk0MjkgNS41NzE1IDQuODg1NyAyLjYxNDMuNDcxNSA0Ljg0MjggMS44ODU4IDUuNTcxNCAyLjQuNzI4Ni0uNTE0MiAyLjk1NzEtMS45Mjg1IDUuNTcxNC0yLjQgNS4xODU3LS45NDI4IDUuNTcxNS0zLjk4NTcgNS41NzE1LTQuODg1N3ptLTIuNTcxNS0yLjY1NzFjLjU1NzIuOTg1Ny45IDEuNjI4Ni45IDIuNjU3MSAwIDIuMzE0My0zLjIxNDMgMy4wNDI5LTQuMiAzLjIxNDMtMi4wNTcxLjM4NTctMy45IDEuMjg1Ny01LjA1NzEgMS45NzE0cS0uMDg1Ny4wNDI5LS4yMTQzLjA0Mjl0LS4yMTQzLS4wNDI5Yy0xLjE1NzEtLjY4NTctMy0xLjU4NTctNS4wNTcxLTEuOTcxNC0uOTg1Ny0uMTcxNC00LjItLjktNC4yLTMuMjE0MyAwLTEuMDI4NS4zNDI4LTEuNjcxNC45LTIuNjU3MS42LTEuMDI4NiAxLjMyODUtMi4zMTQzIDEuMzI4NS00LjAyODYgMC0xLjM3MTQtLjM4NTctMi42NTcxLTEuMTE0Mi0zLjg1NzEtLjA4NTgtLjE3MTUtLjA4NTgtLjM4NTcuMDQyOC0uNTE0M3EuMy0uMzg1Ny42NDI5LS44MTQzYy4xMjg1LS4xNzE0LjM4NTctLjIxNDMuNTU3MS0uMTI4NiAxLjA3MTQuNiAyLjE0MjkuOSAzLjI1NzIuOSAxLjM3MTQgMCAyLjUyODUtLjM4NTcgMy42LTEuMTE0My4xNzE0LS4wODU3LjM0MjgtLjA4NTcuNTE0MiAwIDEuMDcxNS43Mjg2IDIuMjI4NiAxLjExNDMgMy42IDEuMTE0MyAxLjExNDMgMCAyLjE4NTgtLjMgMy4yNTcyLS45LjE3MTQtLjA4NTcuNDI4Ni0uMDQyOC41NTcxLjEyODZxLjM0MjkuNDI4Ni42NDI5LjgxNDNjLjEyODYuMTI4Ni4xMjg2LjM0MjguMDQyOC41MTQzLS43Mjg1IDEuMi0xLjExNDIgMi40ODU3LTEuMTE0MiAzLjg1NzEgMCAxLjcxNDMuNzI4NSAzIDEuMzI4NSA0LjAyODZ6bS4wNDI5IDIuNjU3MWMwLS43NzE0LS4yNTcyLTEuMzI4NS0uODE0My0yLjIyODUtLjY0MjktMS4xMTQzLTEuNDE0My0yLjQ4NTgtMS40MTQzLTQuNDU3MiAwLTEuNDU3MS4zNDI5LTIuNzg1NyAxLjA3MTQtNC4wNzE0cS0uMTI4NS0uMTcxNC0uMjU3MS0uM2MtMS4wNzE0LjUxNDMtMi4xODU3LjgxNDMtMy4zNDI5LjgxNDMtMS40MTQyIDAtMi43LS4zODU3LTMuODU3MS0xLjExNDMtMS4xNTcxLjcyODYtMi40NDI5IDEuMTE0My0zLjg1NzEgMS4xMTQzcS0xLjcxNDMgMC0zLjM0MjktLjgxNDMtLjEyODYuMTI4Ni0uMjU3MS4zYy43Mjg1IDEuMjg1NyAxLjA3MTQgMi42MTQzIDEuMDcxNCA0LjA3MTQgMCAxLjk3MTQtLjc3MTQgMy4zNDI5LTEuNDE0MyA0LjQ1NzItLjU1NzEuOS0uODE0MyAxLjQ1NzEtLjgxNDMgMi4yMjg1IDAgMS42NzE1IDIuOTE0MyAyLjI3MTUgMy40NzE0IDIuNCAyLjEuMzg1NyAzLjkgMS4yIDUuMTQyOSAxLjg4NTcgMS4yNDI5LS42ODU3IDMuMDQyOS0xLjUgNS4xNDI5LTEuODg1Ny41NTcxLS4xMjg1IDMuNDcxNC0uNzI4NSAzLjQ3MTQtMi40em0tNC44ODU3LTMuNDcxNHEuNDcxNC40Mjg2LjQ3MTQgMS4xNTcxIDAgLjgxNDMtLjU1NzEgMS4yODU4LS42LjQ3MTQtMS41ODU4LjQ3MTQtLjc3MTQgMC0xLjUtLjN2LS42ODU3cS45LjMgMS41LjMuNjQyOSAwIC45ODU4LS4yNTcyLjMtLjMuMy0uODE0MyAwLS45ODU3LTEuMjQyOS0uOTg1Ny0uMzg1NyAwLS43NzE0LjA0Mjl2LS41NTcybDEuNzE0My0xLjg0MjhoLTIuNHYtLjY4NTdoMy4zdi42NDI4bC0xLjY3MTUgMS44aC4xNzE0cS44MTQzIDAgMS4yODU4LjQyODZ6bS00Ljc1NzItLjE3MTRxLjQ3MTUuNDcxNC40NzE1IDEuMjg1N3QtLjU1NzIgMS4zMjg2cS0uNi40NzE0LTEuNTQyOC40NzE0LS44MTQzIDAtMS41ODU4LS4zdi0uNjg1N3EuOTQyOS4zIDEuNTg1OC4zLjYgMCAuOTQyOC0uMjU3Mi4zNDI5LS4zLjM0MjktLjgxNDMgMC0uNi0uMy0uODU3MS0uMzQyOS0uMjU3MS0xLjAyODYtLjI1NzEtLjUxNDMgMC0xLjI4NTcuMDg1N3YtLjU1NzJsLjE3MTQtMi40NDI4aDN2LjY4NTdIOC44NzE0bC0uMTI4NSAxLjYyODZxLjQ3MTQtLjA0My44MTQyLS4wNDMuOSAwIDEuNDE0My40Mjg3eiIvPjwvc3ZnPg=="/>
+<rect x="2020.0" y="660.0" width="300.0" height="96.0" rx="10" fill="#e9ecef" stroke="#868e96" stroke-width="2"/>
+<image x="2034.0" y="686.0" width="44.0" height="44.0" href="data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjMDAzQTcwIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+TGV0J3MgRW5jcnlwdDwvdGl0bGU+PHBhdGggZD0iTTExLjk5MTQgMGEuODgyOS44ODI5IDAgMDAtLjg3MTguODE3djMuMDIwOUEuODgyOS44ODI5IDAgMDAxMiA0LjcyMDdhLjg4MjkuODgyOSAwIDAwLjg4MDMtLjg4MDNWLjgxN2EuODgyOS44ODI5IDAgMDAtLjg4OS0uODE3em03LjcwNDggMy4xMDg5YS44ODA0Ljg4MDQgMCAwMC0uNTIxNC4xNzQybC0yLjM3NCAxLjk0ODJhLjg4MDQuODgwNCAwIDAwLjU1OTIgMS41NjIyLjg3OTQuODc5NCAwIDAwLjU1OTItLjIwMDFsMi4zNzE0LTEuOTUwNmEuODgwNC44ODA0IDAgMDAtLjU5NDQtMS41MzR6bS0xNS4zNzYzLjAxMzNhLjg4MjkuODgyOSAwIDAwLS42MTEgMS41MjA2bDIuMzcgMS45NTA2YS44NzYuODc2IDAgMDAuNTYwNi4yMDAxdi0uMDAyYS44ODA0Ljg4MDQgMCAwMC41NTk3LTEuNTYwMkw0LjgyNzcgMy4yODMxYS44ODI5Ljg4MjkgMCAwMC0uNTA3OC0uMTYxem03LjY1OTggMy4yMjc1YTUuMDQ1NiA1LjA0NTYgMCAwMC01LjAyNjIgNS4wNDU1djEuNDg3Nkg1Ljc4N2EuOTY3Mi45NjcyIDAgMDAtLjk2NDcuOTY0M3Y5LjE4ODdhLjk2NzIuOTY3MiAwIDAwLjk2NDcuOTY0M0gxOC4yMTNhLjk2NzIuOTY3MiAwIDAwLjk2NDMtLjk2NDN2LTkuMTkwN2EuOTY3Mi45NjcyIDAgMDAtLjk2NDMtLjk2MjNoLTEuMTY4NHYtMS40ODc2YTUuMDQ1NiA1LjA0NTYgMCAwMC01LjA2NDktNS4wNDU1em0uMDEyNyAyLjg5MzNhMi4xNTIyIDIuMTUyMiAwIDAxMi4xNTkzIDIuMTUyMnYxLjQ4NzZIOS44NDczdi0xLjQ4NzZhMi4xNTIyIDIuMTUyMiAwIDAxMi4xNDUtMi4xNTIyem03LjM4MTIuNTAzM2EuODgyOS44ODI5IDAgMTAuMDcwNSAxLjc2MzJoMy4wMjY3YS44ODI5Ljg4MjkgMCAwMDAtMS43NjA5SDE5LjQ0NGEuODgyOS44ODI5IDAgMDAtLjA3MDUtLjAwMjN6bS0xNy44NDQ0LjAwMjNhLjg4MjkuODgyOSAwIDAwMCAxLjc2MDloMi45OTgzYS44ODI5Ljg4MjkgMCAwMDAtMS43NjA5em0xMC40NTk2IDYuNzc0NmExLjI3OTIgMS4yNzkyIDAgMDEuNjQxIDIuMzkyNnYxLjI0NTNhLjYyOTguNjI5OCAwIDAxLTEuMjU5NSAwdi0xLjI0NTNhMS4yNzkyIDEuMjc5MiAwIDAxLjYxODUtMi4zOTI2eiIvPjwvc3ZnPg=="/>
+<rect x="20.0" y="280.0" width="1960.0" height="940.0" rx="10" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="50.0" y="330.0" width="1330.0" height="230.0" rx="10" fill="#e9fafc" stroke="#0c8599" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="70.0" y="375.0" width="1290.0" height="170.0" rx="10" fill="none" stroke="#0c8599" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="620.0" y="430.0" width="340.0" height="90.0" rx="10" fill="#ffec99" stroke="#f08c00" stroke-width="2"/>
+<rect x="980.0" y="430.0" width="340.0" height="90.0" rx="10" fill="#99e9f2" stroke="#0c8599" stroke-width="2"/>
+<rect x="50.0" y="580.0" width="1330.0" height="610.0" rx="10" fill="#eef6ff" stroke="#1971c2" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="80.0" y="630.0" width="470.0" height="530.0" rx="10" fill="#f4f5f7" stroke="#868e96" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="110.0" y="740.0" width="410.0" height="84.0" rx="10" fill="#e9ecef" stroke="#868e96" stroke-width="2"/>
+<rect x="110.0" y="880.0" width="410.0" height="80.0" rx="10" fill="#a5d8ff" stroke="#1971c2" stroke-width="2"/>
+<rect x="580.0" y="630.0" width="780.0" height="530.0" rx="10" fill="#f4f5f7" stroke="#868e96" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="600.0" y="680.0" width="740.0" height="300.0" rx="10" fill="#eef6ff" stroke="#1971c2" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="620.0" y="730.0" width="340.0" height="100.0" rx="10" fill="#ffec99" stroke="#f08c00" stroke-width="2"/>
+<rect x="980.0" y="730.0" width="340.0" height="96.0" rx="10" fill="#a5d8ff" stroke="#1971c2" stroke-width="2"/>
+<rect x="980.0" y="870.0" width="340.0" height="96.0" rx="10" fill="#a5d8ff" stroke="#1971c2" stroke-width="2"/>
+<rect x="600.0" y="1010.0" width="370.0" height="110.0" rx="10" fill="#e9ecef" stroke="#868e96" stroke-width="2"/>
+<rect x="990.0" y="1010.0" width="350.0" height="96.0" rx="10" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2"/>
+<rect x="1410.0" y="330.0" width="560.0" height="860.0" rx="10" fill="#f3f0ff" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6"/>
+<rect x="1440.0" y="390.0" width="500.0" height="96.0" rx="10" fill="#d0bfff" stroke="#6741d9" stroke-width="2"/>
+<rect x="1440.0" y="520.0" width="500.0" height="96.0" rx="10" fill="#d0bfff" stroke="#6741d9" stroke-width="2"/>
+<rect x="1440.0" y="660.0" width="500.0" height="96.0" rx="10" fill="#d0bfff" stroke="#6741d9" stroke-width="2"/>
+<rect x="40.0" y="1250.0" width="361.0" height="122.0" rx="10" fill="#ffffff" stroke="#868e96" stroke-width="1"/>
+<rect x="520.0" y="1250.0" width="700.0" height="94.0" rx="10" fill="#ffec99" stroke="#f08c00" stroke-width="2"/>
+<rect x="1260.0" y="1250.0" width="620.0" height="94.0" rx="10" fill="#e9ecef" stroke="#868e96" stroke-width="2"/>
+<polyline points="320.0,169.0 1440.0,178.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
+<polyline points="180.0,208.0 1150.0,430.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
+<polyline points="1150.0,520.0 1150.0,730.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
+<polyline points="1150.0,826.0 1150.0,870.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
+<polyline points="980.0,918.0 520.0,920.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
+<polyline points="180.0,208.0 790.0,430.0" fill="none" stroke="#f08c00" stroke-width="2" marker-end="url(#mf08c00)"/>
+<polyline points="790.0,520.0 790.0,730.0" fill="none" stroke="#f08c00" stroke-width="2" marker-end="url(#mf08c00)"/>
+<polyline points="1690.0,390.0 1680.0,226.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
+<polyline points="1440.0,568.0 1360.0,460.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
+<polyline points="1940.0,708.0 2020.0,708.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
+<polyline points="1440.0,708.0 1340.0,1058.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
+<polyline points="54.0,1298.0 98.0,1298.0" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#m1e1e1e)"/>
+<polyline points="54.0,1324.0 98.0,1324.0" fill="none" stroke="#f08c00" stroke-width="2" marker-end="url(#mf08c00)"/>
+<polyline points="54.0,1350.0 98.0,1350.0" fill="none" stroke="#6741d9" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#m6741d9)"/>
+<rect x="773.1" y="162.8" width="213.8" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="616.9" y="308.2" width="96.2" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="1090.1" y="614.2" width="119.8" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="1094.0" y="837.2" width="111.9" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="650.9" y="908.2" width="198.2" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="452.6" y="308.2" width="64.9" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="745.8" y="614.2" width="88.4" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="1656.5" y="297.2" width="57.0" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="1375.4" y="503.2" width="49.2" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="1928.0" y="697.2" width="104.1" height="21.5" rx="4" fill="#ffffff"/>
+<rect x="1361.5" y="872.2" width="57.0" height="21.5" rx="4" fill="#ffffff"/>
+<text font-size="34" text-anchor="start" fill="#1e1e1e"><tspan x="40.0" y="54.0">Phase 5: a request through the front door</tspan></text>
+<text font-size="16" text-anchor="start" fill="#495057"><tspan x="40.0" y="86.0">https://smoke.kahmedt.com  -&gt;  Route 53  -&gt;  NLB (TCP only)  -&gt;  Traefik (TLS ends, routes)  -&gt;  whoami   |   http:// gets a 308 from Traefik</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="54.0" y="166.5">Customer</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="54.0" y="186.5">a browser or curl</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1510.0" y="167.0">Route 53   kahmedt.com</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1510.0" y="187.0">smoke.kahmedt.com: alias A to the NLB,</tspan><tspan x="1510.0" y="203.2">plus a TXT record, owner=ticketdrop</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="2090.0" y="697.0">Let&#x27;s Encrypt</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="2090.0" y="717.0">staging: checks the TXT,</tspan><tspan x="2090.0" y="733.2">signs *.kahmedt.com</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="36.0" y="309.0">AWS us-east-1   -   VPC 10.40.0.0/16</tspan></text>
+<text font-size="17" text-anchor="start" fill="#0c8599"><tspan x="66.0" y="359.0">public subnets   10.40.96.0/24, .97.0/24, .98.0/24</tspan></text>
+<text font-size="17" text-anchor="start" fill="#0c8599"><tspan x="86.0" y="404.0">NLB   internet-facing, ip targets</tspan></text>
+<text font-size="14" text-anchor="start" fill="#495057"><tspan x="90.0" y="444.0">TCP only: it passes bytes on,</tspan><tspan x="90.0" y="461.5">never decrypts and never sees</tspan><tspan x="90.0" y="479.0">a URL, so it can&#x27;t redirect</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="634.0" y="472.5">listener TCP 80</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="634.0" y="492.5">to the Traefik pod&#x27;s 8000</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="994.0" y="464.0">listener TCP 443</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="994.0" y="484.0">to the Traefik pod&#x27;s 8443,</tspan><tspan x="994.0" y="500.2">still encrypted</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1971c2"><tspan x="66.0" y="609.0">EKS cluster   -   private subnets 10.40.0.0/19, .32.0/19, .64.0/19</tspan></text>
+<text font-size="17" text-anchor="start" fill="#868e96"><tspan x="96.0" y="659.0">namespace smoke</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="124.0" y="771.0">Service whoami :8080</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="124.0" y="791.0">Traefik reads its endpoints</tspan><tspan x="124.0" y="807.2">and sends to the pod&#x27;s IP</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="124.0" y="917.5">whoami pod :8080</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="124.0" y="937.5">replies with the request it got</tspan></text>
+<text font-size="14" text-anchor="start" fill="#868e96"><tspan x="110.0" y="1024.0">Phase 6: namespace ticketdrop,</tspan><tspan x="110.0" y="1041.5">the shopfront and the public API,</tspan><tspan x="110.0" y="1059.0">routed the same way through</tspan><tspan x="110.0" y="1076.5">this Gateway</tspan></text>
+<text font-size="17" text-anchor="start" fill="#868e96"><tspan x="596.0" y="659.0">namespace traefik</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1971c2"><tspan x="616.0" y="709.0">Traefik pod   (the Gateway API implementation)</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="634.0" y="760.5">web  :8000</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="634.0" y="780.5">answers 308 to https://</tspan><tspan x="634.0" y="796.8">(values-eks.yaml); the browser</tspan><tspan x="634.0" y="813.0">comes back as 2</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="994.0" y="767.0">websecure  :8443</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="994.0" y="787.0">the Gateway&#x27;s https listener:</tspan><tspan x="994.0" y="803.2">TLS Terminate, decrypts here</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="994.0" y="907.0">Router</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="994.0" y="927.0">HTTPRoute whoami:</tspan><tspan x="994.0" y="943.2">Host smoke.kahmedt.com -&gt; whoami</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="614.0" y="1045.5">Gateway ticketdrop</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="614.0" y="1065.5">listener https :8443, *.kahmedt.com</tspan><tspan x="614.0" y="1081.8">TLS Terminate, cert kahmedt-com-wildcard</tspan><tspan x="614.0" y="1098.0">routes from smoke and ticketdrop</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1004.0" y="1047.0">Secret kahmedt-com-wildcard</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1004.0" y="1067.0">the *.kahmedt.com certificate,</tspan><tspan x="1004.0" y="1083.2">written by cert-manager</tspan></text>
+<text font-size="17" text-anchor="start" fill="#6741d9"><tspan x="1426.0" y="359.0">controllers: build it, never on the request path</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1454.0" y="427.0">external-dns</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1454.0" y="447.0">HTTPRoute hostname + Gateway address</tspan><tspan x="1454.0" y="463.2">-&gt; A and TXT records</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1454.0" y="557.0">AWS Load Balancer Controller</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1454.0" y="577.0">kube-system: Traefik&#x27;s Service</tspan><tspan x="1454.0" y="593.2">-&gt; the NLB, its targets, its SGs</tspan></text>
+<text font-size="17" text-anchor="start" fill="#1e1e1e"><tspan x="1454.0" y="697.0">cert-manager</tspan></text>
+<text font-size="13" text-anchor="start" fill="#495057"><tspan x="1454.0" y="717.0">Gateway&#x27;s annotation -&gt; TXT in Route 53,</tspan><tspan x="1454.0" y="733.2">Let&#x27;s Encrypt&#x27;s answer -&gt; the Secret</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="880.0" y="178.8">1  DNS: smoke.kahmedt.com?</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="665.0" y="324.2">2  https://</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="1150.0" y="630.2">3  443 -&gt; 8443</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="1150.0" y="853.2">4  plain HTTP</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#1e1e1e"><tspan x="750.0" y="924.2">5  to the pod&#x27;s IP, 8080</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#f08c00"><tspan x="485.0" y="324.2">http://</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#f08c00"><tspan x="790.0" y="630.2">80 -&gt; 8000</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#6741d9"><tspan x="1685.0" y="313.2">writes</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#6741d9"><tspan x="1400.0" y="519.2">makes</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#6741d9"><tspan x="1980.0" y="713.2">DNS-01 order</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#6741d9"><tspan x="1390.0" y="888.2">writes</tspan></text>
+<text font-size="15" text-anchor="start" fill="#1e1e1e"><tspan x="54.0" y="1275.0">Legend</tspan></text>
+<text font-size="14" text-anchor="start" fill="#343a40"><tspan x="110.0" y="1303.0">The request, HTTPS</tspan></text>
+<text font-size="14" text-anchor="start" fill="#343a40"><tspan x="110.0" y="1329.0">Plain HTTP, redirected</tspan></text>
+<text font-size="14" text-anchor="start" fill="#343a40"><tspan x="110.0" y="1355.0">A controller making something</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#f08c00" font-weight="600"><tspan x="870.0" y="1276.0">Port 80: Traefik&#x27;s web entrypoint answers every request with a 308 to https://.</tspan><tspan x="870.0" y="1293.5">The redirect is in values-eks.yaml, before any route; nothing is set in AWS.</tspan><tspan x="870.0" y="1311.0">Port 443: Traefik&#x27;s websecure entrypoint is the Gateway&#x27;s https listener.</tspan><tspan x="870.0" y="1328.5">TLS Terminate: Traefik decrypts here, and whoami gets plain HTTP on 8080.</tspan></text>
+<text font-size="14" text-anchor="middle" fill="#868e96" font-weight="600"><tspan x="1570.0" y="1276.0">NetworkPolicies on the way (strict mode)</tspan><tspan x="1570.0" y="1293.5">traefik   from-nlb: 8000 and 8443 in, from the public /24s</tspan><tspan x="1570.0" y="1311.0">traefik   to-backends: out to whoami on 8080</tspan><tspan x="1570.0" y="1328.5">smoke     from-traefik: 8080 in, from Traefik</tspan></text>
+</svg>

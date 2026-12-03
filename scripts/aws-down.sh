@@ -34,9 +34,9 @@ if [[ $arn != *:assumed-role/AWSReservedSSO_AdministratorAccess_* ]]; then
 fi
 
 # Argo CD first, while the cluster it runs in is still there. Deleting the root
-# app deletes what it made. Phase 5 step 5: wait here until the controllers have
-# also removed their load balancers and DNS records, which Terraform never knew
-# about. Karpenter's nodes are removed first, below.
+# app deletes what it made. Before that, below, the routes' DNS records, the NLB
+# and Karpenter's nodes are removed and waited for, in that order, while the
+# controllers that made them still run.
 tfb init -input=false "${color[@]}"
 # Counted from state pull, because state list fails before the first apply. A
 # state that cannot be read stops the script here.
@@ -49,14 +49,60 @@ if [ "${count:-0}" -gt 0 ]; then
       echo "aws-down: if your address has changed, run make aws-up first, then this again." >&2
       exit 2
     fi
-    # Karpenter's nodes are EC2 instances Terraform never knew about, and only
-    # a running Karpenter removes them. So before root goes: stop root putting
-    # karpenter-nodes back, delete that app, whose finalizer deletes the
-    # NodePool and EC2NodeClass, and wait for every NodeClaim to go. Karpenter
-    # then terminates the instances and deletes the instance profile it made
-    # for the node role, which would otherwise stop the node role's destroy.
-    if k get application/karpenter-nodes -n argocd >/dev/null 2>&1; then
+    # Three controllers make things in AWS that Terraform never knew about, and
+    # only a running controller removes them. So before root goes, each app
+    # that uses them is deleted and its things waited for, with the controllers
+    # still up. First, stop root putting those apps back.
+    if k get application/root -n argocd >/dev/null 2>&1; then
       k patch application/root -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+    fi
+
+    # 1. The routes, so external-dns (policy sync) deletes their records: an
+    # alias A record and its TXT owner record per hostname (DECISIONS 82).
+    # Done when no TXT record in the zone names this cluster as its owner.
+    if k get application/front-door -n argocd >/dev/null 2>&1; then
+      k delete application/front-door -n argocd --wait=false
+      # By name: the lookup starts at that name and lists on from there.
+      zone=$(aws route53 list-hosted-zones-by-name --dns-name kahmedt.com --max-items 1 \
+        --query "HostedZones[?Name=='kahmedt.com.'].Id | [0]" --output text)
+      # How many records external-dns still owns. A failed call answers
+      # "unknown", so it is never read as none.
+      owned() {
+        local v
+        v=$(aws route53 list-resource-record-sets --hosted-zone-id "$zone" \
+          --query "ResourceRecordSets[?Type=='TXT'].ResourceRecords[].Value" --output text) ||
+          { echo unknown; return; }
+        grep -c 'external-dns/owner=ticketdrop' <<<"$v" || true
+      }
+      for _ in $(seq 1 30); do
+        [ "$(owned)" = 0 ] && break
+        sleep 10
+      done
+      # A record left behind bills nothing, and the cluster still does, so this
+      # warns and carries on.
+      if [ "$(owned)" != 0 ]; then
+        echo "aws-down: external-dns's records are still in kahmedt.com; delete them by hand:" >&2
+        echo "aws-down:   aws route53 list-resource-record-sets --hosted-zone-id $zone" >&2
+      fi
+    fi
+
+    # 2. Traefik's Service, so the load balancer controller deletes the NLB, its
+    # target groups and its security groups. The Service keeps its finalizer
+    # until they are gone, and an NLB left behind would bill and stop the VPC's
+    # destroy, so this one stops the script.
+    if k get service/traefik -n traefik >/dev/null 2>&1; then
+      k delete application/traefik -n argocd --wait=false
+      if ! k wait service/traefik -n traefik --for=delete --timeout=10m; then
+        echo "aws-down: the NLB was not removed; see: kubectl --context ticketdrop-eks logs -n kube-system deploy/aws-load-balancer-controller" >&2
+        exit 1
+      fi
+    fi
+
+    # 3. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
+    # EC2NodeClass; waiting for every NodeClaim to go means Karpenter has
+    # terminated the instances and deleted the instance profile it made for
+    # the node role, which would otherwise stop the node role's destroy.
+    if k get application/karpenter-nodes -n argocd >/dev/null 2>&1; then
       k delete application/karpenter-nodes -n argocd --wait=false
       # kubectl wait fails on an empty list, so only when there is one.
       if [ -n "$(k get nodeclaims -o name)" ] &&
