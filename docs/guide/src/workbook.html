@@ -1926,6 +1926,29 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
   <div class="prose">
     <p><strong>Why not install Argo CD by hand?</strong> With Helm or <code>kubectl apply</code> is common, and fine for a cluster you keep. This one is destroyed after every session, so the install has to repeat itself. Terraform still uses Helm; it runs it for you.</p>
     <p><strong>Where does a change go?</strong> After step 1, a change to what runs in the cluster goes in <code>ticketdrop-gitops</code>. A change to AWS, or to Argo CD itself, goes in <code>ticketdrop/terraform/</code>. Service code and the images CI builds from it stay in <code>ticketdrop</code>.</p>
+
+    <h3>The order things are created</h3>
+    <p>Each layer needs the one above it to exist already. Nothing checks this for you except <code>aws-up</code>'s Spot role check, so follow the order. <code>make aws-down</code> removes the last three, in reverse. The first two stay.</p>
+  </div>
+  <div class="table"><table>
+    <thead><tr><th>#</th><th>Layer</th><th>What it makes</th><th>Who applies it, and when</th><th>Lifetime</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>terraform/bootstrap</code></td><td>the state bucket every layer keeps its state in (DECISIONS 68)</td><td>you, by hand, once per account</td><td>forever (<code>prevent_destroy</code>)</td></tr>
+      <tr><td>2</td><td><code>terraform/live/foundation</code></td><td>GitHub's OIDC roles, ECR, the DNS zone, the budget, the Spot service-linked role</td><td>CI's <code>apply-foundation</code>, on a merge to <code>main</code> that changes <code>foundation/</code></td><td>between sessions</td></tr>
+      <tr><td>3</td><td><code>terraform/live/cluster</code></td><td>the VPC, EKS, the queues, the pods' IAM roles, Karpenter's AWS side</td><td><code>make aws-up</code>. CI only plans it.</td><td>one session</td></tr>
+      <tr><td>4</td><td><code>terraform/live/gitops-bootstrap</code></td><td>Argo CD and the <code>root</code> app</td><td><code>make aws-up</code>, once the nodes are Ready</td><td>one session</td></tr>
+      <tr><td>5</td><td><code>ticketdrop-gitops</code>, <code>main</code></td><td>everything in the cluster, one sync wave at a time</td><td>Argo CD, as soon as <code>root</code> exists</td><td>one session</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose">
+    <p><strong>When a change spans both repos</strong>, as Karpenter's did:</p>
+    <ol>
+      <li>Merge the <code>ticketdrop</code> PR. If it touched <code>foundation/</code>, wait for <code>apply-foundation</code> to go green. If it fails with AccessDenied, re-run it once.</li>
+      <li>Merge the <code>ticketdrop-gitops</code> PR. Nothing starts: it only changes what Argo CD will read.</li>
+      <li>Check that the GitOps change is on <code>main</code>, for example by curling one of its files on <code>raw.githubusercontent.com</code> and getting 200.</li>
+      <li>Run <code>make aws-up</code>.</li>
+    </ol>
+    <p><strong>Why the order isn't checked automatically.</strong> The <code>cluster</code> layer reads nothing from <code>foundation</code>, so applying it without <code>foundation</code> succeeds. The failure comes later and somewhere else: a Spot node that never launches, or an image pull that fails from Phase 6. <code>aws-up</code> checks for the Spot role before it applies anything, and stops if it's missing.</p>
   </div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s1"><h3>1. <code>live/gitops-bootstrap</code>: Argo CD and the root app</h3></label></div><dl>
@@ -2110,7 +2133,7 @@ orphan-check: nothing billable found</div>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li>Run step 2 on EKS and take its captures first. <code>root</code> reads <code>main</code>, so once this step's GitOps PR is merged, step 2's run shows eight apps.</li>
-      <li>Merge the app repo PR and let <code>apply-foundation</code> finish before <code>make aws-up</code>: without the Spot role the first Spot launch fails. If that job fails with AccessDenied on the role, re-run it: the policy that allows it is applied in the same run, and IAM can take a few seconds.</li>
+      <li>Merge the app repo PR and let <code>apply-foundation</code> finish before <code>make aws-up</code>: without the Spot role the first Spot launch fails, and <code>aws-up</code> now stops before applying anything (see "The order things are created" above). If that job fails with AccessDenied on the role, re-run it: the policy that allows it is applied in the same run, and IAM can take a few seconds.</li>
       <li>Karpenter sizes nodes from the pods' resource <em>requests</em>, which is why the service chart sets them. A pod with none counts as almost nothing.</li>
       <li>A missing discovery tag means nothing launches, and the EC2NodeClass is not Ready.</li>
       <li>Never delete a Karpenter node's instance in the EC2 console. Delete the NodeClaim, and Karpenter drains it first.</li>

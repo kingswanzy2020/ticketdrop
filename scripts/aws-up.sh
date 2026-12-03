@@ -28,6 +28,17 @@ if ! aws sts get-caller-identity --query Arn --output text >/dev/null; then
   exit 2
 fi
 
+# foundation comes first. The cluster layer reads nothing from it, so without
+# it the apply works and the failure comes later: Karpenter's first Spot node
+# never launches. This checks for the Spot role, which CI's apply-foundation
+# makes (DECISIONS 81).
+if ! err=$(aws iam get-role --role-name AWSServiceRoleForEC2Spot 2>&1 >/dev/null); then
+  echo "aws-up: the Spot service-linked role is missing. Merge the app repo PR that" >&2
+  echo "changed terraform/live/foundation and let apply-foundation finish first." >&2
+  echo "$err" >&2
+  exit 2
+fi
+
 ip=$(curl -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')
 if ! [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
   echo "aws-up: could not look up this machine's public address" >&2
