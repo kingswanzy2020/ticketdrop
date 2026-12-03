@@ -1,0 +1,53 @@
+Fri Dec  4 03:15:29 AM KST 2026
+$ kubectl --context ticketdrop-eks get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'
+WAVE     NAME                           SYNC     HEALTH
+0        namespaces                     Synced   Healthy
+<none>   root                           Synced   Healthy
+1        gateway-api                    Synced   Healthy
+2        cert-manager                   Synced   Healthy
+2        cnpg                           Synced   Healthy
+2        external-dns                   Synced   Healthy
+2        karpenter                      Synced   Healthy
+2        keda                           Synced   Healthy
+3        aws-load-balancer-controller   Synced   Healthy
+3        karpenter-nodes                Synced   Healthy
+3        traefik                        Synced   Healthy
+4        front-door                     Synced   Healthy
+$ kubectl --context ticketdrop-eks get pods -n kube-system -l app.kubernetes.io/name=aws-load-balancer-controller
+NAME                                            READY   STATUS    RESTARTS   AGE
+aws-load-balancer-controller-6989c84ff8-xg25q   1/1     Running   0          23m
+$ kubectl --context ticketdrop-eks get pods -n cert-manager
+NAME                                      READY   STATUS    RESTARTS   AGE
+cert-manager-cainjector-9db4f64b5-cdzdr   1/1     Running   0          71m
+cert-manager-f4679586f-nrh8b              1/1     Running   0          71m
+cert-manager-webhook-6d466d7445-8pk7z     1/1     Running   0          71m
+$ kubectl --context ticketdrop-eks get pods -n external-dns
+NAME                           READY   STATUS    RESTARTS   AGE
+external-dns-9fbb56b65-9plt8   1/1     Running   0          71m
+$ kubectl --context ticketdrop-eks get service traefik -n traefik
+NAME      TYPE           CLUSTER-IP     EXTERNAL-IP                                                                   PORT(S)                      AGE
+traefik   LoadBalancer   172.20.60.35   k8s-traefik-traefik-f446664b0b-8ca4e872c27307e5.elb.us-east-1.amazonaws.com   80:31107/TCP,443:31252/TCP   70m
+$ kubectl --context ticketdrop-eks get gateway -n traefik
+NAME         CLASS     ADDRESS                                                                       PROGRAMMED   AGE
+ticketdrop   traefik   k8s-traefik-traefik-f446664b0b-8ca4e872c27307e5.elb.us-east-1.amazonaws.com   True         22m
+$ kubectl --context ticketdrop-eks get httproute -n smoke
+NAME     HOSTNAMES               AGE
+whoami   ["smoke.kahmedt.com"]   22m
+$ kubectl --context ticketdrop-eks get clusterissuers
+NAME                  READY   AGE
+letsencrypt           True    22m
+letsencrypt-staging   True    22m
+$ kubectl --context ticketdrop-eks get certificate -n traefik
+NAME                   READY   SECRET                 AGE
+kahmedt-com-wildcard   True    kahmedt-com-wildcard   22m
+$ aws elbv2 describe-load-balancers --output text --query 'LoadBalancers[?Type=='\''network'\''].[LoadBalancerName,Scheme,State.Code]'
+k8s-traefik-traefik-f446664b0b	internet-facing	active
+$ aws elbv2 describe-target-health --target-group-arn arn:aws:elasticloadbalancing:us-east-1:<account-id>:targetgroup/k8s-traefik-traefik-0a35901fb1/69f4c74e7a8f810d --output text --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State]'
+10.40.95.254	8443	healthy
+$ aws elbv2 describe-target-health --target-group-arn arn:aws:elasticloadbalancing:us-east-1:<account-id>:targetgroup/k8s-traefik-traefik-cfe8fa3d79/4749a025fa19a3b4 --output text --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State]'
+10.40.95.254	8000	healthy
+$ aws route53 list-resource-record-sets --hosted-zone-id /hostedzone/Z104117617BCE7Z0YYG9M --output text --query 'ResourceRecordSets[?contains(Name,'\''smoke'\'')].[Name,Type,AliasTarget.DNSName]'
+a-smoke.kahmedt.com.	TXT	None
+aaaa-smoke.kahmedt.com.	TXT	None
+smoke.kahmedt.com.	A	k8s-traefik-traefik-f446664b0b-8ca4e872c27307e5.elb.us-east-1.amazonaws.com.
+smoke.kahmedt.com.	AAAA	k8s-traefik-traefik-f446664b0b-8ca4e872c27307e5.elb.us-east-1.amazonaws.com.
