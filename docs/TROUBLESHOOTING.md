@@ -693,8 +693,12 @@ cainjector writes the CA that signed the certificate. Three other changes:
 - `validate.sh` fails if the render holds a Secret, or lacks the two
   annotations.
 
-Not yet run on EKS. For a cluster already in this state, copying the
-Secret's `ca.crt` into each webhook's `caBundle` and restarting the
-controller lets it retry. Evidence:
+Run on a fresh cluster on 6 December 2026, in Phase 5's exit run: the
+four cert-manager objects were READY, the Secret and both `caBundle`s
+held the same CA fingerprint, and the NLB was made with nothing done by
+hand ([`05-all-synced.txt`](evidence/phase-5/05-all-synced.txt)). For a
+cluster still in the old state, copying the Secret's `ca.crt` into each
+webhook's `caBundle` and restarting the controller lets it retry.
+Evidence:
 [`fail-4-webhook-ca-mismatch.txt`](evidence/phase-5/fail-4-webhook-ca-mismatch.txt),
 [`fail-4-webhook-ca-mismatch.png`](evidence/phase-5/fail-4-webhook-ca-mismatch.png).
