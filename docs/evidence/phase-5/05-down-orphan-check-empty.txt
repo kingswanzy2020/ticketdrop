@@ -1,0 +1,38 @@
+Mon Dec  7 12:03:27 AM KST 2026
+$ AWS_PROFILE=ticketdrop make orphan-check
+./scripts/orphan-check.sh
+orphan-check as arn:aws:sts::<account-id>:assumed-role/AWSReservedSSO_AdministratorAccess_<id>/Jose-temp-IAM-user
+== us-east-1
+  ok     EKS clusters
+  ok     EC2 instances
+  ok     EBS volumes
+  ok     EBS snapshots
+  ok     AMIs
+  ok     NAT gateways
+  ok     Elastic IPs
+  ok     other public IPv4 addresses
+  ok     load balancers
+  ok     classic load balancers
+  ok     VPC endpoints
+  ok     non-default VPCs
+  ok     customer-managed KMS keys
+  INFO   KMS keys pending deletion: 6
+           59acd441-1779-4e1b-b8d2-7976df531c37 PendingDeletion, deleted on 2026-12-08T22:34:16.283000+09:00
+           70e1e0dd-dd82-4f78-85c6-83b15208572d PendingDeletion, deleted on 2026-12-14T00:01:14.695000+09:00
+           98ae4049-bee6-4b85-a8ff-5e056e7e58c6 PendingDeletion, deleted on 2026-12-07T19:46:19.154000+09:00
+           d58ba895-9dad-4cdd-a229-8131ea15b734 PendingDeletion, deleted on 2026-12-11T04:03:33.446000+09:00
+           e850989e-876f-4181-a036-c5470171cc1c PendingDeletion, deleted on 2026-12-10T15:08:59.341000+09:00
+           mrk-a18b79bd24cf4cea8855f12bfe8281da PendingDeletion, deleted on 2026-12-07T03:27:42.685000+09:00
+  ok     secrets
+  ok     EKS log groups
+  INFO   other log groups: 4
+           /aws/rds/instance/fastapi-react-dev-k8s-postgres/postgresql 37340 bytes
+           /aws/rds/instance/fastapi-react-dev-postgres/postgresql 96907 bytes
+           /aws/transfer/s-02d6c68b111248538 0 bytes
+           /aws/transfer/s-958f54bf60c44d4e8 0 bytes
+
+orphan-check: nothing billable found
+$ zone=$(AWS_PAGER="" AWS_PROFILE=ticketdrop aws route53 list-hosted-zones-by-name --dns-name kahmedt.com --max-items 1 --query 'HostedZones[?Name=='\''kahmedt.com.'\''].Id | [0]' --output text)
+$ AWS_PAGER="" AWS_PROFILE=ticketdrop aws route53 list-resource-record-sets --hosted-zone-id "$zone" --output text --query 'ResourceRecordSets[].[Name,Type]'
+kahmedt.com.	NS
+kahmedt.com.	SOA

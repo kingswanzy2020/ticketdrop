@@ -1,0 +1,48 @@
+Sun Dec  6 11:19:05 PM KST 2026
+$ kubectl --context ticketdrop-eks get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' | (read -r h; echo "$h"; sort -n)
+WAVE     NAME                           SYNC     HEALTH
+0        namespaces                     Synced   Healthy
+<none>   root                           Synced   Healthy
+1        gateway-api                    Synced   Healthy
+2        cert-manager                   Synced   Healthy
+2        cnpg                           Synced   Healthy
+2        external-dns                   Synced   Healthy
+2        karpenter                      Synced   Healthy
+2        keda                           Synced   Healthy
+3        aws-load-balancer-controller   Synced   Healthy
+3        karpenter-nodes                Synced   Healthy
+3        traefik                        Synced   Healthy
+4        front-door                     Synced   Healthy
+$ kubectl --context ticketdrop-eks get applications -n argocd -o json | jq -r '.items[] | [.metadata.name, (.status.operationState.operation.initiatedBy.automated // false), (.status.operationState.operation.initiatedBy.username // "-")] | @tsv'
+aws-load-balancer-controller	true	-
+cert-manager	true	-
+cnpg	true	-
+external-dns	true	-
+front-door	true	-
+gateway-api	true	-
+karpenter	true	-
+karpenter-nodes	true	-
+keda	true	-
+namespaces	true	-
+root	true	-
+traefik	true	-
+$ kubectl --context ticketdrop-eks get issuers,certificates -n kube-system
+NAME                                                         READY   AGE
+issuer.cert-manager.io/aws-load-balancer-root-issuer         True    38m
+issuer.cert-manager.io/aws-load-balancer-selfsigned-issuer   True    38m
+
+NAME                                                         READY   SECRET                        AGE
+certificate.cert-manager.io/aws-load-balancer-root-cert      True    aws-load-balancer-root-cert   38m
+certificate.cert-manager.io/aws-load-balancer-serving-cert   True    aws-load-balancer-tls         38m
+$ kubectl --context ticketdrop-eks get secret aws-load-balancer-tls -n kube-system -o 'jsonpath={.data.ca\.crt}' | base64 -d | openssl x509 -noout -fingerprint -sha256
+sha256 Fingerprint=A0:F0:F3:1A:7C:29:AA:8F:81:0C:E6:55:43:19:EA:64:BF:F0:6E:59:5E:86:B7:28:79:66:61:40:1F:16:7D:FA
+$ kubectl --context ticketdrop-eks get mutatingwebhookconfiguration aws-load-balancer-webhook -o 'jsonpath={.webhooks[0].clientConfig.caBundle}' | base64 -d | openssl x509 -noout -fingerprint -sha256
+sha256 Fingerprint=A0:F0:F3:1A:7C:29:AA:8F:81:0C:E6:55:43:19:EA:64:BF:F0:6E:59:5E:86:B7:28:79:66:61:40:1F:16:7D:FA
+$ kubectl --context ticketdrop-eks get validatingwebhookconfiguration aws-load-balancer-webhook -o 'jsonpath={.webhooks[0].clientConfig.caBundle}' | base64 -d | openssl x509 -noout -fingerprint -sha256
+sha256 Fingerprint=A0:F0:F3:1A:7C:29:AA:8F:81:0C:E6:55:43:19:EA:64:BF:F0:6E:59:5E:86:B7:28:79:66:61:40:1F:16:7D:FA
+$ kubectl --context ticketdrop-eks get service traefik -n traefik
+NAME      TYPE           CLUSTER-IP      EXTERNAL-IP                                                                   PORT(S)                      AGE
+traefik   LoadBalancer   172.20.38.150   k8s-traefik-traefik-168e63308d-dc02fc8a5124cbad.elb.us-east-1.amazonaws.com   80:32662/TCP,443:31659/TCP   39m
+$ kubectl --context ticketdrop-eks get certificate -n traefik -o wide
+NAME                   READY   SECRET                 ISSUER        STATUS                                          AGE
+kahmedt-com-wildcard   True    kahmedt-com-wildcard   letsencrypt   Certificate is up to date and has not expired   34m

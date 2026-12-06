@@ -198,7 +198,7 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
       <tr><td><a href="#phase-2">2. Kubernetes on Docker Desktop</a></td><td><span class="pill done">Done</span></td><td>The drop passes through the Gateway, and KEDA scales fulfillment 0 → N → 0.</td></tr>
       <tr><td><a href="#phase-3">3. CI</a></td><td><span class="pill done">Done</span></td><td>A PR touching one service builds only that service, and a failing test or a critical CVE blocks the merge.</td></tr>
       <tr><td><a href="#phase-4">4. AWS with Terraform</a></td><td><span class="pill done">Done</span></td><td><code>make aws-up</code> gives Ready nodes, and <code>make aws-down</code> leaves nothing billing. Both are timed.</td></tr>
-      <tr><td><a href="#phase-5">5. GitOps platform</a></td><td><span class="pill now">Now</span></td><td>Everything is Synced and Healthy with no hand applies, a route gets DNS and a certificate, and Karpenter adds and removes a node.</td></tr>
+      <tr><td><a href="#phase-5">5. GitOps platform</a></td><td><span class="pill done">Done</span></td><td>Everything is Synced and Healthy with no hand applies, a route gets DNS and a certificate, and Karpenter adds and removes a node.</td></tr>
       <tr><td><a href="#phase-6">6. CD and going live</a></td><td><span class="pill">Draft</span></td><td>A one-line change reaches EKS without <code>kubectl</code>, the app is on HTTPS, and there are no static keys.</td></tr>
       <tr><td><a href="#phase-7">7. Observability</a></td><td><span class="pill">Draft</span></td><td>Each alert is fired once on purpose and seen firing.</td></tr>
       <tr><td><a href="#phase-8">8. Drills</a></td><td><span class="pill">Draft</span></td><td>Numbers and screenshots for each drill.</td></tr>
@@ -2318,7 +2318,7 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
 </details>
 
 <details class="phase" id="phase-5" open>
-<summary><span class="eyebrow">Phase 5 · GitOps platform · you</span><h2>Argo CD installs everything else</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
+<summary><span class="eyebrow">Phase 5 · GitOps platform · you</span><h2>Argo CD installs everything else</h2><span class="pill done">Finished 6 December 2026</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="prose"><p>On Docker Desktop, <code>rebuild.sh</code> installed the add-ons in order. On EKS, Terraform stops at Argo CD, and Argo CD installs the rest from <code>ticketdrop-gitops</code>, in the same order, using sync waves. The failures listed in the LinkedIn post are all ordering and discovery problems, and your teardown and rebuild work in Phase 2 was practice for them.</p></div>
   <figure class="diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 2158 1080" role="img" aria-label="Phase 5: Terraform installs Argo CD and root, and root creates each app a sync wave at a time" font-family="ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
@@ -2933,6 +2933,38 @@ orphan-check: nothing billable found</div>
       </ol>
       <p><code>aws-down</code> runs this in reverse, while the controllers still run: first the records, then the NLB, then Karpenter's nodes.</p>
     </dd>
+    <dt>The controller's webhook</dt><dd>
+      <p><b>An admission webhook</b> lets a controller check or change objects as they're written. The API server sends each matching create or update over HTTPS to a small server the controller runs, and saves the object only once that server answers. A <b>mutating</b> webhook may change the object first; a <b>validating</b> one only accepts or rejects it.</p>
+      <p>The load balancer controller registers both, each with several entries. Most of them never fire here:</p>
+      <div class="table"><table>
+        <thead><tr><th>Entry</th><th>What it does</th><th>Here</th></tr></thead>
+        <tbody>
+          <tr><td>TargetGroupBinding, mutating and validating</td><td>Fills in defaults, then checks the object that ties a Service to an AWS target group</td><td><b>Called every time the controller builds or changes the NLB</b>, because it creates a TargetGroupBinding for each port</td></tr>
+          <tr><td>Pods, mutating</td><td>Adds readiness gates, so a rolling update waits until the NLB sees the new pod as healthy</td><td>Only in namespaces labelled <code>elbv2.k8s.aws/pod-readiness-gate-inject: enabled</code>, and none is</td></tr>
+          <tr><td>Pods (QUIC, ALB target control), mutating</td><td>ALB and QUIC features, switched on by labels</td><td>Not used</td></tr>
+          <tr><td>Ingress and IngressClassParams, validating</td><td>Checks ALB Ingress settings</td><td>No Ingress here</td></tr>
+          <tr><td>Services, mutating</td><td>Would add the NLB class to every new Service</td><td>Off (<code>enableServiceMutatorWebhook: false</code>): Traefik's Service names the class itself</td></tr>
+        </tbody>
+      </table></div>
+      <p>It takes three parts:</p>
+      <ul>
+        <li><b>The configurations</b>, <code>MutatingWebhookConfiguration</code> and <code>ValidatingWebhookConfiguration</code>, both named <code>aws-load-balancer-webhook</code>. They tell the API server which requests to send, where to send them (the Service <code>aws-load-balancer-webhook-service</code>), and which CA to trust (<code>caBundle</code>).</li>
+        <li><b>The webhook server</b>, inside the controller pod. It serves TLS with the certificate in the Secret <code>aws-load-balancer-tls</code>.</li>
+        <li><b><code>caBundle</code></b>, which is how the API server knows it's talking to the real server. If it isn't the CA that signed the server's certificate, the call fails with an x509 error.</li>
+      </ul>
+      <p>With <code>enableCertManager: true</code>, the chart makes that certificate from four cert-manager objects in <code>kube-system</code>, a small private CA in a chain:</p>
+      <div class="table"><table>
+        <thead><tr><th>Object</th><th>What it is</th><th>Signed by, and kept in</th></tr></thead>
+        <tbody>
+          <tr><td>Issuer <code>aws-load-balancer-selfsigned-issuer</code></td><td><code>selfSigned: {}</code>, with no CA behind it. It's there only to sign the root</td><td>-</td></tr>
+          <tr><td>Certificate <code>aws-load-balancer-root-cert</code></td><td>The root CA (<code>isCA: true</code>, 5 years)</td><td>The self-signed issuer; Secret <code>aws-load-balancer-root-cert</code></td></tr>
+          <tr><td>Issuer <code>aws-load-balancer-root-issuer</code></td><td><code>ca:</code> signs with the root CA's key</td><td>Reads Secret <code>aws-load-balancer-root-cert</code></td></tr>
+          <tr><td>Certificate <code>aws-load-balancer-serving-cert</code></td><td>The webhook server's own certificate, for <code>aws-load-balancer-webhook-service.kube-system.svc</code> (1 year, renewed 30 days before)</td><td>The root issuer; Secret <code>aws-load-balancer-tls</code>, which the controller pod mounts</td></tr>
+        </tbody>
+      </table></div>
+      <p>Both configurations carry <code>cert-manager.io/inject-ca-from: kube-system/aws-load-balancer-serving-cert</code>. cert-manager's cainjector reads it and copies that certificate's <code>ca.crt</code> into their <code>caBundle</code>, and again whenever the CA changes. The CA and the bundle now come from one place, so they can't drift apart.</p>
+      <p><b>Why the first run made no NLB</b> (TROUBLESHOOTING 28): the chart used to make the certificate and CA itself, new on every render, and Argo CD applied the Secret from one render and the configurations from another. When the controller created its TargetGroupBinding for Traefik's Service, the API server called the webhook, the TLS check failed, and the create was refused, so nothing was built. All four objects READY <code>True</code>, and the same fingerprint in the Secret and both <code>caBundle</code>s, show the chain is whole (step 5's <code>05-all-synced.txt</code>).</p>
+    </dd>
     <dt>Watch for</dt><dd><ul>
       <li>Merge both PRs, then <code>git pull</code> in <code>ticketdrop</code>. <code>aws-up</code> applies your local checkout, and the three roles are new. No <code>apply-foundation</code> this time: nothing in <code>foundation</code> changed.</li>
       <li>The Gateway names <code>letsencrypt-staging</code>, so browsers warn and <code>curl</code> needs <code>-k</code>. That's on purpose: each session issues a new certificate, and production allows 5 for the same names a week. Switch the annotation to <code>letsencrypt</code> only for a session where you want a trusted one.</li>
@@ -3092,7 +3124,7 @@ kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=\
 <span class="cm"># Who ran each app's last sync: automated true, and no username, means Argo CD, not a person</span>
 kubectl --context ticketdrop-eks get applications -n argocd -o json \
   | jq -r '.items[] | [.metadata.name, (.status.operationState.operation.initiatedBy.automated // false), (.status.operationState.operation.initiatedBy.username // "-")] | @tsv'
-<span class="cm"># The load balancer controller's webhook certificate, from cert-manager (TROUBLESHOOTING 28)</span>
+<span class="cm"># The load balancer controller's webhook certificate, from cert-manager (step 4, The controller's webhook; TROUBLESHOOTING 28)</span>
 kubectl --context ticketdrop-eks get issuers,certificates -n kube-system
 <span class="cm"># The CA that signed it, then the CA each webhook configuration trusts: the same fingerprint three times</span>
 kubectl --context ticketdrop-eks get secret aws-load-balancer-tls -n kube-system -o jsonpath='{.data.ca\.crt}' \
@@ -3190,7 +3222,7 @@ no smoke, a-smoke, aaaa-smoke or _acme-challenge records</div>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>05-aws-up.txt</code>: the apply, timed.</li>
       <li><code>05-all-synced.txt</code>, before anything is changed by hand.</li>
-      <li><code>05-test-route-valid-cert.txt</code>, and <code>05-browser-valid-cert.png</code>: the padlock and the certificate's issuer.</li>
+      <li><code>05-test-route-valid-cert.txt</code>, and <code>05-browser-valid-cert.jpg</code>: the padlock and the certificate's issuer.</li>
       <li><span class="once">Only now</span> <code>05-karpenter-up-and-down.txt</code>: the timed watch through both.</li>
       <li><code>05-karpenter-before-down.txt</code>, just before the teardown.</li>
       <li><span class="once">Only now</span> <code>05-down.txt</code>: the first teardown that waits for a running Karpenter node.</li>

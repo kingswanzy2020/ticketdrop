@@ -84,6 +84,30 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 6 December 2026: Phase 5 exit check, the platform from Git
+
+From the laptop, on `main` at `027820d` (app) and `b6a97de` (GitOps), with the
+Gateway on the production issuer for this one run. Nothing was applied or
+patched by hand before the captures.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| Every app after `make aws-up` | Synced and Healthy, synced by Argo CD | 12 apps Synced and Healthy, waves 0 to 4; every last sync automated, no username | [`05-all-synced.txt`](evidence/phase-5/05-all-synced.txt) |
+| The load balancer controller's webhook (TROUBLESHOOTING 28) | One CA in the Secret and both `caBundle`s | Four cert-manager objects READY; the same SHA-256 fingerprint three times; the NLB made | Same |
+| A route with DNS and a trusted certificate | `https://smoke.kahmedt.com` trusted with no warning | `kahmedt-com-wildcard` READY from `letsencrypt`; Chrome: "Connection is secure", `*.kahmedt.com` from Let's Encrypt YR1 | [`05-browser-valid-cert.jpg`](evidence/phase-5/05-browser-valid-cert.jpg) |
+| Karpenter adds and removes a node | A node for pending pods, gone after the scale to 0 | Spot `c8i.xlarge` (amd64) Ready 10 s after it registered; NotReady about a minute after the scale to 0; managed nodes untouched | [`05-karpenter-up-and-down.txt`](evidence/phase-5/05-karpenter-up-and-down.txt) |
+| `make aws-down` | Records, NLB and nodes gone first; nothing billing | Front door, Traefik and `karpenter-nodes` removed in order; 10 + 150 destroyed; no `aws-down:` warnings; 21m15s | [`05-down.txt`](evidence/phase-5/05-down.txt) |
+| Orphan check and the zone, after | Nothing billing; only NS and SOA | `nothing billable found`; `kahmedt.com` holds NS and SOA only | [`05-down-orphan-check-empty.txt`](evidence/phase-5/05-down-orphan-check-empty.txt) |
+
+Not captured: the timed `aws-up` and the `curl` check with no `-k`; the
+browser screenshot stands in for the second. Not exercised: `aws-down`'s wait
+for a running Karpenter node. The node from the up-and-down test was scaled
+away before the teardown, so `aws-down` found no NodeClaims and skipped the
+wait ([`05-karpenter-before-down.txt`](evidence/phase-5/05-karpenter-before-down.txt)
+was taken while it still ran). It is still to be seen, with the volume wait,
+in Phase 6.
+**Verdict: passed.**
+
 ### 30 November 2026: Phase 4 exit check, the cluster up and down
 
 From the laptop, on branch `phase-4-aws-up-down` before it was committed (its

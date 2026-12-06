@@ -1,0 +1,8 @@
+deployment.apps/inflate scaled
+nodeclaim.karpenter.sh/default-88nrm condition met
+NAME            TYPE         CAPACITY   ZONE         NODE                          READY   AGE    IMAGEID                 ID                                      NODEPOOL   NODECLASS   DRIFTED
+default-88nrm   c8i.xlarge   spot       us-east-1b   ip-10-40-36-64.ec2.internal   True    3m4s   ami-0b930c93328e1d574   aws:///us-east-1b/i-0c9a2d219e10511d9   default    default     
+NAME                           STATUS   ROLES    AGE     VERSION               CAPACITY-TYPE   INSTANCE-TYPE
+ip-10-40-17-51.ec2.internal    Ready    <none>   62m     v1.36.5-eks-9adbfea                   t4g.medium
+ip-10-40-36-64.ec2.internal    Ready    <none>   2m44s   v1.36.5-eks-9adbfea   spot            c8i.xlarge
+ip-10-40-91-174.ec2.internal   Ready    <none>   62m     v1.36.5-eks-9adbfea                   t4g.medium
