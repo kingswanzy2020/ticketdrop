@@ -2423,22 +2423,149 @@ and no "aws-down:" warnings</div>
     </ul></dd>
   </dl></div>
 
-  <div class="step"><div class="head"><label><input type="checkbox" id="p5-s5"><h3>5. Teardown through Argo CD</h3></label></div><dl>
-    <dt>Do</dt><dd>Steps 3 and 4 already made <code>aws-down</code> remove the DNS records, the NLB and the Karpenter nodes, and wait for each, before it destroys <code>gitops-bootstrap</code> and <code>cluster</code>. What's left is a full run proven clean, and volumes once Postgres is on EKS.</dd>
-    <dt>Why</dt><dd>Deletion order again (TROUBLESHOOTING 6). A controller that is gone cannot clean up after itself, and what it leaves keeps billing.</dd>
-    <dt>Done when</dt><dd>The orphan check is empty after a full down.</dd>
+  <div class="step"><div class="head"><label><input type="checkbox" id="p5-s5"><h3>5. Teardown through Argo CD, and the exit run</h3></label></div><dl>
+    <dt>Do</dt><dd>
+      <ul>
+        <li>Nothing new in <code>aws-down</code>. Steps 3 and 4 already made it remove the DNS records, then the NLB, then Karpenter's nodes, waiting for each, before it destroys <code>gitops-bootstrap</code> and <code>cluster</code>.</li>
+        <li><code>ticketdrop-gitops/platform/front-door/gateway.yaml</code>: the Gateway names <code>letsencrypt</code> for this one run, because the exit check asks for a valid certificate and staging's never is. After the run, a second PR puts <code>letsencrypt-staging</code> back.</li>
+        <li>One session, from a fresh <code>make aws-up</code> to a clean <code>make aws-down</code>, that proves all of Phase 5's exit at once. It's also the first fresh test of TROUBLESHOOTING 28's fix, and the first teardown with a Karpenter node still running.</li>
+        <li>No volumes yet. Postgres comes to EKS in Phase 6, and the wait for its volumes is added to <code>aws-down</code> then.</li>
+      </ul></dd>
+    <dt>Why</dt><dd>Deletion order again (TROUBLESHOOTING 6). A controller that is gone can't clean up after itself, and what it leaves keeps billing. Each part of the exit has been seen once, but in different sessions and some with a hand fix. This run shows them together, with nothing done by hand until the checks are captured.</dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>Merge the gateway PR first, then <code>git pull</code> in <code>ticketdrop</code>. <code>root</code> reads <code>main</code>, so a cluster started before the merge would ask staging.</li>
+      <li>Production allows 5 certificates for the same names a week, and 5 failed validations an hour. If the Certificate isn't READY within a few minutes, read why (step 4's debugging commands) instead of deleting it to try again.</li>
+      <li>Put staging back after the run. With production left in, every session uses one of the week's 5.</li>
+      <li>No <code>kubectl</code> changes until the first three captures are taken. <code>inflate</code> comes after them: it's a test workload, not part of the platform.</li>
+      <li>If the load balancer controller's pod stays <code>ContainerCreating</code>, its Secret isn't there yet: <code>kubectl get certificates -n kube-system</code> says why.</li>
+      <li>Scale <code>inflate</code> up for the teardown only once the up-and-down test is finished. Leave it running into <code>aws-down</code>, so the NodeClaim wait has a node to wait for.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd>Phase 5's exit, below, is met in one session: everything Synced and Healthy after <code>make aws-up</code> alone, <code>https://smoke.kahmedt.com</code> trusted with no <code>-k</code>, a Karpenter node up and down, and an <code>aws-down</code> that waits for a running Karpenter node and ends with nothing billable and only NS and SOA in the zone.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-5/05-down-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-down-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+      <p class="run-note">Before the session, after the gateway PR is merged.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># main names the production issuer. GitHub's raw files can lag up to 5 minutes behind a merge</span>
+curl -s https://raw.githubusercontent.com/kingswanzy2020/ticketdrop-gitops/main/platform/front-door/gateway.yaml | grep 'cluster-issuer:'</code></pre></div>
+      <div class="expect"><b>Expect</b>    cert-manager.io/cluster-issuer: letsencrypt</div>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-aws-up.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-aws-up.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform), and take main</span>
 cd "$TD"
-<span class="cm"># Destroy the cluster layer, and time it</span>
-time make aws-down
-<span class="cm"># List anything in the account that still bills; run it at the end of every session</span>
-make orphan-check
-<span class="cm"># The zone's records: only NS and SOA should be left, plus any you made by hand</span>
-aws route53 list-resource-record-sets --hosted-zone-id &lt;zone id&gt; --output text \
+git switch main &amp;&amp; git pull
+<span class="cm"># Create the cluster, Argo CD and every app, and time it</span>
+time make aws-up</code></pre></div>
+      <div class="expect"><b>Expect</b>Apply complete! for cluster, then for gitops-bootstrap
+real   about 20 minutes</div>
+      <p class="run-note">Give Argo CD about 10 minutes after <code>aws-up</code> returns. The waves run one after another, and the certificates come last.</p>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-all-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-all-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Every app by wave, Synced and Healthy</span>
+kubectl --context ticketdrop-eks get applications -n argocd -o custom-columns=\
+'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
+  | (read -r h; echo "$h"; sort -n)
+<span class="cm"># Who ran each app's last sync: automated true, and no username, means Argo CD, not a person</span>
+kubectl --context ticketdrop-eks get applications -n argocd -o json \
+  | jq -r '.items[] | [.metadata.name, (.status.operationState.operation.initiatedBy.automated // false), (.status.operationState.operation.initiatedBy.username // "-")] | @tsv'
+<span class="cm"># The load balancer controller's webhook certificate, from cert-manager (TROUBLESHOOTING 28)</span>
+kubectl --context ticketdrop-eks get issuers,certificates -n kube-system
+<span class="cm"># The CA that signed it, then the CA each webhook configuration trusts: the same fingerprint three times</span>
+kubectl --context ticketdrop-eks get secret aws-load-balancer-tls -n kube-system -o jsonpath='{.data.ca\.crt}' \
+  | base64 -d | openssl x509 -noout -fingerprint -sha256
+for kind in mutatingwebhookconfiguration validatingwebhookconfiguration; do
+  kubectl --context ticketdrop-eks get $kind aws-load-balancer-webhook -o jsonpath='{.webhooks[0].clientConfig.caBundle}' \
+    | base64 -d | openssl x509 -noout -fingerprint -sha256
+done
+<span class="cm"># The NLB, with nothing patched by hand</span>
+kubectl --context ticketdrop-eks get service traefik -n traefik
+<span class="cm"># The wildcard certificate, READY, from the production issuer</span>
+kubectl --context ticketdrop-eks get certificate -n traefik -o wide</code></pre></div>
+      <div class="expect"><b>Expect</b>twelve apps Synced and Healthy, waves -1 to 4
+every app: true   -
+aws-load-balancer-root-issuer, aws-load-balancer-selfsigned-issuer   True
+aws-load-balancer-root-cert, aws-load-balancer-serving-cert   True
+sha256 Fingerprint=... three times, identical
+traefik   LoadBalancer   ...   k8s-traefik-traefik-....elb.us-east-1.amazonaws.com
+kahmedt-com-wildcard   True   kahmedt-com-wildcard   letsencrypt</div>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-test-route-valid-cert.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-test-route-valid-cert.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The record, from your own resolver</span>
+dig +short smoke.kahmedt.com
+<span class="cm"># Plain HTTP: a 308 to https</span>
+curl -sI http://smoke.kahmedt.com/ | grep -iE '^HTTP/|^location:'
+<span class="cm"># HTTPS with no -k: curl checks the certificate against your system's trust store, and fails if it can't</span>
+curl -sv https://smoke.kahmedt.com/ -o /dev/null 2&gt;&amp;1 | grep -E 'subject:|issuer:|expire date:|certificate verify|^&lt; HTTP/'
+<span class="cm"># The same with the exit code: 0 means the certificate was trusted</span>
+curl -s -o /dev/null -w '%{http_code}\n' https://smoke.kahmedt.com/; echo "exit $?"</code></pre></div>
+      <div class="expect"><b>Expect</b>one to three addresses (one per zone with a healthy target)
+HTTP/1.1 308 Permanent Redirect
+location: https://smoke.kahmedt.com/
+subject: CN=*.kahmedt.com
+issuer: C=US; O=Let's Encrypt; CN=... with no (STAGING)
+SSL certificate verify ok.
+&lt; HTTP/2 200
+200
+exit 0</div>
+      <p class="run-note">Then open <code>https://smoke.kahmedt.com</code> in the browser: a padlock, with no warning. Click it to show the certificate's issuer, and screenshot that.</p>
+      <p class="run-note">Karpenter, up and down. Start the watch first, as in step 3, and leave it running through both.</p>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-karpenter-up-and-down.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-karpenter-up-and-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Watch nodes come and go with capacity type, arch and instance type, each line timed</span>
+kubectl --context ticketdrop-eks get nodes -L karpenter.sh/capacity-type,kubernetes.io/arch,node.kubernetes.io/instance-type -w \
+  | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Five pause pods of 1 CPU and 1 GiB each, more than the managed nodes have room for</span>
+kubectl --context ticketdrop-eks create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+kubectl --context ticketdrop-eks set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=5
+<span class="cm"># Ctrl-C once the NodeClaim is Ready</span>
+kubectl --context ticketdrop-eks get nodeclaims -o wide -w</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Scale to 0, not delete: after consolidateAfter (1m) Karpenter removes the empty node</span>
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=0
+<span class="cm"># Ctrl-C when the NodeClaim is gone, then stop the watch in terminal 1</span>
+kubectl --context ticketdrop-eks get nodeclaims -w</code></pre></div>
+      <div class="expect"><b>Expect</b>in terminal 1: a new node, probably spot, Ready about a minute after the scale-up
+then, a minute or two after the scale to 0, that node NotReady and gone
+the two managed nodes there throughout</div>
+      <p class="run-note">Now a node for the teardown to wait for.</p>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-karpenter-before-down.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-karpenter-before-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Back to 5. kubectl wait fails on an empty list, so first wait for the claim to exist, then for it to be Ready</span>
+kubectl --context ticketdrop-eks scale deployment inflate -n default --replicas=5
+until [ -n "$(kubectl --context ticketdrop-eks get nodeclaims -o name)" ]; do sleep 5; done
+kubectl --context ticketdrop-eks wait nodeclaims --all --for=condition=Ready --timeout=5m
+<span class="cm"># The claim and its node, still running as aws-down starts</span>
+kubectl --context ticketdrop-eks get nodeclaims -o wide
+kubectl --context ticketdrop-eks get nodes -L karpenter.sh/capacity-type,node.kubernetes.io/instance-type</code></pre></div>
+      <div class="expect"><b>Expect</b>nodeclaim.karpenter.sh/default-... condition met
+default-...   &lt;type&gt;   spot   &lt;zone&gt;   &lt;node&gt;   True
+three nodes: the two managed ones and Karpenter's</div>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-down.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The records, the NLB and Karpenter's node, then Argo CD and every app, then the cluster, then the orphan check</span>
+time make aws-down</code></pre></div>
+      <div class="expect"><b>Expect</b>application.argoproj.io/root patched
+application.argoproj.io "front-door" deleted
+application.argoproj.io "traefik" deleted
+service/traefik condition met
+application.argoproj.io "karpenter-nodes" deleted
+nodeclaim.karpenter.sh/default-... condition met
+Destroy complete! Resources: 10 destroyed.
+Destroy complete! Resources: ... destroyed.
+orphan-check: nothing billable found
+and no "aws-down:" warnings</div>
+      <div class="cmd" data-save="docs/evidence/phase-5/05-down-orphan-check-empty.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-down-orphan-check-empty.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># Anything in the account that still bills, as the SSO role; aws-down ran it too, and this run is the one to keep</span>
+AWS_PROFILE=ticketdrop make orphan-check
+<span class="cm"># The zone's records, looked up by name: only NS and SOA should be left, plus any you made by hand</span>
+zone=$(AWS_PAGER="" AWS_PROFILE=ticketdrop aws route53 list-hosted-zones-by-name --dns-name kahmedt.com --max-items 1 \
+  --query "HostedZones[?Name=='kahmedt.com.'].Id | [0]" --output text)
+AWS_PAGER="" AWS_PROFILE=ticketdrop aws route53 list-resource-record-sets --hosted-zone-id "$zone" --output text \
   --query 'ResourceRecordSets[].[Name,Type]'</code></pre></div>
+      <div class="expect"><b>Expect</b>orphan-check: nothing billable found
+kahmedt.com.   NS
+kahmedt.com.   SOA
+no smoke, a-smoke, aaaa-smoke or _acme-challenge records</div>
+      <p class="run-note">After the session: the second GitOps PR, putting <code>cert-manager.io/cluster-issuer: letsencrypt-staging</code> back in <code>platform/front-door/gateway.yaml</code>.</p>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>05-down-orphan-check-empty.txt</code>.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul>
+      <li><code>05-aws-up.txt</code>: the apply, timed.</li>
+      <li><code>05-all-synced.txt</code>, before anything is changed by hand.</li>
+      <li><code>05-test-route-valid-cert.txt</code>, and <code>05-browser-valid-cert.png</code>: the padlock and the certificate's issuer.</li>
+      <li><span class="once">Only now</span> <code>05-karpenter-up-and-down.txt</code>: the timed watch through both.</li>
+      <li><code>05-karpenter-before-down.txt</code>, just before the teardown.</li>
+      <li><span class="once">Only now</span> <code>05-down.txt</code>: the first teardown that waits for a running Karpenter node.</li>
+      <li><code>05-down-orphan-check-empty.txt</code>.</li>
+      <li><span class="once">Only now</span> <code>fail-5-&lt;what&gt;.txt</code> for each failure: it can't be taken later.</li>
+    </ul></dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> after <code>make aws-up</code>, with no <code>kubectl apply</code> by hand, everything is Synced and Healthy. A test route gets DNS and a valid certificate. Karpenter adds a node for a pending pod and removes it afterwards.</p></div>
 </section>
