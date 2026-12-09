@@ -3249,12 +3249,30 @@ no smoke, a-smoke, aaaa-smoke or _acme-challenge records</div>
     <tbody>
       <tr><td>How the tag bump gets past <code>protect-infra-main</code></td><td>A GitHub App installed only on <code>ticketdrop-gitops</code>. One PR per release, set to auto-merge, gated by <code>ci-ok</code>. No bypass actor.</td><td>A deploy key with a bypass; <code>GITHUB_TOKEN</code></td><td>A deploy key can't open PRs. A PR opened with <code>GITHUB_TOKEN</code> never starts <code>ci-ok</code>, so it would never merge. A bypass skips the check the ruleset exists for. Cost: the App's private key is a long-lived secret in the app repo. It isn't an AWS key.</td></tr>
       <tr><td>Values that contain the account ID: the registry, the topic ARN, the queue URLs</td><td>Terraform puts the account ID in an annotation on Argo CD's in-cluster cluster Secret, and an ApplicationSet passes it to the chart</td><td>The account ID in the public repo; services that look up names in code</td><td><code>ticketdrop-gitops</code> is public, and the captures mask the ID. Cost: the ApplicationSet controller, off since Phase 5, comes back as one more pod in <code>argocd</code>.</td></tr>
-      <tr><td>Secrets from Secrets Manager</td><td>External Secrets Operator, with one ClusterSecretStore</td><td>The Secrets Store CSI driver (the plan)</td><td>CloudNativePG needs the passwords as Secrets in <code>data</code>, and its pods can't mount a CSI volume. The services need a URL built from the stored JSON. Cost: one controller role reads all six secrets, so decision 76's per-service secret permission goes unused.</td></tr>
+      <tr><td>Secrets from Secrets Manager</td><td>External Secrets Operator, with one ClusterSecretStore</td><td>The Secrets Store CSI driver (the plan)</td><td>CloudNativePG needs the passwords as Secrets in <code>data</code>, and its pods can't mount a CSI volume. The services need a URL built from the stored JSON. Cost: one controller role reads all six secrets, so decision 76's per-service secret permission goes unused. Recorded as decision 83.</td></tr>
       <tr><td>KEDA's AWS identity</td><td>A Pod Identity role for <code>keda/keda-operator</code>, with <code>GetQueueAttributes</code> on the five queues</td><td>The placeholder keys; each service's own role</td><td><code>podIdentity: aws</code> uses the operator's own credentials, not the workload's.</td></tr>
       <tr><td>Postgres on EKS</td><td>One instance, an encrypted gp3 volume of 5 GiB, on the managed nodes only, no backups yet</td><td>Spot nodes; S3 backups now</td><td>An EBS volume can't leave its zone, and AWS can take a Spot node back. Backups come with Phase 8's failover drill.</td></tr>
       <tr><td>What is public</td><td><code>shop.kahmedt.com</code> → web only. Drops are created through a port-forward to catalog.</td><td><code>api.kahmedt.com</code> for the gateway</td><td>Only the shop needs to be public now. A drop check against EKS can add the API later.</td></tr>
     </tbody>
   </table></div>
+  <div class="prose">
+    <h3>Secrets Store CSI driver or External Secrets Operator</h3>
+    <p>Both bring secrets from Secrets Manager into the cluster. The difference is where the secret ends up. The CSI driver mounts it as files into one pod, while that pod runs. External Secrets copies it into an ordinary Kubernetes Secret that any pod in the namespace can use.</p>
+  </div>
+  <div class="table"><table>
+    <thead><tr><th></th><th>Secrets Store CSI driver</th><th>External Secrets Operator</th></tr></thead>
+    <tbody>
+      <tr><td>Where the secret lands</td><td>Files in a volume mounted into the pod, in memory only</td><td>A Kubernetes Secret, kept up to date by a controller</td></tr>
+      <tr><td>When it's read</td><td>When the pod starts, for that pod</td><td>On a schedule (an hour by default), whether or not any pod uses it</td></tr>
+      <tr><td>Whose AWS identity</td><td>The pod's own, so each service can have its own role</td><td>Usually the controller's, one role for every secret it reads</td></tr>
+      <tr><td>As a Kubernetes Secret</td><td>Only as a copy (<code>syncSecret</code>), and only while a pod in that namespace mounts the volume</td><td>Always; that's what it makes</td></tr>
+      <tr><td>Building a value</td><td>No: the file holds the secret as stored</td><td>Yes: a template can build <code>DATABASE_URL</code> from the JSON's fields</td></tr>
+      <tr><td>Where the value is kept</td><td>Only in the pod's volume, unless copied</td><td>In etcd, encrypted with the cluster's KMS key, and readable by anything allowed to get Secrets in that namespace</td></tr>
+    </tbody>
+  </table></div>
+  <div class="prose">
+    <p><strong>Why TicketDrop uses External Secrets (decision 83).</strong> CloudNativePG reads each role's password from a Kubernetes Secret in <code>data</code>, and its pods can't mount a CSI volume. The services need a URL, and the secret holds JSON. The cost is one controller role that can read all six secrets, where the CSI driver would have used each service's own role.</p>
+  </div>
   <div class="prose">
     <h3>What Argo CD adds, by wave</h3>
   </div>
