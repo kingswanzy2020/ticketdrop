@@ -1,0 +1,12 @@
+Wed Dec  9 11:57:21 PM KST 2026
+Login Succeeded
+
+Verification for <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/orders:7d9c37ad5611f2ebd4c04e16edf16a1d61700009 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+
+[{"critical":{"identity":{"docker-reference":"<account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/orders:7d9c37ad5611f2ebd4c04e16edf16a1d61700009"},"image":{"docker-manifest-digest":"sha256:05b409f84186168c412798877b7a921fb98fcaa353a397aadbe5c278093640d5"},"type":"https://sigstore.dev/cosign/sign/v1"},"optional":{}}]
+pinned to 7d9c37ad5611f2ebd4c04e16edf16a1d61700009: verified
+expected GithubWorkflowSHA to be "0000000000000000000000000000000000000000"

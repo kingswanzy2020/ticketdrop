@@ -3308,9 +3308,23 @@ no smoke, a-smoke, aaaa-smoke or _acme-challenge records</div>
       <li>The tags are immutable. A rerun can't push the same tag again, so skip a service whose tag is already there and signed. If the tag is there unsigned, its gate failed: fail with a message saying so. The fix is a new commit.</li>
       <li>Scan the pushed digest, not a rebuild. Trivy runs in a container and needs ECR's credentials, so mount the runner's Docker config into it, read-only. Scan once with <code>--platform linux/amd64</code> and once with <code>--platform linux/arm64</code>.</li>
       <li>Only the <code>image</code> job gets <code>id-token: write</code>: the push and the keyless signature both need it. Pin <code>cosign-installer</code> by SHA like the other actions, and pin cosign's own version too.</li>
-      <li>Find out whether this cosign version stores signatures as tags in ECR. If it does, they count towards <code>images_kept</code> in the lifecycle rule.</li>
-      <li>First run: dispatch it to build all nine, so each service has an image in ECR before step 4.</li>
+      <li>cosign v3.1.6 stores the signature in ECR as an untagged artifact that points at the index (an OCI referrer), not as a <code>sha256-&lt;digest&gt;.sig</code> tag. It does not count towards <code>images_kept</code>, which counts tagged images only. A rule that expires untagged images would have to spare it.</li>
+      <li>First run: every service needs an image in ECR before step 4. A push that changes <code>.github/</code> builds all nine, as the merge of this workflow did. Otherwise, dispatch it.</li>
     </ul></dd>
+    <dt>In ECR</dt><dd>
+      <p>Each service's repository holds four items per release. The first run, on 9 December 2026, showed them for <code>7d9c37a</code>:</p>
+      <div class="table"><table>
+        <thead><tr><th>Type</th><th>Tag</th><th>Size</th><th>What it is</th></tr></thead>
+        <tbody>
+          <tr><td>Image Index</td><td>the full SHA</td><td>8.11 MB</td><td>The entry point of a multi-arch image. It lists the two platform images and holds none itself. A pull by tag lands here, and the node picks the image for its architecture.</td></tr>
+          <tr><td>Image</td><td>none</td><td>8.11 MB</td><td>One platform's image, probably amd64.</td></tr>
+          <tr><td>Image</td><td>none</td><td>7.40 MB</td><td>The other platform's image, probably arm64.</td></tr>
+          <tr><td>Other</td><td>none</td><td>0.01 MB</td><td>The cosign signature, pushed about 30 seconds later, after the scans.</td></tr>
+        </tbody>
+      </table></div>
+      <p>The index and both images show a "Last pulled" time: that is Trivy pulling them for the scans.</p>
+      <p>An <b>image digest</b> is the <code>sha256</code> hash of an item's manifest, so it names those exact bytes, and any change to the image gives a new digest. A tag is only a label that points at a digest. The workflow scans and signs by digest, so the signature covers exactly the index that was scanned.</p>
+    </dd>
     <dt>Done when</dt><dd>Every service has <code>&lt;sha&gt;</code> in ECR for both platforms, and <code>cosign verify</code> passes against <code>release.yaml</code> on <code>main</code>.</dd>
     <dt>Run</dt><dd class="run">
       <div class="cmd" data-save="docs/evidence/phase-6/01-release-run.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-release-run.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform), and take main</span>
@@ -3331,12 +3345,10 @@ done
 aws ecr batch-get-image --repository-name ticketdrop/orders --image-ids imageTag=$SHA \
   --query 'images[0].imageManifest' --output text | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"'</code></pre></div>
       <div class="expect"><b>Expect</b>image (catalog) ... image (web)   ✓
-bump   - (until step 2)
 catalog        2026-12-..T..:..:..
 ...            one date for each of the nine
 linux/amd64
-linux/arm64
-(and unknown/unknown, for each platform's attestation)</div>
+linux/arm64</div>
       <div class="cmd" data-save="docs/evidence/phase-6/01-cosign-verify.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-cosign-verify.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
 cd "$TD"
 export AWS_PROFILE=ticketdrop AWS_PAGER=""
@@ -3352,23 +3364,35 @@ cosign verify "$REG/ticketdrop/orders:$SHA" \
   --certificate-identity "https://github.com/kingswanzy2020/ticketdrop/.github/workflows/release.yaml@refs/heads/main" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com 2&gt;&amp;1 \
   | sed "s/$ACCT/&lt;account-id&gt;/g"
-<span class="cm"># The same, reduced to who signed and from which commit</span>
+<span class="cm"># Also pinned to this repo, main, a push and this commit. cosign v3 leaves the</span>
+<span class="cm"># certificate's fields out of its JSON, so the check is made, not printed</span>
 cosign verify "$REG/ticketdrop/orders:$SHA" \
   --certificate-identity "https://github.com/kingswanzy2020/ticketdrop/.github/workflows/release.yaml@refs/heads/main" \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com 2&gt;/dev/null \
-  | jq '.[0].optional | {Subject, Issuer, githubWorkflowTrigger, githubWorkflowSha}'</code></pre></div>
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository kingswanzy2020/ticketdrop \
+  --certificate-github-workflow-ref refs/heads/main \
+  --certificate-github-workflow-trigger push \
+  --certificate-github-workflow-sha "$SHA" &gt;/dev/null 2&gt;&amp;1 \
+  &amp;&amp; echo "pinned to $SHA: verified" || echo "pinned to $SHA: FAILED"
+<span class="cm"># The same with a commit that did not build it: cosign must refuse</span>
+cosign verify "$REG/ticketdrop/orders:$SHA" \
+  --certificate-identity "https://github.com/kingswanzy2020/ticketdrop/.github/workflows/release.yaml@refs/heads/main" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-sha 0000000000000000000000000000000000000000 2&gt;&amp;1 \
+  | grep -m1 -o 'expected GithubWorkflowSHA to be "[0-9a-f]*"'</code></pre></div>
       <div class="expect"><b>Expect</b>Login Succeeded
 Verification for &lt;account-id&gt;.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/orders:&lt;sha&gt; --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
   - The code-signing certificate was verified using trusted certificate authority certificates
-"Subject": "https://github.com/kingswanzy2020/ticketdrop/.github/workflows/release.yaml@refs/heads/main"
-"Issuer": "https://token.actions.githubusercontent.com"
-"githubWorkflowSha": "&lt;sha&gt;"</div>
+[{"critical":{"identity":{"docker-reference":"&lt;account-id&gt;...orders:&lt;sha&gt;"},"image":{"docker-manifest-digest":"sha256:..."},...}]
+pinned to &lt;sha&gt;: verified
+expected GithubWorkflowSHA to be "0000000000000000000000000000000000000000"</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
-      <li><code>01-release-run.txt</code>: the first run, dispatched to build all nine.</li>
+      <li><code>01-release-run.txt</code>: the first run. The merge of PR #39 changed <code>.github/</code>, so its push to <code>main</code> built all nine.</li>
+      <li><code>01-ecr-images.png</code>: one repository's four items, as in the table above.</li>
       <li><code>01-cosign-verify.txt</code>.</li>
       <li><code>fail-6-&lt;what&gt;.txt</code> for each failure on the way.</li>
     </ul></dd>
