@@ -2297,3 +2297,92 @@ policies, the certificate and the records.
   and Traefik's Service waits for it there.
 - **Client addresses:** with `ip` targets and no client IP preservation,
   Traefik sees the NLB's addresses, not the client's.
+
+## 83. Secrets Manager reaches the cluster through External Secrets Operator, not the Secrets Store CSI driver
+
+**Decision.** Decided on 7 December 2026, before it is built (Phase 6 step
+3). External Secrets Operator runs in `external-secrets` (wave 2). One
+ClusterSecretStore, `aws-secrets-manager` (wave 3), reads Secrets Manager in
+us-east-1. It has no `auth` block, so it uses the controller's Pod Identity
+role, `ticketdrop-external-secrets`, which may only call `GetSecretValue` and
+`DescribeSecret` on the six `ticketdrop/<svc>/db` secrets (entry 77). Two sets
+of ExternalSecrets read those six:
+
+- in `data`, `pg-<svc>`, of type `kubernetes.io/basic-auth` and labelled
+  `cnpg.io/reload`, for CloudNativePG's roles and its initdb;
+- in `ticketdrop`, `<svc>-db` from the service chart, holding `DATABASE_URL`
+  built from the secret's `username` and `password`.
+
+The Secrets Store CSI driver, which the plan named, is not installed. Docker
+Desktop keeps `db-secrets.sh`.
+
+**Why.**
+- The CSI driver mounts a secret as files into one pod, while that pod runs.
+  It makes a Kubernetes Secret only as a copy of a mount, and only while some
+  pod in that namespace mounts it. CloudNativePG reads each role's password
+  from a Kubernetes Secret in its own namespace, and its pods cannot mount a
+  CSI volume, so `data` would need a pod that exists only to hold the mount.
+  ESO keeps a Kubernetes Secret up to date with no pod involved.
+- The services read `DATABASE_URL` from the environment, and the secret holds
+  JSON. ESO's template builds the URL. With the CSI driver it would take a
+  synced copy plus a change to the code or an extra start-up step.
+- Postgres and the services read the same six secrets, so their passwords
+  match without anyone copying them.
+
+**Cost.**
+- One controller role reads all six secrets, so a compromised controller
+  reads every password. The per-service secret permission in entry 76's roles
+  goes unused.
+- The passwords live in Kubernetes Secrets: in etcd, encrypted with the
+  cluster's KMS key (entry 72), and readable by anything allowed to get
+  Secrets in `data` or `ticketdrop`. A CSI mount without the copy would keep
+  them only in the pod's memory-backed volume.
+- Three more pods (controller, webhook, cert-controller), and a webhook the
+  API server calls, which needs its policy (entry 80).
+- A changed secret reaches the cluster at the next refresh, an hour by
+  default, and a pod reads its URL only when it starts. Passwords are written
+  once per cluster (entry 77), so nothing changes within a session.
+
+## 84. Postgres on EKS is the same CloudNativePG cluster on an EBS volume, not RDS or Aurora
+
+**Decision.** Decided on 8 December 2026, before it is built (Phase 6 step
+3). On EKS, Postgres stays the CloudNativePG `Cluster` of entries 30, 31 and
+33, deployed by Argo CD as the `postgres` app (wave 4). Its data goes on one
+encrypted 5Gi gp3 EBS volume, made by the EBS CSI driver (wave 2, Pod Identity
+role `ticketdrop-ebs-csi`) from a StorageClass with `WaitForFirstConsumer` and
+reclaim `Delete`. Node affinity on `karpenter.sh/nodepool DoesNotExist` keeps
+the pod on the managed nodes. `aws-down` deletes the `postgres` app and waits
+for the volume to go. There are no backups yet. Amazon RDS and Aurora are not
+used.
+
+**Why.**
+- The roles, databases, `pg_hba` rules and Postgres image that Docker Desktop
+  runs (entries 28 to 33) go to EKS unchanged, so the services, the checks and
+  the per-service isolation behave the same in both places. With RDS, the
+  `DatabaseRole` and `Database` resources would not apply, and the six roles,
+  their databases and the `hostssl sameuser` rule would need another tool.
+- Running a database on Kubernetes is part of what the project sets out to
+  learn: a volume that cannot leave its zone, a pod that must wait for it, and
+  a teardown that has to remove it.
+- Postgres comes and goes with Argo CD like every other add-on. RDS would add
+  an instance to Terraform's `cluster` layer that takes minutes to create and
+  to delete in every session.
+- It uses the managed nodes already paid for. RDS or Aurora is charged by the
+  hour on top of them.
+- Karpenter's nodes are excluded because Spot nodes can be taken back and
+  Karpenter consolidates nodes after a minute, and either would restart
+  Postgres.
+
+**Cost.**
+- Everything RDS would do is ours: backups and restore, failover, minor
+  version patches, storage growth, and monitoring.
+- One instance on one volume in one zone. If its node fails, Postgres is down
+  until a node in the same zone can run it, and all six services with it
+  (entry 31).
+- Postgres takes CPU and memory from the two `t4g.medium` nodes that also run
+  the controllers.
+- With no backups and a volume deleted at teardown, the data lasts one
+  session. Every session starts empty. Backups to S3 are left for Phase 8's
+  failover drill.
+- To be reconsidered when data has to outlive a session or the database needs
+  failover without someone running it; that is where RDS or Aurora fits.

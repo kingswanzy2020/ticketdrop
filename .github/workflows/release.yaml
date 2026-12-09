@@ -1,0 +1,202 @@
+name: release
+
+# Builds, pushes, scans and signs the image of every service a push to main
+# changed, tagged with the full commit SHA. A manual run builds all nine; a
+# service whose tag is already in ECR and signed is skipped, so that is cheap.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Grouped by commit: a manual run of a SHA that a push is still releasing waits
+# for it, then finds every tag signed and skips.
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  # Same digest as ci.yaml, for the reason given there.
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  # cosign-installer would otherwise install its own default, one behind.
+  COSIGN_VERSION: v3.1.6
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
+
+jobs:
+  changes:
+    # The push role trusts main only; a manual run from a branch stops here.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      services: ${{ steps.list.outputs.services }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A manual run has no "before", and with no base the script lists all.
+      - id: list
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          services=$(.github/scripts/changed-services.sh "$BASE" "$GITHUB_SHA")
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "Services to release: $services" >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    needs: changes
+    # A matrix over an empty list is an error, not zero jobs.
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # No environment: one would change the OIDC subject to environment:<name>,
+    # and ticketdrop-ci-push trusts only ref:refs/heads/main.
+    permissions:
+      contents: read
+      # For the AWS credentials and for the keyless signature.
+      id-token: write
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      SERVICE: ${{ matrix.service }}
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/ticketdrop-ci-push
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+
+      # Tags are immutable, so a rerun cannot push <sha> again. If it is there
+      # and signed by this workflow on main, there is nothing to do. If it is
+      # there unsigned, the last run stopped at the scan or the signature: the
+      # digest is scanned again and signed only if it passes.
+      - id: check
+        env:
+          REPO: ${{ steps.ecr.outputs.registry }}/ticketdrop/${{ matrix.service }}
+        run: |
+          echo "repo=$REPO" >> "$GITHUB_OUTPUT"
+          digest=$(aws ecr batch-get-image \
+            --repository-name "ticketdrop/$SERVICE" \
+            --image-ids imageTag="$GITHUB_SHA" \
+            --accepted-media-types \
+              application/vnd.oci.image.index.v1+json \
+              application/vnd.docker.distribution.manifest.list.v2+json \
+            --query 'images[0].imageId.imageDigest' --output text)
+
+          if [[ $digest == None || -z $digest ]]; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          if cosign verify \
+              --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+              --certificate-oidc-issuer "$OIDC_ISSUER" \
+              "$REPO@$digest" > /dev/null; then
+            echo "$SERVICE:$GITHUB_SHA is already in ECR and signed: skipping" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$SERVICE:$GITHUB_SHA is in ECR but not signed: scanning it again before signing"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.check.outputs.pushed != 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v0.38.2
+
+      # The same build as ci.yaml's, from the same cache, now pushed. No
+      # provenance or SBOM manifests: the index holds the two platforms only.
+      - id: build
+        if: steps.check.outputs.pushed != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: services/${{ matrix.service }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.sha }}
+          tags: ${{ steps.check.outputs.repo }}:${{ github.sha }}
+          push: true
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - id: image
+        if: steps.check.outputs.skip != 'true'
+        env:
+          REPO: ${{ steps.check.outputs.repo }}
+          DIGEST: ${{ steps.build.outputs.digest || steps.check.outputs.digest }}
+        run: |
+          echo "ref=$REPO@$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "$SERVICE:$GITHUB_SHA is $DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - id: day
+        if: steps.check.outputs.skip != 'true'
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy/db
+          key: trivy-db-${{ steps.day.outputs.date }}
+          restore-keys: trivy-db-
+
+      # The digest that was pushed, not a rebuild, once per platform. Trivy
+      # pulls it from ECR with the login above, through the runner's Docker
+      # config mounted read-only.
+      - name: trivy
+        if: steps.check.outputs.skip != 'true'
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          mkdir -p ~/.cache/trivy
+          trivy() {
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -e DOCKER_CONFIG=/docker -v "$HOME/.docker:/docker:ro" \
+              -v "$HOME/.cache/trivy:/cache" \
+              "$TRIVY_IMAGE" image --cache-dir /cache --image-src remote "$@"
+          }
+          trivy --download-db-only
+          for platform in linux/amd64 linux/arm64; do
+            echo "::group::$platform: HIGH and CRITICAL, for the record"
+            trivy --skip-db-update --platform "$platform" --severity HIGH,CRITICAL --exit-code 0 "$REF"
+            echo "::endgroup::"
+            # The gate: a CRITICAL with a fix available fails the release, and
+            # the image stays unsigned.
+            trivy --skip-db-update --platform "$platform" --severity CRITICAL --ignore-unfixed --exit-code 1 "$REF"
+          done
+
+      # Keyless: the certificate names this workflow on main, through GitHub's
+      # OIDC token. On the first run, check with `cosign tree` and the ECR
+      # console whether the signature is a tag (sha256-<digest>.sig), which
+      # would count towards images_kept, or an untagged referrer.
+      - name: sign
+        if: steps.check.outputs.skip != 'true'
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: cosign sign --yes "$REF"
+
+  # bump: Phase 6 step 2.
