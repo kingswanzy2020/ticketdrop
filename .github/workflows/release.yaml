@@ -3,6 +3,8 @@ name: release
 # Builds, pushes, scans and signs the image of every service a push to main
 # changed, tagged with the full commit SHA. A manual run builds all nine; a
 # service whose tag is already in ECR and signed is skipped, so that is cheap.
+# Then bump moves those services' EKS tags in ticketdrop-gitops, through a PR
+# that merges itself once its ci-ok passes.
 on:
   push:
     branches: [main]
@@ -24,6 +26,7 @@ env:
   # cosign-installer would otherwise install its own default, one behind.
   COSIGN_VERSION: v3.1.6
   OIDC_ISSUER: https://token.actions.githubusercontent.com
+  GITOPS_REPO: kingswanzy2020/ticketdrop-gitops
 
 jobs:
   changes:
@@ -199,4 +202,154 @@ jobs:
           REF: ${{ steps.image.outputs.ref }}
         run: cosign sign --yes "$REF"
 
-  # bump: Phase 6 step 2.
+  # Runs only if every image job passed, so a release is bumped whole or not at
+  # all. No cluster credential: the change reaches EKS through Git and Argo CD.
+  bump:
+    needs: [changes, image]
+    runs-on: ubuntu-24.04
+    # Most of it is waiting for the GitOps repo's ci-ok, whose kind job can
+    # take up to 30 minutes.
+    timeout-minutes: 60
+    # Holds the App's private key; only main may use it. This job assumes no
+    # AWS role, so the OIDC subject the environment brings does not matter.
+    environment: gitops-bump
+    # One bump at a time. The ruleset wants a PR branch up to date with main, so
+    # a second PR opened beside the first would fall behind when it merged.
+    # GitHub keeps one waiting run per group: a third arrival cancels the one
+    # waiting, and that one has to be rerun.
+    concurrency:
+      group: gitops-bump
+      cancel-in-progress: false
+    # The GITHUB_TOKEN is not used: every call goes out with the App's token.
+    permissions: {}
+    env:
+      SERVICES: ${{ needs.changes.outputs.services }}
+    steps:
+      # The app repo with its history, to tell whether a tag is older than this
+      # commit (below).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+
+      # An installation token for ticketdrop-gitops only, with the App's
+      # permissions (contents and pull requests, read and write). A PR opened
+      # with it starts the GitOps CI; one opened with GITHUB_TOKEN would not.
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ticketdrop-gitops
+
+      # Credentials kept: this checkout is pushed from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.GITOPS_REPO }}
+          token: ${{ steps.token.outputs.token }}
+          path: gitops
+
+      - id: edit
+        working-directory: gitops
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: |
+          short=${GITHUB_SHA::7}
+          echo "branch=release/$short" >> "$GITHUB_OUTPUT"
+
+          bumped=()
+          for svc in $(jq -r '.[]' <<<"$SERVICES"); do
+            file=charts/service/values/eks/values-$svc.yaml
+            [[ -f $file ]] || { echo "::error::$file does not exist"; exit 1; }
+            current=$(yq '.image.tag' "$file")
+            # Never move a tag backwards: a rerun of an older release, after a
+            # newer one has merged, leaves the newer tag in place.
+            if [[ $current =~ ^[0-9a-f]{40}$ ]] && git -C ../app merge-base --is-ancestor "$GITHUB_SHA" "$current"; then
+              echo "$svc: already at $current, this release or newer"
+              continue
+            fi
+            TAG=$GITHUB_SHA yq -i '.image.tag = strenv(TAG)' "$file"
+            bumped+=("$svc")
+            echo "$svc: $current -> $GITHUB_SHA"
+          done
+
+          if [[ ${#bumped[@]} -eq 0 ]]; then
+            echo "Nothing to bump: every service is at $short or newer" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "services=${bumped[*]}" >> "$GITHUB_OUTPUT"
+
+          # Commits as the App's bot user, so the history says who made them.
+          uid=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${uid}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "release/$short"
+          git commit -qam "Release $short: ${bumped[*]}" \
+            -m "App commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          git diff HEAD~1 --stat
+
+      - id: pr
+        if: steps.edit.outputs.changed == 'true'
+        working-directory: gitops
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          BRANCH: ${{ steps.edit.outputs.branch }}
+          BUMPED: ${{ steps.edit.outputs.services }}
+        run: |
+          # A rerun finds the PR the first attempt opened.
+          read -r number state < <(gh pr list -R "$GITOPS_REPO" --head "$BRANCH" --state all \
+            --json number,state --jq 'first // {} | "\(.number // "") \(.state // "")"')
+          if [[ $state == MERGED ]]; then
+            echo "PR #$number already merged" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "number=$number" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git push --force -u origin "$BRANCH"
+          if [[ $state != OPEN ]]; then
+            body="Moves the EKS image tag of: $BUMPED
+
+          App commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA
+          Release run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            url=$(gh pr create -R "$GITOPS_REPO" --base main --head "$BRANCH" \
+              --title "Release ${GITHUB_SHA::7}: $BUMPED" --body "$body")
+            number=${url##*/}
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "GitOps PR: $GITHUB_SERVER_URL/$GITOPS_REPO/pull/$number" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Merges once ci-ok passes. The ruleset is unchanged and has no bypass.
+          gh pr merge "$number" -R "$GITOPS_REPO" --auto --merge
+
+      # Waits for the merge, so the next bump starts from the new main. A PR
+      # that falls behind main (someone merged meanwhile) is brought up to date;
+      # a failed ci-ok or a closed PR fails the job.
+      - name: wait for the merge
+        if: steps.edit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          while :; do
+            read -r state merge_state ci_ok < <(gh pr view "$NUMBER" -R "$GITOPS_REPO" \
+              --json state,mergeStateStatus,statusCheckRollup \
+              --jq '"\(.state) \(.mergeStateStatus) \([.statusCheckRollup[] | select(.name == "ci-ok") | .conclusion // "PENDING"] | first // "PENDING")"')
+            echo "$(date -u +%T) state=$state merge=$merge_state ci-ok=$ci_ok"
+            case $state in
+              MERGED) echo "PR #$NUMBER merged" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              CLOSED) echo "::error::PR #$NUMBER was closed without merging"; exit 1 ;;
+            esac
+            case $ci_ok in
+              FAILURE|CANCELLED|TIMED_OUT)
+                echo "::error::ci-ok on PR #$NUMBER: $ci_ok"; exit 1 ;;
+            esac
+            if [[ $merge_state == BEHIND ]]; then
+              gh pr update-branch "$NUMBER" -R "$GITOPS_REPO" || true
+            fi
+            sleep 20
+          done
