@@ -3401,8 +3401,8 @@ expected GithubWorkflowSHA to be "0000000000000000000000000000000000000000"</div
   <div class="step"><div class="head"><label><input type="checkbox" id="p6-s2"><h3>2. Bump the tag in the GitOps repo</h3></label></div><dl>
     <dt>Do</dt><dd><ul>
       <li>A GitHub App, under your account (Settings → Developer settings → GitHub Apps). Repository permissions: Contents and Pull requests, read and write; Metadata read comes with them. No webhook. Install it on <code>ticketdrop-gitops</code> only.</li>
-      <li>In <code>ticketdrop</code>: an environment <code>gitops-bump</code> limited to <code>main</code>, holding the App's private key as the secret <code>GITOPS_APP_PRIVATE_KEY</code>. Add the App's ID as an Actions variable, <code>GITOPS_APP_ID</code>.</li>
-      <li>In <code>ticketdrop-gitops</code>'s settings, turn on Allow auto-merge. Leave <code>protect-infra-main</code> as it is, with no bypass.</li>
+      <li>In <code>ticketdrop</code>: an environment <code>gitops-bump</code> limited to <code>main</code>, holding the App's private key as the secret <code>GITOPS_APP_PRIVATE_KEY</code>. Add the App's Client ID (on its settings page, starting <code>Iv</code>) as an Actions variable, <code>GITOPS_APP_CLIENT_ID</code>: <code>create-github-app-token</code> v3 takes <code>client-id</code> and has deprecated <code>app-id</code>.</li>
+      <li>In <code>ticketdrop-gitops</code>'s settings, turn on Allow auto-merge, and Automatically delete head branches so each merged <code>release/&lt;short sha&gt;</code> goes. Leave <code>protect-infra-main</code> as it is, with no bypass.</li>
       <li>Nine new files, <code>ticketdrop-gitops/charts/service/values/eks/values-&lt;svc&gt;.yaml</code>. For now each holds only <code>image.tag</code>, set to the SHA from step 1. Step 4 fills in the rest.</li>
       <li>In <code>ticketdrop/.github/workflows/release.yaml</code>, a <code>bump</code> job that runs after every <code>image</code> job has passed:
         <ul>
@@ -3441,7 +3441,7 @@ gh api repos/kingswanzy2020/ticketdrop-gitops/rulesets/27520269 --jq '{name, byp
 gh api repos/kingswanzy2020/ticketdrop-gitops --jq '{allow_auto_merge}'</code></pre></div>
       <div class="expect"><b>Expect</b>changes ✓   image (orders) ✓   bump ✓
 "title": "orders: &lt;sha&gt;" (or however you name it)
-"author": "app/&lt;app-name&gt;", "mergedBy": "&lt;app-name&gt;[bot]"
+"author": "app/&lt;app-name&gt;", "mergedBy": "app/&lt;app-name&gt;"
 "files": ["charts/service/values/eks/values-orders.yaml"]
 ci-ok   pass
 -  tag: &lt;old sha&gt;
