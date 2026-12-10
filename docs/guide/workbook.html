@@ -3498,6 +3498,13 @@ ci-ok   pass
           <li>8000 is the instance manager in each Postgres pod. The operator reads each pod's status and health there, and which pod is primary. It can't work without it.</li>
           <li>5432 is Postgres itself, allowed as in CloudNativePG's documented access. Remove it, and the Cluster still reporting healthy shows it isn't needed.</li>
         </ul></li>
+      <li>The passwords go one way: Secrets Manager is the source, and the Secrets in <code>data</code> are copies of it.
+        <ol>
+          <li>Terraform (<code>terraform/live/cluster/secrets.tf</code>) makes a 32-character password for each service with an ephemeral <code>random_password</code>. It writes <code>{"username": "&lt;svc&gt;", "password": "..."}</code> to <code>ticketdrop/&lt;svc&gt;/db</code> through <code>secret_string_wo</code>, so the password is never in a plan or in state (decision 77).</li>
+          <li>External Secrets reads each one and creates the Secret <code>pg-&lt;svc&gt;</code> in <code>data</code>. The name comes from <code>spec.target.name</code> in each ExternalSecret; all six are in <code>platform/postgres/eks/external-secrets.yaml</code>, split by <code>---</code>.</li>
+          <li>CloudNativePG reads <code>pg-catalog</code> at initdb (<code>bootstrap.initdb.secret</code> in <code>cluster.yaml</code>) and the other five for their DatabaseRoles (<code>roles.yaml</code>). The names have to match.</li>
+        </ol>
+        Nothing goes back from Kubernetes to Secrets Manager, which is why PushSecret is off. To change a password, raise <code>secret_string_wo_version</code> and apply. External Secrets fetches the new value within its <code>refreshInterval</code> (1h), and the <code>cnpg.io/reload</code> label has CloudNativePG apply it.</li>
     </ul></dd>
     <dt>Watch for</dt><dd><ul>
       <li>Strict mode (decision 74). The driver's controller needs DNS, the API, the Pod Identity agent and EC2 on 443. Its node pods normally read their zone from IMDS, but IMDSv2's single hop keeps pods away from it, so they fall back to the Kubernetes API: allow that too.</li>
