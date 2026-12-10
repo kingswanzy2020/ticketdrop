@@ -3491,6 +3491,14 @@ ci-ok   pass
         <li><code>scripts/lib.sh</code> and <code>scripts/validate.sh</code>: the two new chart versions.</li>
       </ul></dd>
     <dt>Why</dt><dd>Postgres needs a disk that outlives its pod, and passwords. Terraform wrote the passwords to Secrets Manager in Phase 4 (decision 77), and nothing has read them yet. After this step nothing writes a password to Git or to your laptop: Docker Desktop keeps <code>db-secrets.sh</code>, and EKS doesn't use it.</dd>
+    <dt>How it fits</dt><dd><ul>
+      <li>Two apps, like the Deployment controller and a Deployment. <code>cnpg</code> (wave 2, <code>cnpg-system</code>) is the operator: its CRDs and its controller, and no database. <code>postgres</code> (wave 4, <code>data</code>) is what you ask for: the <code>Cluster</code> <code>pg</code>, its roles and its databases. The operator reads it, then makes and keeps the pod <code>pg-1</code> and its volume. Postgres isn't installed apart from that.</li>
+      <li>The operator manages that pod over the network, so strict mode needs both ends: the operator's way out (<code>operator-to-postgres</code> in <code>platform/eks/cnpg.yaml</code>) and Postgres letting it in (the <code>postgres</code> policy in <code>platform/eks/data.yaml</code>).
+        <ul>
+          <li>8000 is the instance manager in each Postgres pod. The operator reads each pod's status and health there, and which pod is primary. It can't work without it.</li>
+          <li>5432 is Postgres itself, allowed as in CloudNativePG's documented access. Remove it, and the Cluster still reporting healthy shows it isn't needed.</li>
+        </ul></li>
+    </ul></dd>
     <dt>Watch for</dt><dd><ul>
       <li>Strict mode (decision 74). The driver's controller needs DNS, the API, the Pod Identity agent and EC2 on 443. Its node pods normally read their zone from IMDS, but IMDSv2's single hop keeps pods away from it, so they fall back to the Kubernetes API: allow that too.</li>
       <li>The API server calls External Secrets' webhook, under the same rule as the other webhooks: any address in the private subnets (decision 80).</li>
