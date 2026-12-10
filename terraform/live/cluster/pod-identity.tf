@@ -95,3 +95,63 @@ resource "aws_eks_pod_identity_association" "pod" {
   service_account = each.key
   role_arn        = aws_iam_role.pod[each.key].arn
 }
+
+# Two controllers Argo CD installs for Postgres on EKS (Phase 6 step 3), each
+# with a role of its own, handed out the same way:
+#
+#   controller           namespace/service account                may
+#   aws-ebs-csi-driver   kube-system/ebs-csi-controller-sa         make, attach and delete EBS volumes
+#   external-secrets     external-secrets/external-secrets         read the six database secrets
+#
+# The EBS CSI driver gets AWS's managed policy, which the driver's own docs
+# name. Its volumes are encrypted with the account's aws/ebs key, which EBS
+# uses on the driver's behalf, so no KMS permission is added.
+resource "aws_iam_role" "ebs_csi" {
+  name               = "ticketdrop-ebs-csi"
+  description        = "EKS Pod Identity: kube-system/ebs-csi-controller-sa"
+  assume_role_policy = data.aws_iam_policy_document.pod_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "ebs_csi" {
+  role       = aws_iam_role.ebs_csi.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
+resource "aws_eks_pod_identity_association" "ebs_csi" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = "kube-system"
+  service_account = "ebs-csi-controller-sa"
+  role_arn        = aws_iam_role.ebs_csi.arn
+}
+
+# External Secrets copies the six database secrets into the cluster
+# (DECISIONS 83): pg-<svc> in data for CloudNativePG, and <svc>-db in
+# ticketdrop for the services. One role reads all six and nothing else. The
+# secrets use the AWS-managed key (aws/secretsmanager), which Secrets Manager
+# uses on the caller's behalf, so no KMS permission is added.
+data "aws_iam_policy_document" "external_secrets" {
+  statement {
+    sid       = "ReadDatabaseSecrets"
+    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+    resources = [for s in aws_secretsmanager_secret.db : s.arn]
+  }
+}
+
+resource "aws_iam_role" "external_secrets" {
+  name               = "ticketdrop-external-secrets"
+  description        = "EKS Pod Identity: external-secrets/external-secrets"
+  assume_role_policy = data.aws_iam_policy_document.pod_trust.json
+}
+
+resource "aws_iam_role_policy" "external_secrets" {
+  name   = "external-secrets"
+  role   = aws_iam_role.external_secrets.id
+  policy = data.aws_iam_policy_document.external_secrets.json
+}
+
+resource "aws_eks_pod_identity_association" "external_secrets" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = "external-secrets"
+  service_account = "external-secrets"
+  role_arn        = aws_iam_role.external_secrets.arn
+}
