@@ -1,6 +1,7 @@
 // Command orders owns the order lifecycle. It accepts an order over HTTP once
 // inventory has held its tickets, publishes order.created through its outbox,
-// and closes the order when ticket.issued or payment.failed comes back.
+// and closes the order when ticket.issued, payment.failed or hold.expired
+// comes back.
 package main
 
 import (
