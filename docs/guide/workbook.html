@@ -3288,6 +3288,17 @@ no smoke, a-smoke, aaaa-smoke or _acme-challenge records</div>
     </tbody>
   </table></div>
 
+  <div class="prose">
+    <h3>From a merge to a running pod</h3>
+    <p>The two workflows in <code>ticketdrop</code> have different jobs. <code>ci</code> runs on every PR and every push to <code>main</code>. It builds each image only to test and scan it, and never pushes to ECR. <code>release</code> runs on a push to <code>main</code>, such as a merge, and is the only workflow that pushes:</p>
+    <ol>
+      <li><code>changes</code> lists the services the commit touched.</li>
+      <li><code>image</code>, once per service, builds amd64 and arm64 and pushes the result to ECR tagged with the full commit SHA. It then scans that pushed image with Trivy and signs it with cosign (step 1).</li>
+      <li><code>bump</code> starts only when every <code>image</code> job has passed. No image is handed on: the image stays in ECR. The "bot" is the GitHub App's token, which <code>bump</code> uses to write the SHA into each service's <code>values/eks/values-&lt;svc&gt;.yaml</code> in <code>ticketdrop-gitops</code>. It opens a PR as the App, and the PR merges itself once the GitOps <code>ci-ok</code> passes (step 2).</li>
+      <li>From step 4, Argo CD sees the new tag on the GitOps <code>main</code> and has EKS pull that image from ECR.</li>
+    </ol>
+  </div>
+
   <div class="step"><div class="head"><label><input type="checkbox" id="p6-s1"><h3>1. The release workflow</h3></label></div><dl>
     <dt>Do</dt><dd><ul>
       <li><code>ticketdrop/.github/workflows/release.yaml</code>. It runs on a push to <code>main</code>, and on <code>workflow_dispatch</code> with an input that builds all nine.</li>
