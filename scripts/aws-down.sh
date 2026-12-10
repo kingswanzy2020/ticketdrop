@@ -34,9 +34,9 @@ if [[ $arn != *:assumed-role/AWSReservedSSO_AdministratorAccess_* ]]; then
 fi
 
 # Argo CD first, while the cluster it runs in is still there. Deleting the root
-# app deletes what it made. Before that, below, the routes' DNS records, the NLB
-# and Karpenter's nodes are removed and waited for, in that order, while the
-# controllers that made them still run.
+# app deletes what it made. Before that, below, Postgres's volume, the routes'
+# DNS records, the NLB and Karpenter's nodes are removed and waited for, in that
+# order, while the controllers that made them still run.
 tfb init -input=false "${color[@]}"
 # Counted from state pull, because state list fails before the first apply. A
 # state that cannot be read stops the script here.
@@ -49,7 +49,7 @@ if [ "${count:-0}" -gt 0 ]; then
       echo "aws-down: if your address has changed, run make aws-up first, then this again." >&2
       exit 2
     fi
-    # Three controllers make things in AWS that Terraform never knew about, and
+    # Four controllers make things in AWS that Terraform never knew about, and
     # only a running controller removes them. So before root goes, each app
     # that uses them is deleted and its things waited for, with the controllers
     # still up. First, stop root putting those apps back.
@@ -57,7 +57,22 @@ if [ "${count:-0}" -gt 0 ]; then
       k patch application/root -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
     fi
 
-    # 1. The routes, so external-dns (policy sync) deletes their records: an
+    # 1. Postgres, so the EBS CSI driver deletes its volume. Deleting the app
+    # deletes the Cluster, CloudNativePG deletes its claim, and the volume's
+    # reclaim policy is Delete; a PersistentVolume goes only once the driver has
+    # deleted the EBS volume behind it. A volume left behind blocks nothing but
+    # bills, so a timeout warns with the volume IDs and carries on.
+    if k get application/postgres -n argocd >/dev/null 2>&1; then
+      k delete application/postgres -n argocd --wait=false
+      # kubectl wait fails on an empty list, so only when there is one.
+      if [ -n "$(k get pv -o name)" ] &&
+        ! k wait pv --all --for=delete --timeout=10m; then
+        echo "aws-down: these EBS volumes were not deleted; delete them by hand once the cluster is gone:" >&2
+        k get pv -o jsonpath='{range .items[*]}aws-down:   {.spec.csi.volumeHandle}{"\n"}{end}' >&2 || true
+      fi
+    fi
+
+    # 2. The routes, so external-dns (policy sync) deletes their records: an
     # alias A record and its TXT owner record per hostname (DECISIONS 82).
     # Done when no TXT record in the zone names this cluster as its owner.
     if k get application/front-door -n argocd >/dev/null 2>&1; then
@@ -86,7 +101,7 @@ if [ "${count:-0}" -gt 0 ]; then
       fi
     fi
 
-    # 2. Traefik's Service, so the load balancer controller deletes the NLB, its
+    # 3. Traefik's Service, so the load balancer controller deletes the NLB, its
     # target groups and its security groups. The Service keeps its finalizer
     # until they are gone, and an NLB left behind would bill and stop the VPC's
     # destroy, so this one stops the script.
@@ -98,7 +113,7 @@ if [ "${count:-0}" -gt 0 ]; then
       fi
     fi
 
-    # 3. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
+    # 4. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
     # EC2NodeClass; waiting for every NodeClaim to go means Karpenter has
     # terminated the instances and deleted the instance profile it made for
     # the node role, which would otherwise stop the node role's destroy.
