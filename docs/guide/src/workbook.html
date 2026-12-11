@@ -259,6 +259,7 @@ NAME                    STATUS   ROLES           AGE   VERSION
 desktop-control-plane   Ready    control-plane   ...   v1.36.4</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing to keep from this step. If it fails, capture the error before you fix it.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s2" checked><h3>2. Namespaces and their rules</h3></label></div><dl>
@@ -278,6 +279,7 @@ kubectl run test --image=nginx -n ticketdrop</code></pre></div>
       <div class="expect"><b>Expect</b>Error from server (Forbidden): pods "test" is forbidden: violates PodSecurity "restricted:latest": ...</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><code>02-restricted-rejects-root-pod.txt</code>: the <code>kubectl run</code> command and the whole Pod Security rejection message.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s3" checked><h3>3. Get the images into the cluster</h3></label></div><dl>
@@ -300,6 +302,7 @@ done
 kubectl rollout restart deploy -n ticketdrop</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing to keep from this step. If it fails, capture the error before you fix it.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s4" checked><h3>4. The emulator</h3></label></div><dl>
@@ -324,6 +327,7 @@ kill $pf</code></pre></div>
       <div class="expect"><b>Expect</b>ten QueueUrls: five &lt;service&gt;-events, each with its &lt;service&gt;-events-dlq</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><code>04-goaws-ten-queues.txt</code>: the <code>list-queues</code> output with all ten queue URLs.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s5" checked><h3>5. Postgres, run by an operator</h3></label></div><dl>
@@ -369,6 +373,7 @@ rm ~/.pgpass-td; kill $pf</code></pre></div>
       <li><code>05-postgres-cluster-healthy.txt</code>: the operator's status for your cluster, showing it healthy.</li>
       <li><code>05-psql-own-database-only.txt</code>: both attempts in one capture, the connection that works and the one that is refused, with its error. Check that no password or full <code>DATABASE_URL</code> is in it.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s5">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s6" checked><h3>6. The chart: one service, done properly</h3></label></div><dl>
@@ -407,6 +412,7 @@ kubectl delete -n ticketdrop "$POD"</code></pre></div>
       <li><code>06-helm-lint-clean.txt</code>: the <code>helm lint</code> output.</li>
       <li><span class="once">Only now</span> <code>06-orders-shutdown-in-order.txt</code>: the pod's log from the delete to the exit, showing the shutdown steps in order and exit code 0. The log goes with the pod, so start <code>kubectl logs -f</code> in a second terminal before you delete it.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s6">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s7" checked><h3>7. The other eight, and staying up</h3></label></div><dl>
@@ -448,6 +454,7 @@ kubectl port-forward -n ticketdrop svc/web 18092:8080</code></pre></div>
       <li><code>07-scheduler-one-leader.txt</code>: <code>scheduler_leader</code> from both scheduler pods, one reporting 1 and the other 0.</li>
       <li><code>07-order-ticketed-shopfront.png</code>: the shopfront in a browser, on an order that ended <code>ticketed</code>.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s7">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s8" checked><h3>8. The front door</h3></label></div><dl>
@@ -476,6 +483,7 @@ curl -i http://localhost:8088/v1/healthz</code></pre></div>
       <li><code>08-shopfront-through-gateway.png</code>: the shopfront in a browser with the address bar visible, so the Traefik port shows.</li>
       <li><code>08-routes-through-gateway.txt</code>: both <code>curl -i</code> calls with their status lines: the JSON 404 from inventory, and the 404 for <code>/v1/healthz</code>.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s8">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s9" checked><h3>9. Who may talk to whom</h3></label></div><dl>
@@ -520,6 +528,7 @@ cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=50</code></pre></div>
       <li><span class="once">Only now</span> <code>09-networkpolicy-enforcement-test.txt</code>: your first test of whether Docker Desktop enforces NetworkPolicy at all, whichever way it comes out. It settles an open question, and if the answer is no it is the reason behind a decision.</li>
       <li><code>09-test-pod-blocked-orders-allowed.txt</code>: the test pod failing to reach Postgres, and an order still ending <code>ticketed</code> with the policies in place.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s9">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="s10" checked><h3>10. Scale on the queue</h3></label></div><dl>
@@ -548,6 +557,7 @@ cd "$TD" &amp;&amp; make drop-check TARGET=cluster ORDERS=600</code></pre></div>
       <li><span class="once">Only now</span> <code>10-fulfillment-scaled-up.png</code>: one screenshot at the peak, with the pod list and the queue depth side by side.</li>
       <li>Two timings, written into <code>docs/PROOF.md</code> with this run: orders placed to first fulfillment pod Ready, and queue empty to zero pods.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#s10">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 </section>
 
@@ -820,6 +830,7 @@ gh api repos/$R/rulesets --jq '.[] | "\(.id) \(.name) \(.enforcement)"'</code></
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>00-phase-2-merged.txt</code> and <code>00-actions-settings.txt</code>: saved 18 November.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s0">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s1" checked><h3>1. The workflow skeleton</h3></label></div><dl>
@@ -850,6 +861,7 @@ done</code></pre></div>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>01-actions-pinned.txt</code> and <code>01-actionlint-clean.txt</code> (saved).</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s2" checked><h3>2. Change detection</h3></label></div><dl>
@@ -892,6 +904,7 @@ $s origin/main HEAD</code></pre></div>
       <li><code>02-changes-local.txt</code>: every case above.</li>
       <li><span class="once">Only now</span> <code>02-changes-first-pr-run.txt</code> and <code>02-first-pr-checks.png</code>: the first run's log, and its checks list. There is only one first run, and logs expire after 90 days.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s3" checked><h3>3. Go checks</h3></label></div><dl>
@@ -919,6 +932,7 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...</code></pre></div>
       <li><code>03-go-checks-local.txt</code>: all four checks passing on <code>phase-3-ci</code>.</li>
       <li><code>fail-3-go-checks-on-main.txt</code>: the same checks on <code>main</code>, as it was before the fixes: golangci-lint's 21 issues, govulncheck's 15 vulnerabilities on Go 1.27.1, and v1.1.4's panic. These can be reproduced from <code>main</code> until it changes, so take them before you merge.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s4" checked><h3>4. Build matrix and Trivy gate</h3></label></div><dl>
@@ -957,6 +971,7 @@ rm -rf $W</code></pre></div>
       <li><code>04-build-scan-local.txt</code>: one service built, scanned and built for both platforms on your laptop.</li>
       <li>The CI side is in <code>02-changes-first-pr-run.txt</code>, the same run.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s5" checked><h3>5. The ci-ok job</h3></label></div><dl>
@@ -980,6 +995,7 @@ gh api repos/kingswanzy2020/ticketdrop/rulesets/&lt;id&gt; \
   --jq '.rules[] | select(.type=="required_status_checks") | .parameters.required_status_checks'</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>05-ci-ok-green.txt</code> and <code>05-ci-ok-source-github-actions.txt</code> (saved). <code>05-ci-ok-green.png</code> is yours: PR #4's checks, from its page.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s5">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s6" checked><h3>6. Proof PRs (the exit check)</h3></label></div><dl>
@@ -1032,6 +1048,7 @@ gh pr close &lt;branch&gt; --delete-branch</code></pre></div>
       <li>#8, notifications on <code>alpine:3.16.0</code>: Trivy found zlib CVE-2022-37434 (CRITICAL, fixed in 1.2.12-r2), build failed, ci-ok failed, <code>BLOCKED</code>.</li>
       <li>#5 and #6 are closed. #7 and #8 are left open for your screenshots; close them afterwards.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s6">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s7" checked><h3>7. GitOps repo: lint and schemas</h3></label></div><dl>
@@ -1064,6 +1081,7 @@ helm repo update
 scripts/validate.sh</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>07-validate-helm-lint-kubeconform.txt</code>, <code>fail-7-kubeconform-misspelled-field.txt</code>, <code>fail-7-shellcheck-lib-alone.txt</code> (saved).</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s7">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s8" checked><h3>8. GitOps repo: kind install test</h3></label></div><dl>
@@ -1100,6 +1118,7 @@ gh run view &lt;id&gt; -R kingswanzy2020/ticketdrop-gitops --log-failed</code></
       <li><span class="once">Only now</span> <code>fail-8-chart-blocks-merge.png</code>, while that PR is open.</li>
     </ul></dd>
     <dt>Done</dt><dd>cloud-provider-kind gives Traefik its address and a port-forward loop gives <code>check.sh</code> its <code>localhost:8088</code>, so the scripts run unchanged. Third run: everything Available in 99 s, 16 of 16 checks, NetworkPolicy blocked from <code>ticketdrop</code> and open from <code>default</code>, the job in 3 min 27 s (DECISIONS 67). Proof PR: GitOps #2 sets orders' <code>DATABASE_MAX_CONNS</code> to <code>"10x"</code>. It lints and validates, orders goes into <code>CrashLoopBackOff</code> ("is not an integer"), the kind job fails and the PR is <code>BLOCKED</code>. <code>rebuild.sh</code> also reported payments, scheduler and web as timed out although they were up (TROUBLESHOOTING 20).</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s8">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p3-s9" checked><h3>9. Record it</h3></label></div><dl>
@@ -1121,6 +1140,7 @@ grep -c '^## ' docs/DECISIONS.md docs/TROUBLESHOOTING.md
 for f in docs/evidence/phase-3/*; do grep -rqF "$(basename "$f")" docs/*.md || echo "not linked: $f"; done</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing new.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p3-s9">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 </section>
 
@@ -1375,6 +1395,7 @@ aws iam delete-access-key --user-name &lt;user&gt; --access-key-id &lt;AKIA...&g
       <li><code>01-budget-and-identity.txt</code>, <code>01-dns-delegation.txt</code>.</li>
     </ul></dd>
     <dt>Costs</dt><dd>The zone, $0.50 a month. It stays.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s2"><h3>2. The orphan check, written now</h3></label></div><dl>
@@ -1393,6 +1414,7 @@ ALL_REGIONS=1 make orphan-check</code></pre></div>
 exit 0</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-orphan-check-baseline.txt</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s3"><h3>3. State bucket (<code>terraform/bootstrap</code>)</h3></label></div><dl>
@@ -1432,6 +1454,7 @@ terraform init -migrate-state</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>03-bootstrap-apply.txt</code>.</li></ul></dd>
     <dt>Costs</dt><dd>Cents.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s4"><h3>4. <code>live/foundation</code>: identity, registry, DNS, budget</h3></label></div><dl>
@@ -1511,6 +1534,7 @@ gh run view "$id" --log | grep -B2 -A4 'AssumeRoleWithWebIdentity'</code></pre><
       <li><span class="once">Only now</span> <code>fail-4-apply-role-refused-on-pr.txt</code>: the refused <code>AssumeRoleWithWebIdentity</code> from that PR's run.</li>
     </ul></dd>
     <dt>Costs</dt><dd>ECR storage, $0.10 per GB-month, kept small by the lifecycle rule. The rest is free.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s5"><h3>5. Plan on PR, and apply on merge for <code>foundation</code></h3></label></div><dl>
@@ -1565,6 +1589,7 @@ gh run view "$id" --log | grep -E 'Apply complete|No changes'</code></pre></div>
       <li><span class="once">Only now</span> <code>05-plan-on-pr.png</code>, while the PR is open.</li>
       <li><code>05-apply-on-merge.txt</code>.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s5">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s6"><h3>6. <code>live/cluster</code>: the network</h3></label></div><dl>
@@ -1603,6 +1628,7 @@ plan exit 0</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>06-network-plan.txt</code>.</li></ul></dd>
     <dt>Costs</dt><dd>The NAT gateway, about $0.045 an hour plus $0.045 per GB; its Elastic IP and any public IPv4 address, $0.005 an hour each. To stop: <code>terraform destroy</code>, then the orphan check.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s6">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s7"><h3>7. <code>live/cluster</code>: EKS</h3></label></div><dl>
@@ -1740,6 +1766,7 @@ kubectl delete namespace np-test</code></pre></div>
       <li><span class="once">Only now</span> <code>07-new-pod-window-standard.txt</code> and <code>07-new-pod-window-strict.txt</code>: they need the cluster up.</li>
     </ul></dd>
     <dt>Costs</dt><dd>The control plane, $0.10 an hour ($0.60 on an extended-support version, so stay on 1.35 or later); two <code>t4g.medium</code> nodes, about $0.034 an hour each; their gp3 volumes; the KMS key, about $1 a month prorated; logs, $0.50 per GB. To stop: destroy, then the orphan check.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s7">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s8"><h3>8. <code>live/cluster</code>: messaging, secrets and pod roles</h3></label></div><dl>
@@ -1825,6 +1852,7 @@ notifications-events: order.failed order.ticketed</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>08-fanout-by-event-type.txt</code>.</li></ul></dd>
     <dt>Costs</dt><dd>SNS and SQS at free-tier scale. Secrets, $0.40 per secret-month prorated, and gone at destroy with a recovery window of 0.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s8">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p4-s9"><h3>9. <code>make aws-up</code>, <code>make aws-down</code>, and the cluster plan in CI</h3></label></div><dl>
@@ -1880,6 +1908,7 @@ aws ce get-cost-and-usage --granularity DAILY --metrics UnblendedCost \
       <li><code>09-plan-cluster-ci.txt</code>, from the PR's run.</li>
       <li><span class="once">Only now</span> <code>09-session-cost.txt</code>, the next day, from Cost Explorer.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p4-s9">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <p class="muted prose">Every capture starts with <code>date</code> and goes in <code>docs/evidence/phase-4/</code>.</p>
 </section>
@@ -2011,6 +2040,7 @@ orphan-check: nothing billable found</div>
       <li><code>01-down-with-argocd.txt</code>: the first teardown with Argo CD in it.</li>
       <li><code>fail-1-&lt;what&gt;.txt</code> if the install fails: that failure can't be taken later.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p5-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s2"><h3>2. The repo layout and sync waves</h3></label></div><dl>
@@ -2107,6 +2137,7 @@ orphan-check: nothing billable found</div>
       <li><code>02-down-with-platform.txt</code>: the first teardown with the apps in it, and the first run of the fixed <code>aws-down</code> (TROUBLESHOOTING 26).</li>
       <li><code>fail-2-&lt;what&gt;.txt</code> for each ordering failure: it can't be taken later.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p5-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s3"><h3>3. Karpenter</h3></label></div><dl>
@@ -2237,6 +2268,7 @@ orphan-check: nothing billable found</div>
       <li><code>03-down-with-karpenter.txt</code>: the first teardown that removes Karpenter's nodes first.</li>
       <li><code>fail-3-&lt;what&gt;.txt</code> if a launch fails: it can't be taken later.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p5-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s4"><h3>4. The front door on AWS</h3></label></div><dl>
@@ -2453,6 +2485,7 @@ and no "aws-down:" warnings</div>
       <li><code>04-down-with-front-door.txt</code>: the first teardown that removes records and an NLB, and the first with a Karpenter node still running.</li>
       <li><span class="once">Only now</span> <code>fail-4-&lt;what&gt;.txt</code> for each failure: it can't be taken later.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p5-s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p5-s5"><h3>5. Teardown through Argo CD, and the exit run</h3></label></div><dl>
@@ -2598,6 +2631,7 @@ no smoke, a-smoke, aaaa-smoke or _acme-challenge records</div>
       <li><code>05-down-orphan-check-empty.txt</code>.</li>
       <li><span class="once">Only now</span> <code>fail-5-&lt;what&gt;.txt</code> for each failure: it can't be taken later.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p5-s5">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> after <code>make aws-up</code>, with no <code>kubectl apply</code> by hand, everything is Synced and Healthy. A test route gets DNS and a valid certificate. Karpenter adds a node for a pending pod and removes it afterwards.</p></div>
 </section>
@@ -2776,6 +2810,7 @@ expected GithubWorkflowSHA to be "0000000000000000000000000000000000000000"</div
       <li><code>01-cosign-verify.txt</code>.</li>
       <li><code>fail-6-&lt;what&gt;.txt</code> for each failure on the way.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p6-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p6-s2"><h3>2. Bump the tag in the GitOps repo</h3></label></div><dl>
@@ -2833,6 +2868,7 @@ ci-ok   pass
       <li><code>02-tag-bump-pr.txt</code>.</li>
       <li><code>02-app-installation.png</code>: the App's installation page, showing only <code>ticketdrop-gitops</code> and its permissions.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p6-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p6-s3"><h3>3. Postgres on EKS, with its passwords from Secrets Manager</h3></label></div><dl>
@@ -2949,6 +2985,7 @@ and no "aws-down:" warnings</div>
       <li><span class="once">Only now</span> <code>03-down.txt</code>: the first teardown that waits for a Postgres volume.</li>
       <li><span class="once">Only now</span> <code>fail-6-&lt;what&gt;.txt</code> for each failure.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p6-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p6-s4"><h3>4. The nine services on EKS</h3></label></div><dl>
@@ -3102,6 +3139,7 @@ and no "aws-down:" warnings</div>
       <li><span class="once">Only now</span> <code>04-down.txt</code>: the first teardown that waits for services, a volume and a running Karpenter node.</li>
       <li><span class="once">Only now</span> <code>fail-6-&lt;what&gt;.txt</code> for each failure.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p6-s4-in-depth">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 
   <div class="step"><div class="head"><label><input type="checkbox" id="p6-s5"><h3>5. Live, the one-line change, and the exit run</h3></label></div><dl>
@@ -3262,6 +3300,7 @@ kahmedt.com.   SOA</div>
       <li><span class="once">Only now</span> <code>05-down.txt</code>.</li>
       <li><span class="once">Only now</span> <code>fail-6-&lt;what&gt;.txt</code> for each failure.</li>
     </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p6-s5">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> a one-line change reaches EKS with nobody running <code>kubectl</code>, the app is live over HTTPS on your domain, and no static AWS keys exist in GitHub or the cluster. The default IAM user's key, outside the project, is the one kept on purpose.</p></div>
 </section>
@@ -3286,6 +3325,7 @@ kill $pf</code></pre></div>
       <div class="expect"><b>Expect</b>one line per service, each up</div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-targets-up.png</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p7-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>
     <dt>Do</dt><dd>Grafana dashboards as ConfigMaps in git:
@@ -3306,6 +3346,7 @@ kubectl get secret &lt;release&gt;-grafana -n monitoring -o jsonpath='{.data.adm
 kubectl port-forward -n monitoring svc/&lt;release&gt;-grafana 3000:80</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-dashboards-after-rebuild.png</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p7-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s3"><h3>3. Alerts, each fired once on purpose</h3></label></div><dl>
     <dt>Do</dt><dd>PrometheusRules for a DLQ above 0 and for queue age above a limit, routed through Alertmanager. Then trigger each one: send a poison message, and pause fulfillment.</dd>
@@ -3333,6 +3374,7 @@ d=$(aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --ou
 aws sqs purge-queue --queue-url "$d"</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>03-dlq-alert-firing.png</code> and <code>03-queue-age-alert-firing.png</code>, taken while each is firing.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p7-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s4"><h3>4. Optional: follow one order</h3></label></div><dl>
     <dt>Do</dt><dd>An OpenTelemetry collector and Tempo. Claude adds tracing to <code>pkg/platform</code> first, because there is none yet.</dd>
@@ -3340,6 +3382,7 @@ aws sqs purge-queue --queue-url "$d"</code></pre></div>
       <p class="run-note">Commands come with the tracing work, once Claude has added it to <code>pkg/platform</code>.</p>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>04-one-order-trace.png</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p7-s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> each alert is triggered once on purpose and seen firing.</p></div>
 </section>
@@ -3365,6 +3408,7 @@ make demo-drop TARGET=&lt;eks target&gt; CUSTOMERS=1000 CAPACITY=1000
 kubectl get nodes -L karpenter.sh/capacity-type --no-headers | awk '{print $NF}' | sort | uniq -c</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-drop-numbers.txt</code> plus dashboard screenshots.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p8-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s2"><h3>2. Kill a node, and simulate a Spot interruption</h3></label></div><dl>
     <dt>Do</dt><dd>Terminate one worker mid-drop. Then send a Spot interruption, for example with AWS FIS, and watch Karpenter drain and replace the node.</dd>
@@ -3386,6 +3430,7 @@ aws fis start-experiment --experiment-template-id &lt;id&gt;
 aws fis get-experiment --id &lt;experiment id&gt; --query experiment.state</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>02-node-kill.txt</code>, <code>02-spot-interruption.txt</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p8-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s3"><h3>3. Poison message, bad release, Postgres failover</h3></label></div><dl>
     <dt>Do</dt><dd>
@@ -3422,6 +3467,7 @@ kubectl delete pod -n data -l cnpg.io/instanceRole=primary --wait=false
 kubectl get cluster pg -n data</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> one file per drill: <code>03-poison.txt</code>, <code>03-bad-release-rollback.txt</code>, <code>03-pg-failover.txt</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p8-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> numbers and screenshots for each drill.</p></div>
 </section>
@@ -3462,6 +3508,7 @@ time make drop-check TARGET=&lt;eks target&gt;
 date -u</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-rebuild-timed.txt</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p9-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p9-s2"><h3>2. The write-up</h3></label></div><dl>
     <dt>Do</dt><dd>Yours, written at the end from DECISIONS, TROUBLESHOOTING, PROOF and your journal.</dd>
@@ -3472,6 +3519,7 @@ cd "$TD"
 for f in docs/evidence/phase-*/*; do grep -rqF "$(basename "$f")" docs/*.md || echo "not linked: $f"; done</code></pre></div>
     </dd>
     <dt class="cap">Capture</dt><dd class="cap none">Nothing new.</dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p9-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
 </section>
 </details>
