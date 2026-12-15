@@ -1,0 +1,76 @@
+Fri Dec 11 01:18:12 PM KST 2026
++ export AWS_PROFILE=ticketdrop AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ k get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'
++ kubectl --context ticketdrop-eks get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'
++ read -r h
++ echo 'WAVE     NAME                           SYNC     HEALTH'
+WAVE     NAME                           SYNC     HEALTH
++ sort -n
+0        namespaces                     Synced   Healthy
+<none>   root                           Synced   Healthy
+1        gateway-api                    Synced   Healthy
+2        aws-ebs-csi-driver             Synced   Healthy
+2        cert-manager                   Synced   Healthy
+2        cnpg                           Synced   Healthy
+2        external-dns                   Synced   Healthy
+2        external-secrets               Synced   Healthy
+2        karpenter                      Synced   Healthy
+2        keda                           Synced   Healthy
+3        aws-load-balancer-controller   Synced   Healthy
+3        karpenter-nodes                Synced   Healthy
+3        secret-store                   Synced   Healthy
+3        traefik                        Synced   Healthy
+4        front-door                     Synced   Healthy
+4        postgres                       Synced   Healthy
++ k get clustersecretstore
++ kubectl --context ticketdrop-eks get clustersecretstore
+NAME                  AGE   STATUS   CAPABILITIES   READY
+aws-secrets-manager   80m   Valid    ReadWrite      True
++ k get externalsecrets -n data
++ kubectl --context ticketdrop-eks get externalsecrets -n data
+NAME             STORETYPE            STORE                 REFRESH INTERVAL   STATUS         READY   LAST SYNC
+pg-catalog       ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    15m
+pg-fulfillment   ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    15m
+pg-inventory     ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    15m
+pg-orders        ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    15m
+pg-payments      ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    15m
+pg-scheduler     ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    15m
++ k get clusters.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io -n data
++ kubectl --context ticketdrop-eks get clusters.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io -n data
+NAME                            AGE   INSTANCES   READY   STATUS                     PRIMARY
+cluster.postgresql.cnpg.io/pg   75m   1           1       Cluster in healthy state   pg-1
+
+NAME                                          AGE   CLUSTER   PG NAME       APPLIED   MESSAGE
+databaserole.postgresql.cnpg.io/fulfillment   75m   pg        fulfillment   true      
+databaserole.postgresql.cnpg.io/inventory     75m   pg        inventory     true      
+databaserole.postgresql.cnpg.io/orders        75m   pg        orders        true      
+databaserole.postgresql.cnpg.io/payments      75m   pg        payments      true      
+databaserole.postgresql.cnpg.io/scheduler     75m   pg        scheduler     true      
+
+NAME                                      AGE   CLUSTER   PG NAME       APPLIED   MESSAGE
+database.postgresql.cnpg.io/fulfillment   75m   pg        fulfillment   true      
+database.postgresql.cnpg.io/inventory     75m   pg        inventory     true      
+database.postgresql.cnpg.io/orders        75m   pg        orders        true      
+database.postgresql.cnpg.io/payments      75m   pg        payments      true      
+database.postgresql.cnpg.io/scheduler     75m   pg        scheduler     true      
++ k get pvc -n data
++ kubectl --context ticketdrop-eks get pvc -n data
+NAME   STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+pg-1   Bound    pvc-ab688e82-e3fd-414a-9564-0c1909a9e543   5Gi        RWO            gp3            <unset>                 75m
++ k get pods -n data -l cnpg.io/cluster=pg -o wide
++ kubectl --context ticketdrop-eks get pods -n data -l cnpg.io/cluster=pg -o wide
+NAME   READY   STATUS    RESTARTS   AGE   IP            NODE                         NOMINATED NODE   READINESS GATES
+pg-1   1/1     Running   0          75m   10.40.18.16   ip-10-40-4-76.ec2.internal   <none>           <none>
++ k get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
++ kubectl --context ticketdrop-eks get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
+NAME                         STATUS   ROLES    AGE   VERSION               NODEGROUP                           NODEPOOL   ZONE
+ip-10-40-4-76.ec2.internal   Ready    <none>   87m   v1.36.5-eks-9adbfea   system-555653f0e3110ba80c2446c120              us-east-1a
+ip-10-40-72-0.ec2.internal   Ready    <none>   87m   v1.36.5-eks-9adbfea   system-555653f0e3110ba80c2446c120              us-east-1c
++ aws ec2 describe-volumes --filters Name=tag:kubernetes.io/created-for/pvc/namespace,Values=data --query 'Volumes[].[VolumeId,VolumeType,Size,Encrypted,AvailabilityZone,State]' --output table
+-----------------------------------------------------------------------
+|                           DescribeVolumes                           |
++------------------------+------+----+-------+-------------+----------+
+|  vol-0f8cc6d2f6bebee1a |  gp3 |  5 |  True |  us-east-1a |  in-use  |
++------------------------+------+----+-------+-------------+----------+

@@ -34,9 +34,9 @@ if [[ $arn != *:assumed-role/AWSReservedSSO_AdministratorAccess_* ]]; then
 fi
 
 # Argo CD first, while the cluster it runs in is still there. Deleting the root
-# app deletes what it made. Before that, below, Postgres's volume, the routes'
-# DNS records, the NLB and Karpenter's nodes are removed and waited for, in that
-# order, while the controllers that made them still run.
+# app deletes what it made. Before that, below, the services, Postgres's volume,
+# the routes' DNS records, the NLB and Karpenter's nodes are removed and waited
+# for, in that order, while the controllers that made them still run.
 tfb init -input=false "${color[@]}"
 # Counted from state pull, because state list fails before the first apply. A
 # state that cannot be read stops the script here.
@@ -50,14 +50,40 @@ if [ "${count:-0}" -gt 0 ]; then
       exit 2
     fi
     # Four controllers make things in AWS that Terraform never knew about, and
-    # only a running controller removes them. So before root goes, each app
-    # that uses them is deleted and its things waited for, with the controllers
-    # still up. First, stop root putting those apps back.
+    # KEDA keeps finalizers on the services' ScaledObjects; only a running
+    # controller removes either. So before root goes, each app that uses them
+    # is deleted and its things waited for, with the controllers still up.
+    # First, stop root putting those apps back.
     if k get application/root -n argocd >/dev/null 2>&1; then
       k patch application/root -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
     fi
 
-    # 1. Postgres, so the EBS CSI driver deletes its volume. Deleting the app
+    # 1. The services, while KEDA and Postgres still run. Each ScaledObject
+    # keeps a finalizer that only KEDA removes, so if KEDA went first the
+    # ticketdrop namespace, and root's delete with it, would never finish
+    # (DECISIONS 80). Deleting the ApplicationSet deletes the Applications it
+    # owns, and their finalizer deletes what each made. Their names are read
+    # first: a named wait counts one already gone as done.
+    if k get applicationset/services -n argocd >/dev/null 2>&1; then
+      apps=$(k get applications -n argocd -o json | jq -r '.items[]
+        | select(any(.metadata.ownerReferences[]?; .kind == "ApplicationSet" and .name == "services"))
+        | "application/" + .metadata.name')
+      k delete applicationset/services -n argocd --wait=false
+      # Word splitting on purpose: one name per argument.
+      # shellcheck disable=SC2086
+      if [ -n "$apps" ] && ! k wait $apps -n argocd --for=delete --timeout=10m; then
+        echo "aws-down: the services' apps did not go; see: kubectl --context ticketdrop-eks get applications -n argocd" >&2
+        exit 1
+      fi
+      # kubectl wait fails on an empty list, so only when there is one.
+      if [ -n "$(k get scaledobjects -n ticketdrop -o name 2>/dev/null)" ] &&
+        ! k wait scaledobjects --all -n ticketdrop --for=delete --timeout=5m; then
+        echo "aws-down: ScaledObjects are left in ticketdrop; see: kubectl --context ticketdrop-eks logs -n keda deploy/keda-operator" >&2
+        exit 1
+      fi
+    fi
+
+    # 2. Postgres, so the EBS CSI driver deletes its volume. Deleting the app
     # deletes the Cluster, CloudNativePG deletes its claim, and the volume's
     # reclaim policy is Delete; a PersistentVolume goes only once the driver has
     # deleted the EBS volume behind it. A volume left behind blocks nothing but
@@ -72,7 +98,7 @@ if [ "${count:-0}" -gt 0 ]; then
       fi
     fi
 
-    # 2. The routes, so external-dns (policy sync) deletes their records: an
+    # 3. The routes, so external-dns (policy sync) deletes their records: an
     # alias A record and its TXT owner record per hostname (DECISIONS 82).
     # Done when no TXT record in the zone names this cluster as its owner.
     if k get application/front-door -n argocd >/dev/null 2>&1; then
@@ -101,7 +127,7 @@ if [ "${count:-0}" -gt 0 ]; then
       fi
     fi
 
-    # 3. Traefik's Service, so the load balancer controller deletes the NLB, its
+    # 4. Traefik's Service, so the load balancer controller deletes the NLB, its
     # target groups and its security groups. The Service keeps its finalizer
     # until they are gone, and an NLB left behind would bill and stop the VPC's
     # destroy, so this one stops the script.
@@ -113,7 +139,7 @@ if [ "${count:-0}" -gt 0 ]; then
       fi
     fi
 
-    # 4. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
+    # 5. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
     # EC2NodeClass; waiting for every NodeClaim to go means Karpenter has
     # terminated the instances and deleted the instance profile it made for
     # the node role, which would otherwise stop the node role's destroy.

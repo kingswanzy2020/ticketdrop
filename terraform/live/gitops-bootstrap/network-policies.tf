@@ -19,6 +19,7 @@ locals {
   repo_server = "argocd-repo-server"
   redis       = "argocd-redis"
   redis_init  = "argocd-redis-secret-init"
+  appset      = "argocd-applicationset-controller" # the chart's app.kubernetes.io/name for it
 }
 
 resource "kubernetes_network_policy_v1" "default_deny" {
@@ -73,7 +74,7 @@ resource "kubernetes_network_policy_v1" "api_server" {
       match_expressions {
         key      = local.name_label
         operator = "In"
-        values   = [local.controller, local.server, local.redis_init]
+        values   = [local.controller, local.server, local.redis_init, local.appset]
       }
     }
     policy_types = ["Egress"]

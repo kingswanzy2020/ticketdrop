@@ -155,3 +155,34 @@ resource "aws_eks_pod_identity_association" "external_secrets" {
   service_account = "external-secrets"
   role_arn        = aws_iam_role.external_secrets.arn
 }
+
+# KEDA's operator reads each queue's depth to decide how many pods to run.
+# It signs those calls as itself, not as the service (entry 54), so it gets
+# a role of its own: GetQueueAttributes on the five queues, nothing else.
+data "aws_iam_policy_document" "keda" {
+  statement {
+    sid       = "ReadQueueDepth"
+    actions   = ["sqs:GetQueueAttributes"]
+    resources = [for q in aws_sqs_queue.events : q.arn] # the five <svc>-events queues
+  }
+}
+
+resource "aws_iam_role" "keda" {
+  name               = "ticketdrop-keda"
+  description        = "EKS Pod Identity: keda/keda-operator"
+  assume_role_policy = data.aws_iam_policy_document.pod_trust.json # pods.eks.amazonaws.com, as for the others
+}
+
+resource "aws_iam_role_policy" "keda" {
+  name   = "keda"
+  role   = aws_iam_role.keda.id
+  policy = data.aws_iam_policy_document.keda.json
+}
+
+# Pod Identity hands the role to the pod running as keda/keda-operator.
+resource "aws_eks_pod_identity_association" "keda" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = "keda"
+  service_account = "keda-operator"
+  role_arn        = aws_iam_role.keda.arn
+}

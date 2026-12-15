@@ -1,0 +1,23 @@
+Fri Dec 11 01:48:38 PM KST 2026
++ export AWS_PROFILE=ticketdrop AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ pf=3677154
++ sleep 2
++ kubectl --context ticketdrop-eks port-forward -n data svc/pg-rw 15432:5432
+++ aws secretsmanager get-secret-value --secret-id ticketdrop/catalog/db --query SecretString --output text
+++ jq -r .password
++ export PGPASSWORD=DYPlmhR3EjT5skeqmj9kSUaL2Lx0sCMY
++ PGPASSWORD=DYPlmhR3EjT5skeqmj9kSUaL2Lx0sCMY
++ psql 'host=localhost port=15432 user=catalog dbname=catalog sslmode=require' -c 'select current_user, current_database()'
+ current_user | current_database 
+--------------+------------------
+ catalog      | catalog
+(1 row)
+
++ psql 'host=localhost port=15432 user=catalog dbname=orders sslmode=require' -c 'select 1'
+psql: error: connection to server at "localhost" (127.0.0.1), port 15432 failed: server closed the connection unexpectedly
+	This probably means the server terminated abnormally
+	before or while processing the request.
++ unset PGPASSWORD
++ kill 3677154

@@ -1,13 +1,13 @@
 # Argo CD's Helm values, the same file `helm install -f` would take.
 
-# Only the pods used here: no single sign-on, no notifications, no
-# ApplicationSets. Each node takes 17 pods (DECISIONS 73).
+# Only the pods used here: no single sign-on, no notifications, one
+# ApplicationSet. Each node takes 17 pods (DECISIONS 73).
 dex:
   enabled: false
 notifications:
   enabled: false
 applicationSet:
-  replicas: 0
+  replicas: 1
 
 # network-policies.tf has them, in place before the chart's first pod.
 global:
