@@ -1,0 +1,19 @@
+Fri Dec 18 12:24:36 AM KST 2026
+$ curl -sk https://shop.kahmedt.com/drops/eks-1 | grep -o 'First on EKS' | head -1
+First on EKS
+$ url=$(curl -sk -o /dev/null -w '%{redirect_url}' -X POST https://shop.kahmedt.com/drops/eks-1/orders --data-urlencode tier=general --data-urlencode quantity=2 --data-urlencode email=shopper@example.com); echo "$url"
+https://shop.kahmedt.com/orders/c66a0567-93a9-49e3-9746-23302b71226a
+$ for _ in $(seq 1 30); do s=$(curl -sk "$url" | grep -oiE 'ticketed|failed' | head -1); [ -n "$s" ] && break; sleep 5; done; echo "${s:-still pending}"
+still pending
+$ kubectl get scaledobject fulfillment -n ticketdrop
+NAME          SCALETARGETKIND      SCALETARGETNAME   MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS        AUTHENTICATIONS   AGE
+fulfillment   apps/v1.Deployment   fulfillment       0     5     True    False    False      False    aws-sqs-queue   fulfillment       77m
+$ kubectl get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5
+LAST SEEN   TYPE     REASON                       OBJECT                     MESSAGE
+2m47s       Normal   KEDAScaleTargetActivated     scaledobject/fulfillment   Scaled apps/v1.Deployment ticketdrop/fulfillment from 0 to 1, triggered by s0-aws-sqs-fulfillment-events
+72s         Normal   KEDAScaleTargetDeactivated   scaledobject/fulfillment   Deactivated apps/v1.Deployment ticketdrop/fulfillment from 1 to 0
+2m48s       Normal   ScalingReplicaSet            deployment/fulfillment     Scaled up replica set fulfillment-77898565d8 from 0 to 1
+73s         Normal   ScalingReplicaSet            deployment/fulfillment     Scaled down replica set fulfillment-77898565d8 from 1 to 0
+$ kubectl logs -n ticketdrop deploy/notifications --since=10m | grep -c "${url##*/}"
+error: timed out waiting for the condition
+0

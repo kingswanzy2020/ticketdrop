@@ -1,0 +1,47 @@
+Fri Dec 18 12:46:53 AM KST 2026
+# The order in 04-first-order.txt. Its page says "You're in", not "ticketed", so the check there never matched
+$ curl -sk https://shop.kahmedt.com/orders/c66a0567-93a9-49e3-9746-23302b71226a   # text only
+You're in
+2 general tickets, confirmed. A confirmation is on its way to shopper@example.com.
+Order c66a0567-93a9-49e3-9746-23302b71226a
+
+# A second order, with payments, fulfillment and notifications at 0. The pods, scalers and log were followed from before it was placed
+$ curl -sk -o /dev/null -w '%{redirect_url}' -X POST https://shop.kahmedt.com/drops/eks-1/orders --data-urlencode tier=general --data-urlencode quantity=2 --data-urlencode email=shopper@example.com
+https://shop.kahmedt.com/orders/d644e066-7289-454b-bd22-9fdaf0403f27
+$ curl -sk https://shop.kahmedt.com/orders/d644e066-7289-454b-bd22-9fdaf0403f27   # every 2s until the order ends
+You're in after 31s
+You're in
+2 general tickets, confirmed. A confirmation is on its way to shopper@example.com.
+Order d644e066-7289-454b-bd22-9fdaf0403f27
+
+# KEDA activated each of the three (first ACTIVE True row of each)
+$ kubectl --context ticketdrop-eks get scaledobjects -n ticketdrop -w
+NAME            SCALETARGETKIND      SCALETARGETNAME   MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS        AUTHENTICATIONS   AGE
+payments        apps/v1.Deployment   payments          0     1     True    True     False      False    aws-sqs-queue   payments          96m
+fulfillment     apps/v1.Deployment   fulfillment       0     5     True    True     False      False    aws-sqs-queue   fulfillment       97m
+notifications   apps/v1.Deployment   notifications     0     5     True    True     False      False    aws-sqs-queue   notifications     97m
+
+# The three pods 04-services-synced.txt has no rows for: own service account, image from ECR, Ready (first true row of each)
+$ kubectl --context ticketdrop-eks get pods -n ticketdrop -l 'app.kubernetes.io/name in (payments,fulfillment,notifications)' -w -o custom-columns=NAME:...,SA:...,IMAGE:...,READY:...
+payments-848d69dff4-8cp56   payments   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/payments:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+fulfillment-77898565d8-sg2pj   fulfillment   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/fulfillment:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+notifications-5fbb947cff-jdrqk   notifications   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/notifications:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+
+# The customer was told, once. The log is read while the pod runs: KEDA removes it 60s after the queue empties
+$ kubectl --context ticketdrop-eks logs -n ticketdrop -f pod/notifications-5fbb947cff-jdrqk
+{"time":"2026-12-17T15:47:34.527850136Z","level":"INFO","msg":"starting","service":"notifications","version":"a34f361102131f4f0056feb5fd585ad7f081f1c3"}
+{"time":"2026-12-17T15:47:34.52861687Z","level":"INFO","msg":"ready","service":"notifications","http_addr":":8080","admin_addr":":9090","workers":1}
+{"time":"2026-12-17T15:47:35.672396781Z","level":"INFO","msg":"notification sent","service":"notifications","message_id":"dfd9cbf1-21bc-4771-9da0-02c65176b02d","to":"shopper@example.com","subject":"Your tickets for eks-1 are confirmed","body":"Order d644e066-7289-454b-bd22-9fdaf0403f27: 2 general tickets for eks-1. See you there.","correlation_id":"1cf3eb07-da51-4333-9c9d-9c0f3d328ff8"}
+{"time":"2026-12-17T15:49:08.887561882Z","level":"INFO","msg":"shutdown signal received","service":"notifications","delay":"5s"}
+{"time":"2026-12-17T15:49:13.888493643Z","level":"INFO","msg":"stopped","service":"notifications"}
+$ ... | grep 'notification sent' | grep -c d644e066-7289-454b-bd22-9fdaf0403f27
+1
+
+$ kubectl --context ticketdrop-eks get events -n ticketdrop --field-selector reason=ScalingReplicaSet --sort-by=.lastTimestamp
+LAST SEEN   TYPE     REASON              OBJECT                     MESSAGE
+2m55s       Normal   ScalingReplicaSet   deployment/payments        Scaled up replica set payments-848d69dff4 from 0 to 1
+2m37s       Normal   ScalingReplicaSet   deployment/fulfillment     Scaled up replica set fulfillment-77898565d8 from 0 to 1
+2m24s       Normal   ScalingReplicaSet   deployment/notifications   Scaled up replica set notifications-5fbb947cff from 0 to 1
+95s         Normal   ScalingReplicaSet   deployment/payments        Scaled down replica set payments-848d69dff4 from 1 to 0
+49s         Normal   ScalingReplicaSet   deployment/notifications   Scaled down replica set notifications-5fbb947cff from 1 to 0
+37s         Normal   ScalingReplicaSet   deployment/fulfillment     Scaled down replica set fulfillment-77898565d8 from 1 to 0
