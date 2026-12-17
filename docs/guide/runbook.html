@@ -2376,16 +2376,17 @@ pg-1   1/1   Running   ...   on a node with a nodegroup and no nodepool
 <p>Run from <code>any folder</code>:</p>
 <pre class="bash"><code>export AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot;
 # Reach Postgres from the laptop; a port-forward doesn&#39;t pass through NetworkPolicy
-kubectl --context ticketdrop-eks port-forward -n data svc/pg-rw 15432:5432 &gt;/dev/null &amp; pf=$!; sleep 2
-# catalog&#39;s password, from Secrets Manager, into the environment only: never printed
-export PGPASSWORD=$(aws secretsmanager get-secret-value --secret-id ticketdrop/catalog/db \
-  --query SecretString --output text | jq -r .password)
+kubectl --context ticketdrop-eks port-forward -n data svc/pg-rw 15432:5432 &gt;/dev/null &amp; pf=$!; sleep 10
+# catalog&#39;s password, from Secrets Manager into a file in memory that only you can read. Not a variable: Copy + save prints each one it sets
+export PGPASSFILE=$(mktemp -p /dev/shm)
+aws secretsmanager get-secret-value --secret-id ticketdrop/catalog/db \
+  --query SecretString --output text | jq -r &#39;&quot;localhost:15432:*:catalog:&quot; + .password&#39; &gt; &quot;$PGPASSFILE&quot;
 # Its own database: allowed
 psql &quot;host=localhost port=15432 user=catalog dbname=catalog sslmode=require&quot; -c &#39;select current_user, current_database()&#39;
 # orders&#39; database: refused by pg_hba
 psql &quot;host=localhost port=15432 user=catalog dbname=orders sslmode=require&quot; -c &#39;select 1&#39;
 # Forget the password and stop the port-forward
-unset PGPASSWORD; kill $pf</code></pre>
+rm -f &quot;$PGPASSFILE&quot;; unset PGPASSFILE; kill $pf</code></pre>
 <p>What to expect:</p>
 <pre class="text"><code> current_user | current_database
 --------------+------------------
@@ -3194,14 +3195,16 @@ curl -sk https://shop.kahmedt.com/drops/eks-1 | grep -o &#39;First on EKS&#39; |
 # Post the order form as a browser would. The shop answers with a redirect to the order&#39;s page; keep that address.
 url=$(curl -sk -o /dev/null -w &#39;%{redirect_url}&#39; -X POST https://shop.kahmedt.com/drops/eks-1/orders \
   --data-urlencode tier=general --data-urlencode quantity=2 --data-urlencode email=shopper@example.com); echo &quot;$url&quot;
-# Check the order page every 5 seconds, up to 30 times, until it says ticketed or failed
-for _ in $(seq 1 30); do s=$(curl -sk &quot;$url&quot; | grep -oiE &#39;ticketed|failed&#39; | head -1); [ -n &quot;$s&quot; ] &amp;&amp; break; sleep 5; done; echo &quot;${s:-still pending}&quot;
+# Check the order page every 5 seconds, up to 30 times, until it ends. The page says &quot;You&#39;re in&quot;, never &quot;ticketed&quot;
+for _ in $(seq 1 30); do s=$(curl -sk &quot;$url&quot; | grep -oE &quot;You&#39;re in|did not go through&quot; | head -1); [ -n &quot;$s&quot; ] &amp;&amp; break; sleep 5; done; echo &quot;${s:-still pending}&quot;
+# notifications logged the order exactly once (the order id is the end of the URL). Read it now: KEDA removes the pod
+# a minute after its queue empties, and its log goes with it. With -l, no pod yet means no lines, not a timeout.
+told() { k logs -n ticketdrop -l app.kubernetes.io/name=notifications --tail=-1 2&gt;/dev/null | grep -c &quot;${url##*/}&quot;; }
+for _ in $(seq 1 30); do n=$(told); [ &quot;$n&quot; -gt 0 ] &amp;&amp; break; sleep 2; done; echo &quot;$n&quot;
 # KEDA scaled fulfillment from 0 for this order
 k get scaledobject fulfillment -n ticketdrop
-k get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5
-# notifications logged the order exactly once (the order id is the end of the URL)
-k logs -n ticketdrop deploy/notifications --since=10m | grep -c &quot;${url##*/}&quot;</code></pre>
-<p>Expect: First on EKS; <a href="https://shop.kahmedt.com/orders/" target="_blank" rel="noopener">https://shop.kahmedt.com/orders/</a>&lt;uuid&gt;; ticketed; fulfillment True; "Scaled up replica set fulfillment-... from 0 to 1"; 1.</p>
+k get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5</code></pre>
+<p>Expect: First on EKS; <a href="https://shop.kahmedt.com/orders/" target="_blank" rel="noopener">https://shop.kahmedt.com/orders/</a>&lt;uuid&gt;; You're in; 1; fulfillment True; "Scaled up replica set fulfillment-... from 0 to 1".</p>
 <p>Then take the browser screenshot of the order page (04-browser-order.jpg), past the staging warning.</p>
 <h3 id="if-something-doesnt-come-up">If something doesn't come up</h3>
 <p>Start from the top of the chain: ApplicationSet, then Application, then pod. Run from any folder, with k defined as above.</p>

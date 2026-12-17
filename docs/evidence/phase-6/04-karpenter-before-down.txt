@@ -1,0 +1,23 @@
+Fri Dec 18 01:17:35 AM KST 2026
++ kubectl create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+deployment.apps/inflate created
++ kubectl set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+deployment.apps/inflate resource requirements updated
++ kubectl scale deployment inflate -n default --replicas=5
+deployment.apps/inflate scaled
+++ kubectl get nodeclaims -o name
++ '[' -n 'nodeclaim.karpenter.sh/default-2w45z
+nodeclaim.karpenter.sh/default-lsr9b
+nodeclaim.karpenter.sh/default-xdbvx' ']'
++ kubectl wait nodeclaims --all --for=condition=Ready --timeout=5m
+nodeclaim.karpenter.sh/default-2w45z condition met
+nodeclaim.karpenter.sh/default-lsr9b condition met
+nodeclaim.karpenter.sh/default-xdbvx condition met
++ kubectl get nodeclaims -o wide
+NAME            TYPE          CAPACITY   ZONE         NODE                           READY   AGE    IMAGEID                 ID                                      NODEPOOL   NODECLASS   DRIFTED
+default-2w45z   c6gn.medium   spot       us-east-1b   ip-10-40-42-219.ec2.internal   True    128m   ami-07a6267da22636833   aws:///us-east-1b/i-08a6b46bc3c5975a2   default    default     
+default-lsr9b   m9g.medium    spot       us-east-1a   ip-10-40-10-106.ec2.internal   True    128m   ami-07a6267da22636833   aws:///us-east-1a/i-009d85b0c8e81e037   default    default     
+default-xdbvx   m6g.2xlarge   spot       us-east-1b   ip-10-40-43-148.ec2.internal   True    43s    ami-07a6267da22636833   aws:///us-east-1b/i-086fd14f733d117f1   default    default     
++ kubectl get pv
+NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM       STORAGECLASS   VOLUMEATTRIBUTESCLASS   REASON   AGE
+pvc-df7cba20-339f-4c46-96c5-f04e5c49ddfb   5Gi        RWO            Delete           Bound    data/pg-1   gp3            <unset>                          130m

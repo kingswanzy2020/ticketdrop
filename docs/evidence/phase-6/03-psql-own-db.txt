@@ -7,8 +7,8 @@ Fri Dec 11 01:48:38 PM KST 2026
 + kubectl --context ticketdrop-eks port-forward -n data svc/pg-rw 15432:5432
 ++ aws secretsmanager get-secret-value --secret-id ticketdrop/catalog/db --query SecretString --output text
 ++ jq -r .password
-+ export PGPASSWORD=DYPlmhR3EjT5skeqmj9kSUaL2Lx0sCMY
-+ PGPASSWORD=DYPlmhR3EjT5skeqmj9kSUaL2Lx0sCMY
++ export PGPASSWORD=<password>
++ PGPASSWORD=<password>
 + psql 'host=localhost port=15432 user=catalog dbname=catalog sslmode=require' -c 'select current_user, current_database()'
  current_user | current_database 
 --------------+------------------

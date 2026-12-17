@@ -2906,8 +2906,9 @@ ci-ok   pass
       <li>The passwords go one way: Secrets Manager is the source, and the Secrets in <code>data</code> are copies of it.
         <ol>
           <li>Terraform (<code>terraform/live/cluster/secrets.tf</code>) makes a 32-character password for each service with an ephemeral <code>random_password</code>. It writes <code>{"username": "&lt;svc&gt;", "password": "..."}</code> to <code>ticketdrop/&lt;svc&gt;/db</code> through <code>secret_string_wo</code>, so the password is never in a plan or in state (decision 77).</li>
-          <li>External Secrets reads each one and creates the Secret <code>pg-&lt;svc&gt;</code> in <code>data</code>. The name comes from <code>spec.target.name</code> in each ExternalSecret; all six are in <code>platform/postgres/eks/external-secrets.yaml</code>, split by <code>---</code>.</li>
+          <li>External Secrets reads each one and creates the Secret <code>pg-&lt;svc&gt;</code> in <code>data</code>. The name comes from <code>spec.target.name</code> in each ExternalSecret; all six are in <code>platform/postgres/eks/external-secrets.yaml</code>, split by <code>---</code>. The <code>postgres</code> app (<code>bootstrap/postgres.yaml</code>) applies that folder as its second source, beside <code>platform/postgres</code>.</li>
           <li>CloudNativePG reads <code>pg-catalog</code> at initdb (<code>bootstrap.initdb.secret</code> in <code>cluster.yaml</code>) and the other five for their DatabaseRoles (<code>roles.yaml</code>). The names have to match.</li>
+          <li>From step 4, the services read the same entries. The chart's <code>templates/externalsecret.yaml</code>, with <code>externalSecret.enabled</code>, makes <code>&lt;svc&gt;-db</code> in <code>ticketdrop</code>, holding <code>DATABASE_URL</code>. Same password, a second copy.</li>
         </ol>
         Nothing goes back from Kubernetes to Secrets Manager, which is why PushSecret is off. To change a password, raise <code>secret_string_wo_version</code> and apply. External Secrets fetches the new value within its <code>refreshInterval</code> (1h), and the <code>cnpg.io/reload</code> label has CloudNativePG apply it.</li>
     </ul></dd>
@@ -2953,16 +2954,17 @@ pg-1   1/1   Running   ...   on a node with a nodegroup and no nodepool
 | vol-...  | gp3 | 5 | True | us-east-1a or b | in-use |</div>
       <div class="cmd" data-save="docs/evidence/phase-6/03-psql-own-db.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-psql-own-db.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>export AWS_PROFILE=ticketdrop AWS_PAGER=""
 <span class="cm"># Reach Postgres from the laptop; a port-forward doesn't pass through NetworkPolicy</span>
-kubectl --context ticketdrop-eks port-forward -n data svc/pg-rw 15432:5432 &gt;/dev/null &amp; pf=$!; sleep 2
-<span class="cm"># catalog's password, from Secrets Manager, into the environment only: never printed</span>
-export PGPASSWORD=$(aws secretsmanager get-secret-value --secret-id ticketdrop/catalog/db \
-  --query SecretString --output text | jq -r .password)
+kubectl --context ticketdrop-eks port-forward -n data svc/pg-rw 15432:5432 &gt;/dev/null &amp; pf=$!; sleep 10
+<span class="cm"># catalog's password, from Secrets Manager into a file in memory that only you can read. Not a variable: Copy + save prints each one it sets</span>
+export PGPASSFILE=$(mktemp -p /dev/shm)
+aws secretsmanager get-secret-value --secret-id ticketdrop/catalog/db \
+  --query SecretString --output text | jq -r '"localhost:15432:*:catalog:" + .password' &gt; "$PGPASSFILE"
 <span class="cm"># Its own database: allowed</span>
 psql "host=localhost port=15432 user=catalog dbname=catalog sslmode=require" -c 'select current_user, current_database()'
 <span class="cm"># orders' database: refused by pg_hba</span>
 psql "host=localhost port=15432 user=catalog dbname=orders sslmode=require" -c 'select 1'
 <span class="cm"># Forget the password and stop the port-forward</span>
-unset PGPASSWORD; kill $pf</code></pre></div>
+rm -f "$PGPASSFILE"; unset PGPASSFILE; kill $pf</code></pre></div>
       <div class="expect"><b>Expect</b> current_user | current_database
 --------------+------------------
  catalog      | catalog
@@ -3027,6 +3029,16 @@ and no "aws-down:" warnings</div>
         <li><code>scripts/validate.sh</code>: render each service with its EKS file and a dummy account, and fail if the render has <code>AWS_ACCESS_KEY_ID</code>, <code>AWS_ENDPOINT_URL</code> or a <code>*-keda-aws</code> Secret.</li>
       </ul></dd>
     <dt>Why</dt><dd>On Docker Desktop the services reach goaws with placeholder keys. On EKS they reach SNS and SQS with their own roles, and their database URLs with passwords nobody has seen. The chart and the Docker Desktop values stay as they are; the EKS files only add to them, or take keys away.</dd>
+    <dt>How it fits</dt><dd><ul>
+      <li>Karpenter nodes are there before you scale <code>inflate</code>, because the services need them. The managed nodes run out of pod slots, not CPU or memory: a <code>t4g.medium</code> takes 17 pods (decision 73). On 17 December both were at 17 of 17, with CPU requests at 33% and 65%.
+        <ol>
+          <li>The services arrived and only one gateway pod fitted. The other 11 were Pending.</li>
+          <li>Karpenter launched small Spot nodes for them, more than they needed.</li>
+          <li>About two minutes later it shut down the extra ones, because the pods fitted on two. That's consolidation: <code>WhenEmptyOrUnderutilized</code>, after 1 minute.</li>
+        </ol>
+        So <code>04-karpenter-before-down.txt</code> lists the services' nodes as well. <code>inflate</code>'s is the one with the lowest <code>AGE</code>.</li>
+      <li>There is no maximum number of Spot nodes. The cap is 16 vCPUs across all Karpenter nodes, Spot and on-demand together (<code>limits.cpu</code> in <code>platform/karpenter/nodes/nodepool.yaml</code>, decision 81): two nodes of 8 vCPUs, the largest size allowed, or up to 16 of 1 vCPU. The managed nodes don't count. The account's Spot quota is 32 vCPUs, so the NodePool's cap is reached first.</li>
+    </ul></dd>
     <dt>Watch for</dt><dd><ul>
       <li>Helm merges values files, so a key the EKS file leaves out keeps Docker Desktop's value. <code>null</code> removes the key. An empty string still sets the variable, and the SDK reads keys from the environment before it tries Pod Identity.</li>
       <li>External Secrets' template uses <code>{{ }}</code> too. Inside a Helm template, escape it (<code>{{ "{{ .password }}" }}</code>) or Helm tries to fill it in and fails.</li>
@@ -3087,19 +3099,20 @@ curl -sk https://shop.kahmedt.com/drops/eks-1 | grep -o 'First on EKS' | head -1
 <span class="cm"># An order through the shopfront's form; the redirect names the order</span>
 url=$(curl -sk -o /dev/null -w '%{redirect_url}' -X POST https://shop.kahmedt.com/drops/eks-1/orders \
   --data-urlencode tier=general --data-urlencode quantity=2 --data-urlencode email=shopper@example.com); echo "$url"
-<span class="cm"># Its outcome, once payments, inventory and fulfillment have each had it</span>
-for _ in $(seq 1 30); do s=$(curl -sk "$url" | grep -oiE 'ticketed|failed' | head -1); [ -n "$s" ] &amp;&amp; break; sleep 5; done; echo "${s:-still pending}"
+<span class="cm"># Its outcome, once payments, inventory and fulfillment have each had it. The page says "You're in", never "ticketed"</span>
+for _ in $(seq 1 30); do s=$(curl -sk "$url" | grep -oE "You're in|did not go through" | head -1); [ -n "$s" ] &amp;&amp; break; sleep 5; done; echo "${s:-still pending}"
+<span class="cm"># The customer was told, once. Read it now: KEDA removes the pod a minute after its queue empties, and its log goes with it</span>
+told() { k logs -n ticketdrop -l app.kubernetes.io/name=notifications --tail=-1 2&gt;/dev/null | grep -c "${url##*/}"; }
+for _ in $(seq 1 30); do n=$(told); [ "$n" -gt 0 ] &amp;&amp; break; sleep 2; done; echo "$n"
 <span class="cm"># KEDA brought fulfillment up from 0 for it</span>
 k get scaledobject fulfillment -n ticketdrop
-k get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5
-<span class="cm"># The customer was told, once</span>
-k logs -n ticketdrop deploy/notifications --since=10m | grep -c "${url##*/}"</code></pre></div>
+k get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5</code></pre></div>
       <div class="expect"><b>Expect</b>First on EKS
 https://shop.kahmedt.com/orders/&lt;uuid&gt;
-ticketed
+You're in
+1
 fulfillment   ...   True   ...   (ACTIVE True while it works)
-Scaled up replica set fulfillment-... from 0 to 1
-1</div>
+Scaled up replica set fulfillment-... from 0 to 1</div>
       <p class="run-note">Then a Karpenter node for the teardown to wait for: Phase 5 step 5's <code>inflate</code>, scaled to 5, left running.</p>
       <div class="cmd" data-save="docs/evidence/phase-6/04-karpenter-before-down.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-karpenter-before-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
 <span class="cm"># Five pause pods of 1 CPU and 1 GiB each, more than the managed nodes have room for</span>

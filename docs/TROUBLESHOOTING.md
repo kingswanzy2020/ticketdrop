@@ -702,3 +702,48 @@ webhook's `caBundle` and restarting the controller lets it retry.
 Evidence:
 [`fail-4-webhook-ca-mismatch.txt`](evidence/phase-5/fail-4-webhook-ca-mismatch.txt),
 [`fail-4-webhook-ca-mismatch.png`](evidence/phase-5/fail-4-webhook-ca-mismatch.png).
+
+## 29. An order on EKS looked stuck and its notification log timed out, though both had worked
+
+**Seen.** On 18 December 2026, the first order placed on EKS came back
+`still pending` after two and a half minutes of checking. Then
+`kubectl logs deploy/notifications` failed with `timed out waiting for the
+condition`, and the count of notifications was 0.
+
+**Cause.** The order was fine: its page said "You're in", and KEDA had taken
+fulfillment from 0 to 1 and back. Both checks were wrong.
+- The loop searched the order's page for `ticketed`. That is the status in
+  the API. The page says "You're in", so the loop could never match.
+- `kubectl logs deploy/<name>` waits for a pod. KEDA removes the
+  notifications pod 60 seconds after its queue empties (`cooldownPeriod`),
+  and the log goes with it. The broken loop ran for longer than that, so
+  there was nothing left to read.
+
+**Fix.** The workbook and the runbook (Phase 6, step 4) now look for the
+page's own words, and read the log straight after, by label
+(`-l app.kubernetes.io/name=notifications`) and in a loop. With a label, no
+pod means no lines instead of a timeout. A second order, with the log
+followed while the pod ran, was confirmed in 31 seconds and its customer told
+once. Until logs are kept outside the pods, anything at 0 replicas has to be
+read while it runs. Evidence:
+[`04-first-order.txt`](evidence/phase-6/04-first-order.txt),
+[`04-order-outcome.txt`](evidence/phase-6/04-order-outcome.txt).
+
+## 30. A capture saved a database password and it was pushed
+
+**Seen.** On 18 December 2026, `03-psql-own-db.txt`, captured on 11 December
+and already pushed to this public repo, had catalog's database password in it
+in plain text.
+
+**Cause.** The block ran `export PGPASSWORD=$(aws secretsmanager ...)`, and
+its comment said the password was never printed. The workbook's "Copy + save"
+runs each block under `set -x`, which prints every variable with its value.
+It masks account IDs, role IDs and my IP, but not passwords.
+
+**Fix.** The password is masked in the file. It is still in Git's history,
+but it opens nothing: each cluster gets new passwords, and the live one is
+different. The block now writes the password to a file in memory
+(`PGPASSFILE`, made by `mktemp` in `/dev/shm`) and deletes it at the end, so
+it never becomes a traced value. Run under `set -x` against the live cluster,
+the output held no password. A secret must not go into a variable in any
+block that gets saved.

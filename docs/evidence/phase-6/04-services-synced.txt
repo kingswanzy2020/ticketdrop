@@ -1,0 +1,75 @@
+Fri Dec 18 12:16:44 AM KST 2026
+$ kubectl get applicationset -n argocd
+NAME       AGE
+services   66m
+$ kubectl get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' | (read -r h; echo "$h"; sort -n)
+WAVE     NAME                           SYNC     HEALTH
+0        namespaces                     Synced   Healthy
+<none>   catalog                        Synced   Healthy
+<none>   fulfillment                    Synced   Healthy
+<none>   gateway                        Synced   Healthy
+<none>   inventory                      Synced   Healthy
+<none>   notifications                  Synced   Healthy
+<none>   orders                         Synced   Healthy
+<none>   payments                       Synced   Healthy
+<none>   root                           Synced   Healthy
+<none>   scheduler                      Synced   Healthy
+<none>   web                            Synced   Healthy
+1        gateway-api                    Synced   Healthy
+2        aws-ebs-csi-driver             Synced   Healthy
+2        cert-manager                   Synced   Healthy
+2        cnpg                           Synced   Healthy
+2        external-dns                   Synced   Healthy
+2        external-secrets               Synced   Healthy
+2        karpenter                      Synced   Healthy
+2        keda                           Synced   Healthy
+3        aws-load-balancer-controller   Synced   Healthy
+3        karpenter-nodes                Synced   Healthy
+3        secret-store                   Synced   Healthy
+3        traefik                        Synced   Healthy
+4        front-door                     Synced   Healthy
+4        postgres                       Synced   Healthy
+$ kubectl get pods -n ticketdrop -o 'custom-columns=NAME:.metadata.name,SA:.spec.serviceAccountName,IMAGE:.spec.containers[0].image,READY:.status.containerStatuses[0].ready' | sed "s/$ACCT/<account-id>/g"
+NAME                         SA          IMAGE                                                                                                        READY
+catalog-76796dc69d-4hmm6     catalog     <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/catalog:a34f361102131f4f0056feb5fd585ad7f081f1c3     true
+catalog-76796dc69d-dn2s9     catalog     <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/catalog:a34f361102131f4f0056feb5fd585ad7f081f1c3     true
+gateway-7f9d7bbc97-cjsz9     gateway     <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/gateway:a34f361102131f4f0056feb5fd585ad7f081f1c3     true
+gateway-7f9d7bbc97-jh2h2     gateway     <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/gateway:a34f361102131f4f0056feb5fd585ad7f081f1c3     true
+inventory-6c6dcbfc59-5tpfq   inventory   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/inventory:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+inventory-6c6dcbfc59-vvfjr   inventory   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/inventory:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+orders-5f65494499-rdm7d      orders      <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/orders:a34f361102131f4f0056feb5fd585ad7f081f1c3      true
+orders-5f65494499-wxmnf      orders      <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/orders:a34f361102131f4f0056feb5fd585ad7f081f1c3      true
+scheduler-5dc646d59b-2fjph   scheduler   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/scheduler:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+scheduler-5dc646d59b-8pk7j   scheduler   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/scheduler:a34f361102131f4f0056feb5fd585ad7f081f1c3   true
+web-94d9c8cd9-8pxn8          web         <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:a34f361102131f4f0056feb5fd585ad7f081f1c3         true
+web-94d9c8cd9-s9p9b          web         <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:a34f361102131f4f0056feb5fd585ad7f081f1c3         true
+$ kubectl get externalsecrets -n ticketdrop
+NAME             STORETYPE            STORE                 REFRESH INTERVAL   STATUS         READY   LAST SYNC
+catalog-db       ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    6m57s
+fulfillment-db   ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    6m56s
+inventory-db     ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    6m55s
+orders-db        ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    6m56s
+payments-db      ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    6m56s
+scheduler-db     ClusterSecretStore   aws-secrets-manager   1h                 SecretSynced   True    6m56s
+$ kubectl get scaledobjects -n ticketdrop
+NAME            SCALETARGETKIND      SCALETARGETNAME   MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS        AUTHENTICATIONS   AGE
+fulfillment     apps/v1.Deployment   fulfillment       0     5     True    False    False      False    aws-sqs-queue   fulfillment       66m
+inventory       apps/v1.Deployment   inventory         2     2     True    False    False      False    aws-sqs-queue   inventory         66m
+notifications   apps/v1.Deployment   notifications     0     5     True    False    False      False    aws-sqs-queue   notifications     66m
+orders          apps/v1.Deployment   orders            2     2     True    False    False      False    aws-sqs-queue   orders            66m
+payments        apps/v1.Deployment   payments          0     1     True    False    False      False    aws-sqs-queue   payments          66m
+$ aws eks list-pod-identity-associations --cluster-name ticketdrop --query 'associations[].[namespace,serviceAccount]' --output text | sort
+cert-manager	cert-manager
+external-dns	external-dns
+external-secrets	external-secrets
+keda	keda-operator
+kube-system	aws-load-balancer-controller
+kube-system	ebs-csi-controller-sa
+kube-system	karpenter
+ticketdrop	catalog
+ticketdrop	fulfillment
+ticketdrop	inventory
+ticketdrop	notifications
+ticketdrop	orders
+ticketdrop	payments
+ticketdrop	scheduler
