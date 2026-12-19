@@ -1,0 +1,44 @@
+Sat Dec 19 07:56:48 PM KST 2026
++ export AWS_PROFILE=ticketdrop AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ echo '== ticketdrop'
+== ticketdrop
++ gh secret list -R kingswanzy2020/ticketdrop
+AWS_ACCOUNT_ID	2026-11-25T10:50:48Z
+BUDGET_EMAIL	2026-11-25T10:52:14Z
+++ gh api repos/kingswanzy2020/ticketdrop/environments --jq '.environments[].name'
++ for e in $(gh api repos/kingswanzy2020/ticketdrop/environments --jq '.environments[].name')
++ echo '== ticketdrop, environment foundation-apply'
+== ticketdrop, environment foundation-apply
++ gh secret list -R kingswanzy2020/ticketdrop --env foundation-apply
++ for e in $(gh api repos/kingswanzy2020/ticketdrop/environments --jq '.environments[].name')
++ echo '== ticketdrop, environment gitops-bump'
+== ticketdrop, environment gitops-bump
++ gh secret list -R kingswanzy2020/ticketdrop --env gitops-bump
+GITOPS_APP_PRIVATE_KEY	2026-12-10T07:56:46Z
++ echo '== ticketdrop-gitops'
+== ticketdrop-gitops
++ gh secret list -R kingswanzy2020/ticketdrop-gitops
++ kt get secrets -A -o json
++ command kubectl --context ticketdrop-eks get secrets -A -o json
++ jq -r '.items[].data // {} | .[] | @base64d'
++ grep --color=auto -cE '(AKIA|ASIA)[A-Z0-9]{16}'
+0
++ kt get pods -A -o json
++ command kubectl --context ticketdrop-eks get pods -A -o json
++ jq -r '.items[]
+  | select([.spec.containers[].env[]?.name] | (index("AWS_ACCESS_KEY_ID") or index("AWS_SECRET_ACCESS_KEY")))
+  | "\(.metadata.namespace)/\(.metadata.name)"'
+kube-system/ebs-csi-controller-54bb467fc8-lbm5h
++ kt get secrets -n ticketdrop -o name
++ command kubectl --context ticketdrop-eks get secrets -n ticketdrop -o name
++ grep --color=auto -c keda-aws
+0
++ aws iam list-users --query 'Users[].UserName' --output text
++ tr '\t' '\n'
++ read -r u
+++ aws iam list-access-keys --user-name Jose --query 'length(AccessKeyMetadata)' --output text
++ echo 'Jose 1'
+Jose 1
++ read -r u

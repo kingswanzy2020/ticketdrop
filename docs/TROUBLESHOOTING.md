@@ -747,3 +747,28 @@ different. The block now writes the password to a file in memory
 it never becomes a traced value. Run under `set -x` against the live cluster,
 the output held no password. A secret must not go into a variable in any
 block that gets saved.
+
+## 31. A capture block ran kubectl forever, adding `--context` each time
+
+**Seen.** On 19 December 2026, in Phase 6's exit run, `05-change-to-pods.txt`
+recorded the merge, the release run and the bump PR. Then, at the step that
+waits for Argo CD, every line of the trace was the same `kubectl` command
+with one more `--context ticketdrop-eks` than the line before. It ran until
+Ctrl-C and left a 71 MB file.
+
+**Cause.** `~/.bashrc` has `alias k=kubectl`. Bash expands an alias when it
+reads a line, and that includes the name in a function definition. So the
+block's helper, `k() { kubectl --context ticketdrop-eks "$@"; }`, defined a
+function named `kubectl` that calls itself, adding `--context` each time
+and never reaching the real kubectl. A test shell with the same alias did the
+same. "Copy + save" pastes the block as one `{ }` group, which bash reads
+whole before running it, so an `unalias` inside the block would come too late.
+
+**Fix.** The helper in the workbook and the runbook is now
+`kt() { command kubectl --context ticketdrop-eks "$@"; }`. A new name avoids
+the alias, and `command` skips any function named `kubectl`, such as one left
+in a terminal where this already happened (`unset -f kubectl` removes it).
+The change itself had gone through: the file was trimmed to the steps it
+recorded, and steps 4 to 6 were read back from the cluster afterwards (Argo
+CD's sync times and the new pods' Ready times) and added to it. Evidence:
+[`05-change-to-pods.txt`](evidence/phase-6/05-change-to-pods.txt).

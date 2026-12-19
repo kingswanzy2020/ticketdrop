@@ -2221,22 +2221,23 @@ cd &quot;$TD&quot;
 git switch main &amp;&amp; git pull
 make aws-up</code></pre>
 <p>Run from <code>any folder</code>:</p>
-<pre class="bash"><code># k is a short name for kubectl on the EKS cluster, for this terminal only
-k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+<pre class="bash"><code># kt is a short name for kubectl on the EKS cluster, for this terminal only. Not k: an alias k=kubectl
+# would turn this line into a kubectl function that calls itself (TROUBLESHOOTING 31)
+kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 export AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot;
 # Every app by wave, Synced and Healthy
-k get applications -n argocd -o custom-columns=\
+kt get applications -n argocd -o custom-columns=\
 &#39;WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status&#39; \
   | (read -r h; echo &quot;$h&quot;; sort -n)
 # The store, the six ExternalSecrets, and the Secrets they made
-k get clustersecretstore
-k get externalsecrets -n data
+kt get clustersecretstore
+kt get externalsecrets -n data
 # Postgres, its roles and databases
-k get clusters.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io -n data
+kt get clusters.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io -n data
 # Its volume: claim, class, and the node it runs on, which should be a managed one
-k get pvc -n data
-k get pods -n data -l cnpg.io/cluster=pg -o wide
-k get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
+kt get pvc -n data
+kt get pods -n data -l cnpg.io/cluster=pg -o wide
+kt get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
 # The EBS volume itself
 aws ec2 describe-volumes --filters Name=tag:kubernetes.io/created-for/pvc/namespace,Values=data \
   --query &#39;Volumes[].[VolumeId,VolumeType,Size,Encrypted,AvailabilityZone,State]&#39; --output table</code></pre>
@@ -2321,16 +2322,16 @@ time make aws-up</code></pre>
 Apply complete! for cluster, then for gitops-bootstrap
 real   about 20 minutes</code></pre>
 <p>Run from <code>any folder</code>:</p>
-<pre class="bash"><code>k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # Every app by wave, Synced and Healthy
-k get applications -n argocd -o custom-columns=\
+kt get applications -n argocd -o custom-columns=\
 &#39;WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status&#39; \
   | (read -r h; echo &quot;$h&quot;; sort -n)
 # Who ran each app&#39;s last sync: automated true, and no username, means Argo CD, not a person
-k get applications -n argocd -o json \
+kt get applications -n argocd -o json \
   | jq -r &#39;.items[] | [.metadata.name, (.status.operationState.operation.initiatedBy.automated // false), (.status.operationState.operation.initiatedBy.username // &quot;-&quot;)] | @tsv&#39;
 # The wildcard certificate, from the production issuer
-k get certificate -n traefik -o wide</code></pre>
+kt get certificate -n traefik -o wide</code></pre>
 <p>What to expect:</p>
 <pre class="text"><code>25 apps Synced and Healthy: root, waves 0 to 5, and the nine services
 every app: true   -
@@ -2355,7 +2356,7 @@ exit 0</code></pre>
 <p>Run from <code>ticketdrop/</code> (do it at this moment):</p>
 <pre class="bash"><code># Go to the ticketdrop repo (app code and Terraform)
 cd &quot;$TD&quot;
-k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # t prints the UTC time before a label, so each hop is timed
 t() { echo &quot;$(date -u +%T) $*&quot;; }
 ACCT=$(AWS_PAGER=&quot;&quot; AWS_PROFILE=ticketdrop aws sts get-caller-identity --query Account --output text)
@@ -2370,11 +2371,11 @@ gh run view &quot;$id&quot; --json jobs --jq &#39;.jobs[] | [.name, .conclusion,
 gh pr list -R kingswanzy2020/ticketdrop-gitops --state merged --search &#39;head:release/&#39; --limit 1 \
   --json number,title,author,createdAt,mergedAt --jq &#39;.[0] | [.number, .title, .author.login, .createdAt, .mergedAt] | @tsv&#39;
 # 4. Argo CD syncs web to the new tag, on its own
-until k get application web -n argocd -o jsonpath=&#39;{.status.summary.images}&#39; | grep -q &quot;$SHA&quot;; do sleep 5; done; t &quot;Argo CD synced web&quot;
-k get application web -n argocd -o jsonpath=&#39;{.status.operationState.operation.initiatedBy}{&quot;\n&quot;}&#39;
+until kt get application web -n argocd -o jsonpath=&#39;{.status.summary.images}&#39; | grep -q &quot;$SHA&quot;; do sleep 5; done; t &quot;Argo CD synced web&quot;
+kt get application web -n argocd -o jsonpath=&#39;{.status.operationState.operation.initiatedBy}{&quot;\n&quot;}&#39;
 # 5. The new pods Ready (read only: rollout status changes nothing)
-k rollout status deployment/web -n ticketdrop --timeout=5m; t &quot;new web pods Ready&quot;
-k get pods -n ticketdrop -l app.kubernetes.io/name=web \
+kt rollout status deployment/web -n ticketdrop --timeout=5m; t &quot;new web pods Ready&quot;
+kt get pods -n ticketdrop -l app.kubernetes.io/name=web \
   -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,STARTED:.status.startTime | sed &quot;s/$ACCT/&lt;account-id&gt;/g&quot;
 # 6. The line, live
 curl -s https://shop.kahmedt.com/ | grep -c &#39;&lt;the new line&gt;&#39;</code></pre>
@@ -2392,7 +2393,7 @@ web-...   &lt;account-id&gt;.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:&lt;
 1</code></pre>
 <p><em>Then open <a href="https://shop.kahmedt.com" target="_blank" rel="noopener">https://shop.kahmedt.com</a> in the browser: the padlock and the new line. Click the padlock to show the issuer, and screenshot that.</em></p>
 <p>Run from <code>any folder</code>:</p>
-<pre class="bash"><code>k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 export AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot;
 # Actions secrets, names only: each repo, then each of the app repo&#39;s environments
 echo &quot;== ticketdrop&quot;; gh secret list -R kingswanzy2020/ticketdrop
@@ -2401,13 +2402,18 @@ for e in $(gh api repos/kingswanzy2020/ticketdrop/environments --jq &#39;.enviro
 done
 echo &quot;== ticketdrop-gitops&quot;; gh secret list -R kingswanzy2020/ticketdrop-gitops
 # AWS access key IDs in any Secret in the cluster, decoded: 0
-k get secrets -A -o json | jq -r &#39;.items[].data // {} | .[] | @base64d&#39; 2&gt;/dev/null | grep -cE &#39;(AKIA|ASIA)[A-Z0-9]{16}&#39;
-# Pods with an AWS key in their environment: none printed
-k get pods -A -o json | jq -r &#39;.items[]
-  | select([.spec.containers[].env[]?.name] | (index(&quot;AWS_ACCESS_KEY_ID&quot;) or index(&quot;AWS_SECRET_ACCESS_KEY&quot;)))
-  | &quot;\(.metadata.namespace)/\(.metadata.name)&quot;&#39;
+kt get secrets -A -o json | jq -r &#39;.items[].data // {} | .[] | @base64d&#39; 2&gt;/dev/null | grep -cE &#39;(AKIA|ASIA)[A-Z0-9]{16}&#39;
+# Pods with an AWS key in their environment, set to a value or to a Secret that exists: none printed.
+# The name alone isn&#39;t a key: the EBS CSI driver&#39;s chart always lists both, from an optional Secret it never gets
+kt get pods -A -o json | jq -r --slurpfile s &lt;(kt get secrets -A -o json) &#39;
+  [$s[0].items[] | &quot;\(.metadata.namespace)/\(.metadata.name)&quot;] as $have
+  | .items[] | .metadata.namespace as $ns
+  | select(any((.spec.containers + (.spec.initContainers // []))[].env[]?;
+      (.name == &quot;AWS_ACCESS_KEY_ID&quot; or .name == &quot;AWS_SECRET_ACCESS_KEY&quot;)
+      and ((.value // &quot;&quot;) != &quot;&quot; or ((.valueFrom.secretKeyRef.name // &quot;&quot;) as $n | $have | index(&quot;\($ns)/\($n)&quot;)))))
+  | &quot;\($ns)/\(.metadata.name)&quot;&#39;
 # KEDA&#39;s placeholder-key Secrets, which Docker Desktop still uses: 0 here
-k get secrets -n ticketdrop -o name | grep -c keda-aws
+kt get secrets -n ticketdrop -o name | grep -c keda-aws
 # Each IAM user and how many access keys it has: one user&#39;s key is kept on purpose, and no other user has one
 aws iam list-users --query &#39;Users[].UserName&#39; --output text | tr &#39;\t&#39; &#39;\n&#39; | while read -r u; do
   echo &quot;$u $(aws iam list-access-keys --user-name &quot;$u&quot; --query &#39;length(AccessKeyMetadata)&#39; --output text)&quot;
@@ -3024,25 +3030,25 @@ cd &quot;$TD&quot;
 git switch main &amp;&amp; git pull
 make aws-up</code></pre>
 <p>Then from any folder, saved as 04-services-synced.txt:</p>
-<pre class="bash"><code># k is kubectl pointed at the EKS cluster, so you can&#39;t hit Docker Desktop by mistake
-k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+<pre class="bash"><code># kt is kubectl pointed at the EKS cluster, so you can&#39;t hit Docker Desktop by mistake
+kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 export AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot;
 # The account number, only so sed can mask it in the output below
 ACCT=$(aws sts get-caller-identity --query Account --output text)
 # The ApplicationSet exists
-k get applicationset -n argocd
+kt get applicationset -n argocd
 # Every Application with its wave, sync and health, sorted by wave. The nine services are wave 5&#39;s children.
-k get applications -n argocd -o custom-columns=\
+kt get applications -n argocd -o custom-columns=\
 &#39;WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status&#39; \
   | (read -r h; echo &quot;$h&quot;; sort -n)
 # Each pod&#39;s service account (must be its own name, not default), its image (from ECR) and whether it&#39;s Ready
-k get pods -n ticketdrop -o custom-columns=\
+kt get pods -n ticketdrop -o custom-columns=\
 &#39;NAME:.metadata.name,SA:.spec.serviceAccountName,IMAGE:.spec.containers[0].image,READY:.status.containerStatuses[0].ready&#39; \
   | sed &quot;s/$ACCT/&lt;account-id&gt;/g&quot;
 # The database Secrets, made by External Secrets: each should say SecretSynced True
-k get externalsecrets -n ticketdrop
+kt get externalsecrets -n ticketdrop
 # KEDA&#39;s scalers: READY True means KEDA could read the queue with its own role
-k get scaledobjects -n ticketdrop
+kt get scaledobjects -n ticketdrop
 # Which namespace/service-account pairs AWS will hand a role to
 aws eks list-pod-identity-associations --cluster-name ticketdrop \
   --query &#39;associations[].[namespace,serviceAccount]&#39; --output text | sort</code></pre>
@@ -3065,7 +3071,7 @@ curl -fsS -X PUT localhost:8091/internal/v1/drops/eks-1 -H &#39;Content-Type: ap
 kill $pf</code></pre>
 <p>On a Mac, <code>date -d</code> isn't there; <code>date -u -v-1M +%Y-%m-%dT%H:%M:%SZ</code> is the macOS form (standard, not in the repo).</p>
 <p><strong>A first order</strong>, through the public front door, saved as 04-first-order.txt:</p>
-<pre class="bash"><code>k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # The drop&#39;s page, through the NLB, Traefik and web. -k because the certificate is still staging.
 curl -sk https://shop.kahmedt.com/drops/eks-1 | grep -o &#39;First on EKS&#39; | head -1
 # Post the order form as a browser would. The shop answers with a redirect to the order&#39;s page; keep that address.
@@ -3075,30 +3081,30 @@ url=$(curl -sk -o /dev/null -w &#39;%{redirect_url}&#39; -X POST https://shop.ka
 for _ in $(seq 1 30); do s=$(curl -sk &quot;$url&quot; | grep -oE &quot;You&#39;re in|did not go through&quot; | head -1); [ -n &quot;$s&quot; ] &amp;&amp; break; sleep 5; done; echo &quot;${s:-still pending}&quot;
 # notifications logged the order exactly once (the order id is the end of the URL). Read it now: KEDA removes the pod
 # a minute after its queue empties, and its log goes with it. With -l, no pod yet means no lines, not a timeout.
-told() { k logs -n ticketdrop -l app.kubernetes.io/name=notifications --tail=-1 2&gt;/dev/null | grep -c &quot;${url##*/}&quot;; }
+told() { kt logs -n ticketdrop -l app.kubernetes.io/name=notifications --tail=-1 2&gt;/dev/null | grep -c &quot;${url##*/}&quot;; }
 for _ in $(seq 1 30); do n=$(told); [ &quot;$n&quot; -gt 0 ] &amp;&amp; break; sleep 2; done; echo &quot;$n&quot;
 # KEDA scaled fulfillment from 0 for this order
-k get scaledobject fulfillment -n ticketdrop
-k get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5</code></pre>
+kt get scaledobject fulfillment -n ticketdrop
+kt get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5</code></pre>
 <p>Expect: First on EKS; <a href="https://shop.kahmedt.com/orders/" target="_blank" rel="noopener">https://shop.kahmedt.com/orders/</a>&lt;uuid&gt;; You're in; 1; fulfillment True; "Scaled up replica set fulfillment-... from 0 to 1".</p>
 <p>Then take the browser screenshot of the order page (04-browser-order.jpg), past the staging warning.</p>
 <h3 id="if-something-doesnt-come-up">If something doesn't come up</h3>
 <p>Start from the top of the chain: ApplicationSet, then Application, then pod. Run from any folder, with k defined as above.</p>
 <pre class="bash"><code># Did the ApplicationSet make its Applications? Its conditions say why not (bad template, no cluster matched)
-k get applicationset services -n argocd -o jsonpath=&#39;{range .status.conditions[*]}{.type}={.status}: {.message}{&quot;\n&quot;}{end}&#39;
+kt get applicationset services -n argocd -o jsonpath=&#39;{range .status.conditions[*]}{.type}={.status}: {.message}{&quot;\n&quot;}{end}&#39;
 # The controller&#39;s own log, if the conditions say nothing useful
-k logs -n argocd deploy/argocd-applicationset-controller --tail=50
+kt logs -n argocd deploy/argocd-applicationset-controller --tail=50
 # One Application&#39;s problem: a sync error, a project that refuses a resource, a values file it can&#39;t find
-k get application fulfillment -n argocd -o jsonpath=&#39;{range .status.conditions[*]}{.type}: {.message}{&quot;\n&quot;}{end}&#39;
+kt get application fulfillment -n argocd -o jsonpath=&#39;{range .status.conditions[*]}{.type}: {.message}{&quot;\n&quot;}{end}&#39;
 # A pod that isn&#39;t Ready: its events (image pull, missing Secret) and its last log lines
-k describe pod -n ticketdrop -l app.kubernetes.io/name=fulfillment | tail -20
-k logs -n ticketdrop deploy/fulfillment --tail=50
+kt describe pod -n ticketdrop -l app.kubernetes.io/name=fulfillment | tail -20
+kt logs -n ticketdrop deploy/fulfillment --tail=50
 # A Secret that never appears: External Secrets says what it couldn&#39;t read
-k describe externalsecret fulfillment-db -n ticketdrop | tail -15
+kt describe externalsecret fulfillment-db -n ticketdrop | tail -15
 # A ScaledObject that isn&#39;t Ready: KEDA&#39;s log names the queue and the AWS error
-k logs -n keda deploy/keda-operator --tail=50 | grep -i -E &#39;error|fulfillment&#39;
+kt logs -n keda deploy/keda-operator --tail=50 | grep -i -E &#39;error|fulfillment&#39;
 # Did Pod Identity reach the pod? EKS adds AWS_CONTAINER_CREDENTIALS_FULL_URI when it does (standard EKS behaviour)
-k get pod -n ticketdrop -l app.kubernetes.io/name=fulfillment -o jsonpath=&#39;{.items[0].spec.containers[0].env[*].name}&#39;; echo</code></pre>
+kt get pod -n ticketdrop -l app.kubernetes.io/name=fulfillment -o jsonpath=&#39;{.items[0].spec.containers[0].env[*].name}&#39;; echo</code></pre>
 <p>What the common failures look like:</p>
 <ul>
 <li><strong>The ApplicationSet makes nothing.</strong> No cluster Secret (PR 1 not applied), or the ApplicationSet controller has 0 replicas, or its NetworkPolicy blocks the API.</li>
@@ -3107,7 +3113,7 @@ k get pod -n ticketdrop -l app.kubernetes.io/name=fulfillment -o jsonpath=&#39;{
 <li><strong>Pods start but AWS calls fail with "no credentials" or go to goaws.</strong> An EKS file left AWS_ENDPOINT_URL or the keys in place, or set them to "" instead of null. Or the pod has no Pod Identity variable: check the association names match namespace and service account exactly.</li>
 <li><strong>CreateContainerConfigError: secret not found.</strong> The ExternalSecret hasn't synced: check its describe output, and that the secret store from step 3 is Ready.</li>
 <li><strong>ScaledObject not Ready.</strong> KEDA's operator has no role (association missing), or its NetworkPolicy has no way out to AWS, or the queue URL is wrong.</li>
-<li><strong>The shop's page times out.</strong> Traefik's policy has no way out to web on 8080, or the HTTPRoute isn't accepted (check <code>k get httproute -n ticketdrop -o wide</code>).</li>
+<li><strong>The shop's page times out.</strong> Traefik's policy has no way out to web on 8080, or the HTTPRoute isn't accepted (check <code>kt get httproute -n ticketdrop -o wide</code>).</li>
 </ul>
 <h3 id="watch-for">Watch for</h3>
 <ul>
@@ -3122,18 +3128,18 @@ k get pod -n ticketdrop -l app.kubernetes.io/name=fulfillment -o jsonpath=&#39;{
 </ul>
 <h3 id="tear-it-down-with-a-karpenter-node-running">Tear it down, with a Karpenter node running</h3>
 <p>The workbook wants the first teardown that waits for services, the database volume and a running Karpenter node. So first make Karpenter start a node, saved as 04-karpenter-before-down.txt:</p>
-<pre class="bash"><code>k() { kubectl --context ticketdrop-eks &quot;$@&quot;; }
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # A deployment of pause containers (they do nothing), starting at 0
-k create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+kt create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
 # Each asks for 1 CPU and 1 GiB, so five don&#39;t fit on the managed nodes
-k set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
-k scale deployment inflate -n default --replicas=5
+kt set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+kt scale deployment inflate -n default --replicas=5
 # Wait until Karpenter has made a NodeClaim, then until its node is Ready
-until [ -n &quot;$(k get nodeclaims -o name)&quot; ]; do sleep 5; done
-k wait nodeclaims --all --for=condition=Ready --timeout=5m
+until [ -n &quot;$(kt get nodeclaims -o name)&quot; ]; do sleep 5; done
+kt wait nodeclaims --all --for=condition=Ready --timeout=5m
 # The node and the Postgres volume, both still there as aws-down starts
-k get nodeclaims -o wide
-k get pv</code></pre>
+kt get nodeclaims -o wide
+kt get pv</code></pre>
 <p>Then straight away, from <code>ticketdrop/</code>, saved as 04-down.txt:</p>
 <pre class="bash"><code># Go to the ticketdrop repo
 cd &quot;$TD&quot;

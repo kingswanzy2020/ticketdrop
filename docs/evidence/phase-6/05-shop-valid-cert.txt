@@ -1,0 +1,14 @@
+Sat Dec 19 06:35:54 PM KST 2026
++ dig +short shop.kahmedt.com
+52.71.238.111
++ curl -sv https://shop.kahmedt.com/ -o /dev/null
++ grep --color=auto -E 'subject:|issuer:|expire date:|certificate verify|^< HTTP/'
+*  subject: CN=*.kahmedt.com
+*  expire date: Mar 19 07:09:29 2027 GMT
+*  issuer: C=US; O=Let's Encrypt; CN=YR2
+*  SSL certificate verify ok.
+< HTTP/2 200 
++ curl -s -o /dev/null -w '%{http_code}\n' https://shop.kahmedt.com/
+200
++ echo 'exit 0'
+exit 0
