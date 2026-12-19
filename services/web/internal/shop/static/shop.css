@@ -44,7 +44,7 @@ body {
   padding-inline: 20px;
   padding-block: 0 72px;
 }
-header.top, main { max-width: 680px; margin-inline: auto; }
+header.top, main, footer.foot { max-width: 680px; margin-inline: auto; }
 main { display: flex; flex-direction: column; gap: 16px; }
 h1, h2, p, ul, table { margin: 0; }
 h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
@@ -59,6 +59,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 header.top { display: flex; align-items: baseline; gap: 12px; padding-block: 22px 28px; }
 .brand { font-weight: 800; font-size: 1.1rem; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
 .tag { font: 600 0.72rem var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+footer.foot { padding-block: 32px 22px; color: var(--muted); font-size: 0.85rem; }
 .back { font-size: 0.9rem; text-decoration: none; }
 .back::before { content: "← "; }
 .venue { color: var(--muted); font-size: 1.05rem; }
