@@ -84,6 +84,29 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 19 December 2026: Phase 6 exit check, a merge to live pods
+
+From the laptop, on `main` at `77a0e52` (app, after the merge) and `e74b4d2`
+(GitOps, after the bump), with the Gateway on the production issuer for this
+one run (GitOps PR #18). `kubectl` was used only to read, apart from the
+port-forward that created the drop.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| `make aws-up` | The cluster, Argo CD and every app | 160 + 11 added; 27m05s | [`05-aws-up.txt`](evidence/phase-6/05-aws-up.txt) |
+| Every app | Synced and Healthy, synced by Argo CD | 25 apps Synced and Healthy: root, waves 0 to 4, and the nine services; every last sync automated, no username; `kahmedt-com-wildcard` READY from `letsencrypt` | [`05-all-synced.txt`](evidence/phase-6/05-all-synced.txt) |
+| The shop over HTTPS | Trusted with no `-k` | `*.kahmedt.com` from Let's Encrypt YR2, `SSL certificate verify ok`, HTTP 200, exit 0 | [`05-shop-valid-cert.txt`](evidence/phase-6/05-shop-valid-cert.txt) |
+| A one-line change, merge to live | New web pods with the commit's image, nobody running `kubectl` | PR #51 merged 09:56:14 UTC; only web built; bump PR #19 opened and merged by the App; Argo CD synced at 10:05:28 (`automated`); both pods Ready by 10:05:35: 9m21s. The capture stopped at Argo CD's step (TROUBLESHOOTING 31), and steps 4 to 6 were read back from the cluster | [`05-change-to-pods.txt`](evidence/phase-6/05-change-to-pods.txt), [`05-browser-shop.jpg`](evidence/phase-6/05-browser-shop.jpg) |
+| No static AWS keys | None in GitHub or the cluster | GitHub holds `AWS_ACCOUNT_ID`, `BUDGET_EMAIL` and the App's key; no access key ID in any Secret; no KEDA key Secret; only Jose has a key. One pod listed: the EBS CSI controller, whose chart names the variables from an optional Secret that doesn't exist, so they were empty. The check now ignores empty ones | [`05-no-static-keys.txt`](evidence/phase-6/05-no-static-keys.txt) |
+| `make aws-down` | Services, volume, records, NLB and nodes first; nothing billing; the zone only NS and SOA | Services, Postgres and its volume, front door, Traefik and `karpenter-nodes` in order; 11 + 159 destroyed; `nothing billable found`; NS and SOA only; 21m21s | [`05-down.txt`](evidence/phase-6/05-down.txt) |
+
+Also seen: an order declined by the simulated provider (1 in 10), its hold
+released, and the next one ticketed
+([`05-order-declined.png`](evidence/phase-6/05-order-declined.png)). Not
+exercised again: `aws-down`'s wait for a running Karpenter node. No `inflate`
+was running, and the services' node was gone by that step.
+**Verdict: passed.**
+
 ### 6 December 2026: Phase 5 exit check, the platform from Git
 
 From the laptop, on `main` at `027820d` (app) and `b6a97de` (GitOps), with the

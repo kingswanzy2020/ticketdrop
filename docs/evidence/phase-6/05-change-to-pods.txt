@@ -1,0 +1,49 @@
+Sat Dec 19 06:56:13 PM KST 2026
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
+++ AWS_PAGER=
+++ AWS_PROFILE=ticketdrop
+++ aws sts get-caller-identity --query Account --output text
++ ACCT=<account-id>
++ t merge
+++ date -u +%T
++ echo '09:56:14 merge'
+09:56:14 merge
++ gh pr merge 51 --merge
++ git pull -q
+++ git rev-parse HEAD
++ SHA=77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34
++ echo 'app commit 77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34'
+app commit 77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34
+++ gh run list --workflow release.yaml --commit 77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34 --limit 1 --json databaseId --jq '.[0].databaseId // empty'
++ id=
++ '[' -n '' ']'
++ sleep 5
+++ gh run list --workflow release.yaml --commit 77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34 --limit 1 --json databaseId --jq '.[0].databaseId // empty'
++ id=50473349444
++ '[' -n 50473349444 ']'
++ gh run watch 50473349444 --exit-status
++ t 'release run finished'
+++ date -u +%T
++ echo '10:03:09 release run finished'
+10:03:09 release run finished
++ gh run view 50473349444 --json jobs --jq '.jobs[] | [.name, .conclusion, .startedAt, .completedAt] | @tsv'
+changes	success	2026-12-19T09:56:22Z	2026-12-19T09:56:28Z
+image (web)	success	2026-12-19T09:56:31Z	2026-12-19T09:58:18Z
+bump	success	2026-12-19T09:58:22Z	2026-12-19T10:03:06Z
++ gh pr list -R kingswanzy2020/ticketdrop-gitops --state merged --search head:release/ --limit 1 --json number,title,author,createdAt,mergedAt --jq '.[0] | [.number, .title, .author.login, .createdAt, .mergedAt] | @tsv'
+19	Release 77a0e52: web	app/gitops-release-app	2026-12-19T09:58:32Z	2026-12-19T10:02:51Z
++ kubectl get application web -n argocd -o 'jsonpath={.status.summary.images}'
+^C (the block was stopped here: see below)
+
+# Steps 4 to 6, read back at Sat Dec 19 07:10:03 PM KST 2026: the block above stopped at step 4 (alias k=kubectl made kubectl call itself)
++ kubectl --context ticketdrop-eks get application web -n argocd -o 'jsonpath={.status.summary.images}{"\n"}{.status.operationState.operation.initiatedBy}{"\n"}{.status.operationState.startedAt} {.status.operationState.finishedAt}{"\n"}'
+["<account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34"]
+{"automated":true}
+2026-12-19T10:05:28Z 2026-12-19T10:05:30Z
++ kubectl --context ticketdrop-eks get pods -n ticketdrop -l app.kubernetes.io/name=web -o 'custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,STARTED:.status.startTime,READY_AT:.status.conditions[?(@.type=="Ready")].lastTransitionTime'
+NAME                   IMAGE                                                                                                  STARTED                READY_AT
+web-7d6849984c-h5fdh   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34   2026-12-19T10:05:32Z   2026-12-19T10:05:35Z
+web-7d6849984c-tvzgb   <account-id>.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:77a0e523279cf3c208bd6e57a8a1c2acf5dfaf34   2026-12-19T10:05:30Z   2026-12-19T10:05:32Z
++ curl -s https://shop.kahmedt.com/
++ grep --color=auto -c 'Served from EKS'
+1

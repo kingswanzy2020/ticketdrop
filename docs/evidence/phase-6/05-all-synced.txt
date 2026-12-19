@@ -1,0 +1,64 @@
+Sat Dec 19 07:48:36 PM KST 2026
++ kt get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'
++ command kubectl --context ticketdrop-eks get applications -n argocd -o 'custom-columns=WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'
++ read -r h
++ echo 'WAVE     NAME                           SYNC     HEALTH'
+WAVE     NAME                           SYNC     HEALTH
++ sort -n
+0        namespaces                     Synced   Healthy
+<none>   catalog                        Synced   Healthy
+<none>   fulfillment                    Synced   Healthy
+<none>   gateway                        Synced   Healthy
+<none>   inventory                      Synced   Healthy
+<none>   notifications                  Synced   Healthy
+<none>   orders                         Synced   Healthy
+<none>   payments                       Synced   Healthy
+<none>   root                           Synced   Healthy
+<none>   scheduler                      Synced   Healthy
+<none>   web                            Synced   Healthy
+1        gateway-api                    Synced   Healthy
+2        aws-ebs-csi-driver             Synced   Healthy
+2        cert-manager                   Synced   Healthy
+2        cnpg                           Synced   Healthy
+2        external-dns                   Synced   Healthy
+2        external-secrets               Synced   Healthy
+2        karpenter                      Synced   Healthy
+2        keda                           Synced   Healthy
+3        aws-load-balancer-controller   Synced   Healthy
+3        karpenter-nodes                Synced   Healthy
+3        secret-store                   Synced   Healthy
+3        traefik                        Synced   Healthy
+4        front-door                     Synced   Healthy
+4        postgres                       Synced   Healthy
++ kt get applications -n argocd -o json
++ command kubectl --context ticketdrop-eks get applications -n argocd -o json
++ jq -r '.items[] | [.metadata.name, (.status.operationState.operation.initiatedBy.automated // false), (.status.operationState.operation.initiatedBy.username // "-")] | @tsv'
+aws-ebs-csi-driver	true	-
+aws-load-balancer-controller	true	-
+catalog	true	-
+cert-manager	true	-
+cnpg	true	-
+external-dns	true	-
+external-secrets	true	-
+front-door	true	-
+fulfillment	true	-
+gateway	true	-
+gateway-api	true	-
+inventory	true	-
+karpenter	true	-
+karpenter-nodes	true	-
+keda	true	-
+namespaces	true	-
+notifications	true	-
+orders	true	-
+payments	true	-
+postgres	true	-
+root	true	-
+scheduler	true	-
+secret-store	true	-
+traefik	true	-
+web	true	-
++ kt get certificate -n traefik -o wide
++ command kubectl --context ticketdrop-eks get certificate -n traefik -o wide
+NAME                   READY   SECRET                 ISSUER        STATUS                                          AGE
+kahmedt-com-wildcard   True    kahmedt-com-wildcard   letsencrypt   Certificate is up to date and has not expired   162m

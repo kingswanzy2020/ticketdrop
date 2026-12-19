@@ -2333,6 +2333,18 @@ orphan-check: nothing billable found</div>
         <li>external-dns writes the A and TXT records on its next pass. From then, <code>smoke.kahmedt.com</code> answers.</li>
       </ol>
       <p><code>aws-down</code> runs this in reverse, while the controllers still run: first the records, then the NLB, then Karpenter's nodes.</p>
+      <p><b>Why the Gateway is in <code>traefik</code>.</b> The Gateway API CRDs (wave 1) need no namespace: CRDs are cluster-wide, so installing them only adds the new kinds. Each Gateway or HTTPRoute goes in the namespace its own manifest names, and the Gateway names <code>traefik</code>:</p>
+      <ul>
+        <li>It's the platform's front door, not part of the app (decision 48), so it sits with the controller that serves it. Each HTTPRoute stays with its app, and <code>allowedRoutes</code> decides which namespaces may attach one: <code>ticketdrop</code> and <code>smoke</code>.</li>
+        <li>A listener can only use a TLS Secret from its own namespace, unless a ReferenceGrant allows another. cert-manager writes <code>kahmedt-com-wildcard</code> next to the Gateway, so Traefik reads it with no grant.</li>
+        <li>A namespace of its own would hold one object and need its own policies, and the certificate would still have to be in it.</li>
+      </ul>
+      <p><b>What gives the domain its public address.</b> Two pieces: AWS gives the addresses to the load balancer, and Route 53 points the domain at it.</p>
+      <ol>
+        <li>The NLB has the public addresses. When Traefik's Service asks for a LoadBalancer, the load balancer controller builds an internet-facing NLB in the public subnets. AWS gives it one public IP per subnet it uses, and a DNS name. They aren't Elastic IPs, so they change each session.</li>
+        <li>external-dns points the domain at the NLB. It reads each route's hostname, such as <code>shop.kahmedt.com</code>, and the NLB's name from the Gateway's status, then writes an alias A record for that hostname in Route 53.</li>
+        <li>Route 53 answers with the NLB's addresses when a resolver asks for the hostname. They're the one to three addresses <code>dig +short shop.kahmedt.com</code> prints.</li>
+      </ol>
     </dd>
     <dt>The controller's webhook</dt><dd>
       <p><b>An admission webhook</b> lets a controller check or change objects as they're written. The API server sends each matching create or update over HTTPS to a small server the controller runs, and saves the object only once that server answers. A <b>mutating</b> webhook may change the object first; a <b>validating</b> one only accepts or rejects it.</p>
@@ -2926,21 +2938,21 @@ ci-ok   pass
 cd "$TD"
 git switch main &amp;&amp; git pull
 make aws-up</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-6/03-data-on-eks.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-data-on-eks.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
+      <div class="cmd" data-save="docs/evidence/phase-6/03-data-on-eks.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-data-on-eks.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
 export AWS_PROFILE=ticketdrop AWS_PAGER=""
 <span class="cm"># Every app by wave, Synced and Healthy</span>
-k get applications -n argocd -o custom-columns=\
+kt get applications -n argocd -o custom-columns=\
 'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
   | (read -r h; echo "$h"; sort -n)
 <span class="cm"># The store, the six ExternalSecrets, and the Secrets they made</span>
-k get clustersecretstore
-k get externalsecrets -n data
+kt get clustersecretstore
+kt get externalsecrets -n data
 <span class="cm"># Postgres, its roles and databases</span>
-k get clusters.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io -n data
+kt get clusters.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io,databases.postgresql.cnpg.io -n data
 <span class="cm"># Its volume: claim, class, and the node it runs on, which should be a managed one</span>
-k get pvc -n data
-k get pods -n data -l cnpg.io/cluster=pg -o wide
-k get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
+kt get pvc -n data
+kt get pods -n data -l cnpg.io/cluster=pg -o wide
+kt get nodes -L eks.amazonaws.com/nodegroup,karpenter.sh/nodepool,topology.kubernetes.io/zone
 <span class="cm"># The EBS volume itself</span>
 aws ec2 describe-volumes --filters Name=tag:kubernetes.io/created-for/pvc/namespace,Values=data \
   --query 'Volumes[].[VolumeId,VolumeType,Size,Encrypted,AvailabilityZone,State]' --output table</code></pre></div>
@@ -3047,6 +3059,8 @@ and no "aws-down:" warnings</div>
       <li>The managed nodes are arm64. Karpenter may pick amd64, as it did in Phase 5, which is why step 1 pushes both platforms.</li>
       <li>The Gateway is still on staging, so the browser warns and <code>curl</code> needs <code>-k</code> for this step. A trusted certificate comes in step 5.</li>
       <li>Argo CD checks Git about every 3 minutes, so a merged bump takes up to that long to start a sync.</li>
+      <li>An order can end "did not go through" with nothing wrong. Payments declines about 1 order in 10 at random (<code>PAYMENT_DECLINE_RATE: "0.1"</code> in <code>charts/service/values/values-payments.yaml</code>), so the shop shows both outcomes. On 19 December the first order in step 5 was declined: <code>failure_reason</code> <code>card declined</code> in the orders database, and inventory released its hold of 2 tickets. The next order ended <code>ticketed</code>. Place another order before suspecting the cluster.</li>
+      <li><code>[1]+ Terminated ... port-forward</code> is the drop block's <code>kill $pf</code>. Bash reports a finished background job at the next prompt, so the line can show up beside an order without having anything to do with it. Orders go through <code>shop.kahmedt.com</code>, not the port-forward.</li>
     </ul></dd>
     <dt>Done when</dt><dd>
       <ul>
@@ -3060,22 +3074,22 @@ and no "aws-down:" warnings</div>
 cd "$TD"
 git switch main &amp;&amp; git pull
 make aws-up</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-6/04-services-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-services-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
+      <div class="cmd" data-save="docs/evidence/phase-6/04-services-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-services-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
 export AWS_PROFILE=ticketdrop AWS_PAGER=""
 ACCT=$(aws sts get-caller-identity --query Account --output text)
 <span class="cm"># The ApplicationSet, and every app it and root made</span>
-k get applicationset -n argocd
-k get applications -n argocd -o custom-columns=\
+kt get applicationset -n argocd
+kt get applications -n argocd -o custom-columns=\
 'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
   | (read -r h; echo "$h"; sort -n)
 <span class="cm"># Each pod: its service account, its image from ECR, and whether it's Ready</span>
-k get pods -n ticketdrop -o custom-columns=\
+kt get pods -n ticketdrop -o custom-columns=\
 'NAME:.metadata.name,SA:.spec.serviceAccountName,IMAGE:.spec.containers[0].image,READY:.status.containerStatuses[0].ready' \
   | sed "s/$ACCT/&lt;account-id&gt;/g"
 <span class="cm"># The database URLs, made by External Secrets</span>
-k get externalsecrets -n ticketdrop
+kt get externalsecrets -n ticketdrop
 <span class="cm"># KEDA's scalers, reading SQS as the operator's role</span>
-k get scaledobjects -n ticketdrop
+kt get scaledobjects -n ticketdrop
 <span class="cm"># Which service accounts get a role</span>
 aws eks list-pod-identity-associations --cluster-name ticketdrop \
   --query 'associations[].[namespace,serviceAccount]' --output text | sort</code></pre></div>
@@ -3093,7 +3107,7 @@ kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:808
 curl -fsS -X PUT localhost:8091/internal/v1/drops/eks-1 -H 'Content-Type: application/json' \
   -d "{\"name\":\"First on EKS\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
 kill $pf</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-6/04-first-order.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-first-order.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
+      <div class="cmd" data-save="docs/evidence/phase-6/04-first-order.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-first-order.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
 <span class="cm"># The drop's page, through the NLB and the Gateway (staging certificate, so -k)</span>
 curl -sk https://shop.kahmedt.com/drops/eks-1 | grep -o 'First on EKS' | head -1
 <span class="cm"># An order through the shopfront's form; the redirect names the order</span>
@@ -3102,11 +3116,11 @@ url=$(curl -sk -o /dev/null -w '%{redirect_url}' -X POST https://shop.kahmedt.co
 <span class="cm"># Its outcome, once payments, inventory and fulfillment have each had it. The page says "You're in", never "ticketed"</span>
 for _ in $(seq 1 30); do s=$(curl -sk "$url" | grep -oE "You're in|did not go through" | head -1); [ -n "$s" ] &amp;&amp; break; sleep 5; done; echo "${s:-still pending}"
 <span class="cm"># The customer was told, once. Read it now: KEDA removes the pod a minute after its queue empties, and its log goes with it</span>
-told() { k logs -n ticketdrop -l app.kubernetes.io/name=notifications --tail=-1 2&gt;/dev/null | grep -c "${url##*/}"; }
+told() { kt logs -n ticketdrop -l app.kubernetes.io/name=notifications --tail=-1 2&gt;/dev/null | grep -c "${url##*/}"; }
 for _ in $(seq 1 30); do n=$(told); [ "$n" -gt 0 ] &amp;&amp; break; sleep 2; done; echo "$n"
 <span class="cm"># KEDA brought fulfillment up from 0 for it</span>
-k get scaledobject fulfillment -n ticketdrop
-k get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5</code></pre></div>
+kt get scaledobject fulfillment -n ticketdrop
+kt get events -n ticketdrop --field-selector involvedObject.name=fulfillment --sort-by=.lastTimestamp | tail -5</code></pre></div>
       <div class="expect"><b>Expect</b>First on EKS
 https://shop.kahmedt.com/orders/&lt;uuid&gt;
 You're in
@@ -3114,17 +3128,17 @@ You're in
 fulfillment   ...   True   ...   (ACTIVE True while it works)
 Scaled up replica set fulfillment-... from 0 to 1</div>
       <p class="run-note">Then a Karpenter node for the teardown to wait for: Phase 5 step 5's <code>inflate</code>, scaled to 5, left running.</p>
-      <div class="cmd" data-save="docs/evidence/phase-6/04-karpenter-before-down.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-karpenter-before-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
+      <div class="cmd" data-save="docs/evidence/phase-6/04-karpenter-before-down.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-karpenter-before-down.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
 <span class="cm"># Five pause pods of 1 CPU and 1 GiB each, more than the managed nodes have room for</span>
-k create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
-k set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
-k scale deployment inflate -n default --replicas=5
+kt create deployment inflate -n default --image=public.ecr.aws/eks-distro/kubernetes/pause:3.7 --replicas=0
+kt set resources deployment inflate -n default --requests=cpu=1,memory=1Gi
+kt scale deployment inflate -n default --replicas=5
 <span class="cm"># Wait for the claim to exist, then for it to be Ready</span>
-until [ -n "$(k get nodeclaims -o name)" ]; do sleep 5; done
-k wait nodeclaims --all --for=condition=Ready --timeout=5m
+until [ -n "$(kt get nodeclaims -o name)" ]; do sleep 5; done
+kt wait nodeclaims --all --for=condition=Ready --timeout=5m
 <span class="cm"># The claim, and the volume, still there as aws-down starts</span>
-k get nodeclaims -o wide
-k get pv</code></pre></div>
+kt get nodeclaims -o wide
+kt get pv</code></pre></div>
       <div class="expect"><b>Expect</b>nodeclaim.karpenter.sh/default-... condition met
 default-...   &lt;type&gt;   spot   &lt;zone&gt;   &lt;node&gt;   True
 pvc-...   5Gi   RWO   Delete   Bound   data/pg-1   gp3</div>
@@ -3177,6 +3191,7 @@ and no "aws-down:" warnings</div>
       <li>Use <code>kubectl</code> only to read. The exception is the port-forward that creates the drop, which is data, not a deploy. Say so in the record.</li>
       <li>The change touches only web, so the release builds web alone and the bump changes web's tag alone. If more images build, read <code>changed-services.sh</code>'s output in the run.</li>
       <li>Let's Encrypt's limits, as in Phase 5. If the certificate isn't READY within a few minutes, read why instead of deleting it.</li>
+      <li>An environment variable named <code>AWS_ACCESS_KEY_ID</code> isn't a key. The EBS CSI driver's chart always gives its controller <code>AWS_ACCESS_KEY_ID</code> and <code>AWS_SECRET_ACCESS_KEY</code>, read from a Secret <code>aws-secret</code> marked <code>optional: true</code>. That Secret is for clusters that hand the driver static keys. Here it never exists, so both stay unset and the driver uses its Pod Identity role (<code>ticketdrop-ebs-csi</code>). The first exit run flagged <code>kube-system/ebs-csi-controller-...</code> because the check matched names only. It now flags a pod only when the variable has a value, or points at a Secret that exists.</li>
     </ul></dd>
     <dt>Done when</dt><dd>Phase 6's exit, below, is met in one session.</dd>
     <dt>Run</dt><dd class="run">
@@ -3190,16 +3205,16 @@ time make aws-up</code></pre></div>
       <div class="expect"><b>Expect</b>    cert-manager.io/cluster-issuer: letsencrypt
 Apply complete! for cluster, then for gitops-bootstrap
 real   about 20 minutes</div>
-      <div class="cmd" data-save="docs/evidence/phase-6/05-all-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-all-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
+      <div class="cmd" data-save="docs/evidence/phase-6/05-all-synced.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-all-synced.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
 <span class="cm"># Every app by wave, Synced and Healthy</span>
-k get applications -n argocd -o custom-columns=\
+kt get applications -n argocd -o custom-columns=\
 'WAVE:.metadata.annotations.argocd\.argoproj\.io/sync-wave,NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status' \
   | (read -r h; echo "$h"; sort -n)
 <span class="cm"># Who ran each app's last sync: automated true, and no username, means Argo CD, not a person</span>
-k get applications -n argocd -o json \
+kt get applications -n argocd -o json \
   | jq -r '.items[] | [.metadata.name, (.status.operationState.operation.initiatedBy.automated // false), (.status.operationState.operation.initiatedBy.username // "-")] | @tsv'
 <span class="cm"># The wildcard certificate, from the production issuer</span>
-k get certificate -n traefik -o wide</code></pre></div>
+kt get certificate -n traefik -o wide</code></pre></div>
       <div class="expect"><b>Expect</b>25 apps Synced and Healthy: root, waves 0 to 5, and the nine services
 every app: true   -
 kahmedt-com-wildcard   True   kahmedt-com-wildcard   letsencrypt</div>
@@ -3220,7 +3235,7 @@ exit 0</div>
       <p class="run-note">Now the change. Replace <code>&lt;pr&gt;</code> with the app PR's number and <code>&lt;the new line&gt;</code> with text from the line you added.</p>
       <div class="cmd" data-save="docs/evidence/phase-6/05-change-to-pods.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-change-to-pods.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
 cd "$TD"
-k() { kubectl --context ticketdrop-eks "$@"; }
+kt() { command kubectl --context ticketdrop-eks "$@"; }
 t() { echo "$(date -u +%T) $*"; }
 ACCT=$(AWS_PAGER="" AWS_PROFILE=ticketdrop aws sts get-caller-identity --query Account --output text)
 <span class="cm"># 1. Merge</span>
@@ -3234,11 +3249,11 @@ gh run view "$id" --json jobs --jq '.jobs[] | [.name, .conclusion, .startedAt, .
 gh pr list -R kingswanzy2020/ticketdrop-gitops --state merged --search 'head:release/' --limit 1 \
   --json number,title,author,createdAt,mergedAt --jq '.[0] | [.number, .title, .author.login, .createdAt, .mergedAt] | @tsv'
 <span class="cm"># 4. Argo CD syncs web to the new tag, on its own</span>
-until k get application web -n argocd -o jsonpath='{.status.summary.images}' | grep -q "$SHA"; do sleep 5; done; t "Argo CD synced web"
-k get application web -n argocd -o jsonpath='{.status.operationState.operation.initiatedBy}{"\n"}'
+until kt get application web -n argocd -o jsonpath='{.status.summary.images}' | grep -q "$SHA"; do sleep 5; done; t "Argo CD synced web"
+kt get application web -n argocd -o jsonpath='{.status.operationState.operation.initiatedBy}{"\n"}'
 <span class="cm"># 5. The new pods Ready (read only: rollout status changes nothing)</span>
-k rollout status deployment/web -n ticketdrop --timeout=5m; t "new web pods Ready"
-k get pods -n ticketdrop -l app.kubernetes.io/name=web \
+kt rollout status deployment/web -n ticketdrop --timeout=5m; t "new web pods Ready"
+kt get pods -n ticketdrop -l app.kubernetes.io/name=web \
   -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,STARTED:.status.startTime | sed "s/$ACCT/&lt;account-id&gt;/g"
 <span class="cm"># 6. The line, live</span>
 curl -s https://shop.kahmedt.com/ | grep -c '&lt;the new line&gt;'</code></pre></div>
@@ -3254,7 +3269,7 @@ hh:mm:ss new web pods Ready
 web-...   &lt;account-id&gt;.dkr.ecr.us-east-1.amazonaws.com/ticketdrop/web:&lt;sha&gt;   ...   (two of them)
 1</div>
       <p class="run-note">Then open <code>https://shop.kahmedt.com</code> in the browser: the padlock and the new line. Click the padlock to show the issuer, and screenshot that.</p>
-      <div class="cmd" data-save="docs/evidence/phase-6/05-no-static-keys.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-no-static-keys.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>k() { kubectl --context ticketdrop-eks "$@"; }
+      <div class="cmd" data-save="docs/evidence/phase-6/05-no-static-keys.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 05-no-static-keys.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
 export AWS_PROFILE=ticketdrop AWS_PAGER=""
 <span class="cm"># Actions secrets, names only: each repo, then each of the app repo's environments</span>
 echo "== ticketdrop"; gh secret list -R kingswanzy2020/ticketdrop
@@ -3263,13 +3278,18 @@ for e in $(gh api repos/kingswanzy2020/ticketdrop/environments --jq '.environmen
 done
 echo "== ticketdrop-gitops"; gh secret list -R kingswanzy2020/ticketdrop-gitops
 <span class="cm"># AWS access key IDs in any Secret in the cluster, decoded: 0</span>
-k get secrets -A -o json | jq -r '.items[].data // {} | .[] | @base64d' 2&gt;/dev/null | grep -cE '(AKIA|ASIA)[A-Z0-9]{16}'
-<span class="cm"># Pods with an AWS key in their environment: none printed</span>
-k get pods -A -o json | jq -r '.items[]
-  | select([.spec.containers[].env[]?.name] | (index("AWS_ACCESS_KEY_ID") or index("AWS_SECRET_ACCESS_KEY")))
-  | "\(.metadata.namespace)/\(.metadata.name)"'
+kt get secrets -A -o json | jq -r '.items[].data // {} | .[] | @base64d' 2&gt;/dev/null | grep -cE '(AKIA|ASIA)[A-Z0-9]{16}'
+<span class="cm"># Pods with an AWS key in their environment, set to a value or to a Secret that exists: none printed.</span>
+<span class="cm"># The name alone isn't a key: the EBS CSI driver's chart always lists both, from an optional Secret it never gets</span>
+kt get pods -A -o json | jq -r --slurpfile s &lt;(kt get secrets -A -o json) '
+  [$s[0].items[] | "\(.metadata.namespace)/\(.metadata.name)"] as $have
+  | .items[] | .metadata.namespace as $ns
+  | select(any((.spec.containers + (.spec.initContainers // []))[].env[]?;
+      (.name == "AWS_ACCESS_KEY_ID" or .name == "AWS_SECRET_ACCESS_KEY")
+      and ((.value // "") != "" or ((.valueFrom.secretKeyRef.name // "") as $n | $have | index("\($ns)/\($n)")))))
+  | "\($ns)/\(.metadata.name)"'
 <span class="cm"># KEDA's placeholder-key Secrets, which Docker Desktop still uses: 0 here</span>
-k get secrets -n ticketdrop -o name | grep -c keda-aws
+kt get secrets -n ticketdrop -o name | grep -c keda-aws
 <span class="cm"># Each IAM user and how many access keys it has: Jose's is kept on purpose, and no other user has one</span>
 aws iam list-users --query 'Users[].UserName' --output text | tr '\t' '\n' | while read -r u; do
   echo "$u $(aws iam list-access-keys --user-name "$u" --query 'length(AccessKeyMetadata)' --output text)"

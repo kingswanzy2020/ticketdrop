@@ -349,6 +349,13 @@ November 30, 2026: PR #24's `plan-cluster` ran as the CI plan role for the first
 
 ## Phase 5: GitOps platform
 
+Dates: December 1 to December 6, 2026. Exit check: every app Synced and Healthy
+from `make aws-up` alone, a trusted certificate on `smoke.kahmedt.com`, a
+Karpenter node up and down, and `make aws-down` leaving nothing billing. Passed
+on December 6 (PROOF.md).
+
+Steps 1 to 5 were written for me. I ran every apply, destroy and capture.
+
 ### Notes
 December 2, 2026: Step 2 gives each add-on its own Application in `bootstrap/`, ordered by sync wave: the project at -1, the namespaces and their policies at 0, the Gateway API CRDs at 1, CloudNativePG and KEDA at 2, Traefik at 3 (DECISIONS 80).
 December 2, 2026: A wave waits for the one before it to be Healthy. Policies come before pods because strict mode starts every pod denied, and CRDs come before the objects that use them. CloudNativePG and KEDA share a wave because neither needs the other.
@@ -393,3 +400,122 @@ December 4, 2026: The NLB's name is a public DNS name under `elb.amazonaws.com`,
 December 4, 2026: The `X-Forwarded-*` headers aren't from my request. Traefik adds them as it proxies, to tell whoami what it saw: `-Proto: https`, `-Port: 443`, `-Host`, `-Server` (the Traefik pod) and `-For` (the address that connected to Traefik). `User-Agent` and `Accept` are what my browser or curl sent.
 December 4, 2026: whoami's `RemoteAddr: 10.40.95.254` is the Traefik pod's own IP, in the private subnet 10.40.64.0/19. Traefik opens its own connection to whoami for each request. The same IP is the NLB's target because of `ip` targets. My public IP appears nowhere: without client IP preservation, Traefik sees the NLB's private address in the public subnets (10.40.96-98.x), and that's what goes in `X-Forwarded-For`.
 December 6, 2026: An Issuer is what signs certificates, and its spec says how (`selfSigned`, `ca` with a key from a Secret, or `acme` for Let's Encrypt). It works only in its own namespace; a ClusterIssuer works in all of them. A Certificate is a request: the names, the lifetime, the issuer to use and the Secret to write. cert-manager has the issuer sign it, stores the cert and key in that Secret, and renews it before it expires.
+
+### 1. The problem
+1. The cluster came up empty. Anything installed by hand would be gone at the next `aws-down`, and nothing would say what had been there.
+2. There was no way in from the internet: no load balancer, no DNS record and no certificate.
+3. Two managed nodes can't take a burst, and keeping bigger ones up costs money all session.
+
+### 2. What I built
+1. A Terraform layer, `gitops-bootstrap`, that installs Argo CD and one `root` app, and nothing else in the cluster (DECISIONS 79).
+2. One Application per add-on in `bootstrap/`, ordered by sync wave, with each namespace's policies first, from `platform/eks/` (DECISIONS 80).
+3. Karpenter on the managed nodes, launching Spot or on-demand up to 16 vCPUs (DECISIONS 81).
+4. The front door: an NLB to Traefik, a wildcard certificate by DNS-01, and records from external-dns (DECISIONS 82).
+5. `aws-down` removes the records, the NLB and Karpenter's nodes while their controllers still run, then the cluster.
+
+### 3. Why this approach
+1. Terraform stops at Argo CD, so everything inside the cluster comes from Git and is put back if it drifts (DECISIONS 79).
+2. Waves give a fixed order: policies before pods, CRDs before what uses them (DECISIONS 80).
+3. Karpenter adds a node only when a pod can't fit, and the cap keeps the bill bounded (DECISIONS 81).
+4. An NLB, not an ALB, so Traefik stays the one place routing happens and only `values-eks.yaml` is AWS-specific (DECISIONS 82).
+5. The staging issuer by default, so a new cluster each session doesn't use up production's 5 certificates a week.
+
+### 4. What broke
+1. An apply stopped on a security group rule it had just created itself (TROUBLESHOOTING 25).
+2. `aws-down` sometimes didn't drop CoreDNS's policy from state before the destroy (TROUBLESHOOTING 26).
+3. Run as the IAM user, the apply built the cluster but its API answered Unauthorized (TROUBLESHOOTING 27).
+4. The NLB was never made: the load balancer controller's webhook and its CA came from two renders (TROUBLESHOOTING 28).
+5. On kind, Traefik stayed Progressing: chart 42 ignores `service.type` without an error.
+
+### 5. What I changed
+1. cert-manager issues the load balancer controller's webhook certificate, so the controller moved to wave 3.
+2. `aws-up` and `aws-down` default to the SSO profile, not the IAM user.
+3. `aws-down` reads the whole state before dropping CoreDNS's policy, and stops if it can't.
+4. `validate.sh` checks that Traefik's EKS render has exactly one LoadBalancer, with the NLB class.
+5. Still open after the exit run: `aws-down`'s wait for a running Karpenter node had not run.
+
+### 6. At a different scale
+
+### Evidence
+1. The exit check: [05-all-synced.txt](evidence/phase-5/05-all-synced.txt), [05-browser-valid-cert.jpg](evidence/phase-5/05-browser-valid-cert.jpg), [05-karpenter-up-and-down.txt](evidence/phase-5/05-karpenter-up-and-down.txt), [05-down.txt](evidence/phase-5/05-down.txt) and [05-down-orphan-check-empty.txt](evidence/phase-5/05-down-orphan-check-empty.txt).
+2. Argo CD and the root app in [01-argocd-root-synced.txt](evidence/phase-5/01-argocd-root-synced.txt), and every app healthy in [02-all-apps-healthy.png](evidence/phase-5/02-all-apps-healthy.png).
+3. Karpenter in [03-karpenter-node-up-and-down.txt](evidence/phase-5/03-karpenter-node-up-and-down.txt), and the front door in [04-front-door-ready.txt](evidence/phase-5/04-front-door-ready.txt) and [04-test-route-https.txt](evidence/phase-5/04-test-route-https.txt).
+4. What failed: the four `fail-` files in [evidence/phase-5/](evidence/phase-5/).
+
+## Phase 6: CD and going live
+
+Dates: December 7 to December 19, 2026. Exit check: a one-line change reaches
+EKS with nobody running `kubectl`, the shop is live over HTTPS on my domain,
+and no static AWS keys exist in GitHub or the cluster. Passed on December 19.
+
+Steps 1 and 3 were written for me, and so were step 2's job and values files.
+I made the GitHub App and its secret. In step 4 I wrote the Terraform, the EKS
+values, the AppProject and the ApplicationSet; my chart changes were fixed for
+me, and KEDA's and Traefik's policies, the `validate.sh` check, web's route,
+gateway's values and `aws-down`'s first step were written for me. The shop's
+footer was too. I ran every apply, destroy and capture.
+
+### Notes
+December 9, 2026: The first release run built all nine images for amd64 and arm64, scanned them with Trivy, signed them with cosign and pushed them to ECR. `cosign verify` checked an image's signature against the release workflow on `main`.
+December 10, 2026: The bump job couldn't open its PR at first: the GitHub App had no Pull requests permission. Once added, `app/gitops-release-app` opened a PR in the GitOps repo and merged it itself.
+December 10, 2026: Postgres on EKS: the operator and the Cluster are separate apps. The passwords go one way, from Secrets Manager to the `pg-<svc>` Secrets in `data` (DECISIONS 83, 84).
+December 11, 2026: The `psql` capture saved catalog's password in plain text, because "Copy + save" traces every variable. It was pushed before I noticed (TROUBLESHOOTING 30).
+December 15, 2026: My chart changes for step 4 had six bugs, all found in review before anything ran: a variable used outside its loop, placeholder text, the env loop twice, a template inside a comment, `awsRegion` removed, and a folder Argo CD never read.
+December 17, 2026: The managed nodes run out of pod slots before CPU: a t4g.medium takes 17 pods. When the services arrived only one gateway pod fitted, and Karpenter launched Spot nodes for the rest.
+December 18, 2026: The first order on EKS looked stuck, but both checks were wrong: the page says "You're in", and KEDA had already removed the notifications pod (TROUBLESHOOTING 29).
+December 18, 2026: Step 4's teardown worked, but I hadn't saved its output, and `inflate` had been removed before it, so the wait for a Karpenter node still wasn't seen.
+December 19, 2026: Merge to live took 9 minutes 21 seconds, and nobody ran `kubectl`. PR #51, one footer line in web, merged at 09:56:14 UTC. Both new web pods were Ready at 10:05:35, and the line was on `https://shop.kahmedt.com` with a trusted certificate.
+December 19, 2026: Where those minutes went:
+1. The release run started 8 seconds after the merge, and `changes` picked only web.
+2. web was built for amd64 and arm64, scanned, signed and pushed by 09:58:18, in under 2 minutes.
+3. The GitHub App opened bump PR #19 at 09:58:32. It merged itself at 10:02:51, once the GitOps repo's CI passed. Its `kind` job took 4 minutes of that.
+4. Argo CD started the sync at 10:05:28, about 2 and a half minutes after the bump merged. It checks Git about every 3 minutes, so this part depends on when the merge lands.
+5. The new pods were Ready 2 to 5 seconds after they started.
+December 19, 2026: So the slowest parts are the GitOps CI on the bump and Argo CD's wait for its next look at Git. The build itself is the quickest part.
+December 19, 2026: The capture of this broke at the Argo CD step: my `alias k=kubectl` turned the block's `k()` helper into a `kubectl` function that called itself (TROUBLESHOOTING 31). The times after the bump were read back from the cluster afterwards: Argo CD keeps when its last sync ran, and each pod when it became Ready.
+December 19, 2026: My first order in the exit run said "did not go through". It wasn't the cluster: payments declines 1 order in 10 on purpose, and inventory released the hold. The next one was ticketed.
+December 19, 2026: The static-keys check flagged the EBS CSI driver's controller. Its chart always lists `AWS_ACCESS_KEY_ID` from an optional Secret that never exists, so the variable was empty. The check now looks at values, not names.
+December 19, 2026: The exit run's teardown took 21m21s and left nothing billing, and the zone only NS and SOA. The services' Karpenter node was gone by the time it reached Karpenter's step, so the NodeClaim wait was skipped again.
+
+### 1. The problem
+1. Images were built only on my laptop, and nothing put a new version on the cluster without me running something.
+2. The services had never run on EKS: no database there, no passwords, and no way for them to reach SNS and SQS without keys.
+3. Nothing was public. The shop had to be live on my domain with a certificate browsers trust.
+
+### 2. What I built
+1. A release workflow: on a merge to `main` it builds only what changed, for amd64 and arm64, scans it, signs it keylessly and pushes it to ECR.
+2. A bump job that opens a PR in the GitOps repo as a GitHub App and merges it once that repo's CI passes.
+3. Postgres on EKS: the EBS CSI driver with gp3, External Secrets reading Secrets Manager, and the same CloudNativePG cluster as on Docker Desktop (DECISIONS 83, 84).
+4. The services on EKS: a service account each with its own role, database URLs from External Secrets, KEDA reading SQS through Pod Identity, and an ApplicationSet that makes one Application per service.
+5. The shop's route on `shop.kahmedt.com`, and `aws-down` deleting the services first, while KEDA and Postgres still run.
+
+### 3. Why this approach
+1. The cluster pulls; CI never touches it. A merge only changes Git, and Argo CD does the rest.
+2. A GitHub App, not a personal token: it reaches only the GitOps repo, and its token lasts an hour.
+3. External Secrets, not the CSI driver, because CloudNativePG needs a Kubernetes Secret (DECISIONS 83).
+4. CloudNativePG on EBS, not RDS, so Postgres is the same on both clusters and goes away with the session (DECISIONS 84).
+5. Pod Identity in the cluster and OIDC in CI, so no pod and no GitHub secret holds an AWS key.
+
+### 4. What broke
+1. The GitHub App was missing its Pull requests permission.
+2. A capture saved a database password, and it was pushed (TROUBLESHOOTING 30).
+3. A confirmed order looked stuck, and the notification log was gone (TROUBLESHOOTING 29).
+4. My `alias k=kubectl` made the capture helper a `kubectl` that called itself, and the change capture stopped halfway (TROUBLESHOOTING 31).
+5. The static-keys check flagged a variable with no value in it.
+6. Step 4's teardown output was never saved, and the NodeClaim wait was skipped in both teardowns.
+
+### 5. What I changed
+1. The password goes into a file in memory, never a variable, in any block that gets saved.
+2. The order check looks for the page's own words, and the log is read by label while the pod runs.
+3. The capture helper is `kt`, which calls `command kubectl`.
+4. The static-keys check flags only a variable with a value, or a Secret that exists.
+5. `validate.sh` renders each service as the ApplicationSet does and fails on emulator keys or the KEDA key Secret.
+
+### 6. At a different scale
+
+### Evidence
+1. The exit check: [05-aws-up.txt](evidence/phase-6/05-aws-up.txt), [05-all-synced.txt](evidence/phase-6/05-all-synced.txt), [05-shop-valid-cert.txt](evidence/phase-6/05-shop-valid-cert.txt), [05-change-to-pods.txt](evidence/phase-6/05-change-to-pods.txt), [05-browser-shop.jpg](evidence/phase-6/05-browser-shop.jpg), [05-no-static-keys.txt](evidence/phase-6/05-no-static-keys.txt) and [05-down.txt](evidence/phase-6/05-down.txt).
+2. A declined order in [05-order-declined.png](evidence/phase-6/05-order-declined.png).
+3. The release and its signature in [01-release-run.txt](evidence/phase-6/01-release-run.txt) and [01-cosign-verify.txt](evidence/phase-6/01-cosign-verify.txt), and the bump in [02-tag-bump-pr.txt](evidence/phase-6/02-tag-bump-pr.txt).
+4. Postgres in [03-data-on-eks.txt](evidence/phase-6/03-data-on-eks.txt) and [03-psql-own-db.txt](evidence/phase-6/03-psql-own-db.txt).
+5. The services and the first orders in [04-services-synced.txt](evidence/phase-6/04-services-synced.txt), [04-first-order.txt](evidence/phase-6/04-first-order.txt) and [04-order-outcome.txt](evidence/phase-6/04-order-outcome.txt).
