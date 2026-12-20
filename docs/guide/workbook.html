@@ -3976,20 +3976,31 @@ kahmedt.com.   SOA</div>
 <summary><span class="eyebrow">Phase 7 · Observability · you, with Claude adding service metrics</span><h2>See a drop happen, and get told when it goes wrong</h2><span class="pill">Not started</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s1"><h3>1. Prometheus scrapes every service</h3></label></div><dl>
-    <dt>Do</dt><dd>kube-prometheus-stack from Argo CD, and a ServiceMonitor from the chart for port 9090 <code>/metrics</code>.</dd>
+    <dt>Do</dt><dd>
+      <p>kube-prometheus-stack from Argo CD, and a ServiceMonitor from the chart for <code>/metrics</code> on the <code>admin</code> port (9090). The services already serve their metrics, so there is no Go change. All of it is in <code>ticketdrop-gitops</code>:</p>
+      <ul>
+        <li><code>bootstrap/project.yaml</code>: <code>https://prometheus-community.github.io/helm-charts</code> in <code>sourceRepos</code>, or Argo CD refuses the app.</li>
+        <li><code>bootstrap/kube-prometheus-stack.yaml</code>: an Application like <code>bootstrap/keda.yaml</code>, wave <code>"2"</code> so the ServiceMonitor CRD exists before the services (wave 5), namespace <code>monitoring</code>, and <code>ServerSideApply=true</code>: its CRDs are too big for a client-side apply, as KEDA's ScaledJob was (decision 42). Ignore the webhooks' <code>caBundle</code> with <code>RespectIgnoreDifferences=true</code>, as <code>bootstrap/external-secrets.yaml</code> does: the admission Job writes it.</li>
+        <li><code>platform/kube-prometheus-stack/values.yaml</code>: <code>prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues: false</code>, or Prometheus picks up only ServiceMonitors carrying its own release label and ignores yours. Turn off the scrapes EKS can't serve (controller-manager, scheduler, etcd, kube-proxy) and CoreDNS's, whose policy admits only port 53. No volume (emptyDir), so <code>aws-down</code> has no extra disk to wait for. Record that in DECISIONS.</li>
+        <li><code>platform/eks/monitoring.yaml</code>, not <code>platform/namespaces.yaml</code>, which is Docker Desktop's: the <code>monitoring</code> namespace labelled <code>pod-security.kubernetes.io/enforce: privileged</code> (node-exporter uses the host's network and PID namespace, which <code>restricted</code> and <code>baseline</code> both refuse), and its NetworkPolicies. Strict mode denies a pod no policy allows (decision 74), so they are not optional: DNS, the API for the operator, Prometheus, kube-state-metrics and Grafana, the stack's pods to each other, the API in to the operator's webhook on 10250, and Prometheus out to 9090 in <code>ticketdrop</code> and to the nodes on 10250, 9100 and 443.</li>
+        <li><code>charts/service/templates/servicemonitor.yaml</code>: port <code>admin</code>, path <code>/metrics</code>, in the release's own namespace (the <code>ticketdrop</code> project may deploy nowhere else), behind <code>serviceMonitor.enabled</code>: <code>false</code> in <code>charts/service/values.yaml</code>, <code>true</code> in <code>values/eks/</code>. The kind cluster in CI has no ServiceMonitor CRD.</li>
+        <li><code>charts/service/templates/networkpolicy.yaml</code>: in on the admin port from Prometheus's pods in <code>monitoring</code>; <code>default-deny</code> blocks it today. Change the comment in <code>values.yaml</code> that says the admin port is never opened.</li>
+        <li><code>scripts/validate.sh</code>: a <code>helm template --repo</code> line for the stack (CI adds no repo for it), with its version as <code>KUBE_PROMETHEUS_STACK_VERSION</code> in <code>scripts/lib.sh</code> and in the version-match loop.</li>
+      </ul>
+    </dd>
     <dt>How it fits</dt><dd><ul>
       <li>Every service serves <code>/healthz</code>, <code>/readyz</code> and <code>/metrics</code> itself, on one admin server on <code>ADMIN_ADDR</code> (<code>:9090</code>), in <code>pkg/platform/httpx/health.go</code>. The chart's probes only call <code>/healthz</code> and <code>/readyz</code>; they don't create them.</li>
       <li>All nine services have the admin port. In the chart, the container port and the Service port are both named <code>admin</code> and both <code>9090</code> (<code>ports.admin</code>), and the Service maps <code>admin</code> to <code>targetPort: admin</code>. Payments, fulfillment, notifications and scheduler have only this port.</li>
       <li>A ServiceMonitor's <code>port: admin</code> names the Service port. Prometheus doesn't scrape the Service: it follows that port to its <code>targetPort</code> and scrapes each pod behind it on 9090, one target per pod (the scheduler's two replicas are two targets).</li>
       <li>Leave out <code>path</code> and it's <code>/metrics</code>. A PodMonitor would skip the Service and name the container port instead.</li>
-      <li>The chart's NetworkPolicy never opens 9090 (the kubelet's probes get through anyway). Prometheus does not, so it needs its own allow rule from the <code>monitoring</code> namespace on 9090, or every target shows DOWN with a timeout.</li>
+      <li>The kubelet's probes reach 9090 whatever the NetworkPolicy says; Prometheus doesn't. So the chart's NetworkPolicy opens 9090 to Prometheus's pods in <code>monitoring</code> when <code>serviceMonitor.enabled</code> (<code>networkPolicy.external.prometheus</code>). Without that rule every target shows DOWN with a timeout.</li>
     </ul></dd>
     <dt>Done when</dt><dd>Every service's target is UP in Prometheus.</dd>
     <dt>Run</dt><dd class="run">
       <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The ServiceMonitors the chart created</span>
-kubectl get servicemonitors -n ticketdrop
-<span class="cm"># Forward localhost:9090 to Prometheus in the background</span>
-kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
+kt get servicemonitors -n ticketdrop
+<span class="cm"># With releaseName kube-prometheus-stack. Forward localhost:9090 to Prometheus in the background</span>
+kt port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
 <span class="cm"># Each ticketdrop target and whether Prometheus can scrape it: up</span>
 curl -s localhost:9090/api/v1/targets \
   | jq -r '.data.activeTargets[] | select(.labels.namespace=="ticketdrop") | "\(.labels.service)\t\(.health)"' | sort
@@ -3997,6 +4008,12 @@ curl -s localhost:9090/api/v1/targets \
 kill $pf</code></pre></div>
       <div class="expect"><b>Expect</b>one line per service, each up</div>
     </dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>The stack adds about six pods and a node-exporter on every node. A t4g.medium takes 17 pods, so expect Karpenter to add a node.</li>
+      <li>The Service's name comes from your <code>releaseName</code>: <code>kube-prometheus-stack</code> gives <code>kube-prometheus-stack-prometheus</code>. Change the command if you pick another.</li>
+      <li><code>kt</code> is the helper from Phase 6 (troubleshooting 31): <code>kt() { command kubectl --context ticketdrop-eks "$@"; }</code>.</li>
+      <li>The platform's own metrics (Karpenter, KEDA, CNPG and the rest, marked "Not yet … with Prometheus" in <code>platform/eks/*.yaml</code>) are not this step. They fit step 2's dashboards.</li>
+    </ul></dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-targets-up.png</code>.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
