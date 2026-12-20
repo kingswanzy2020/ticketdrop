@@ -519,3 +519,40 @@ December 19, 2026: The exit run's teardown took 21m21s and left nothing billing,
 3. The release and its signature in [01-release-run.txt](evidence/phase-6/01-release-run.txt) and [01-cosign-verify.txt](evidence/phase-6/01-cosign-verify.txt), and the bump in [02-tag-bump-pr.txt](evidence/phase-6/02-tag-bump-pr.txt).
 4. Postgres in [03-data-on-eks.txt](evidence/phase-6/03-data-on-eks.txt) and [03-psql-own-db.txt](evidence/phase-6/03-psql-own-db.txt).
 5. The services and the first orders in [04-services-synced.txt](evidence/phase-6/04-services-synced.txt), [04-first-order.txt](evidence/phase-6/04-first-order.txt) and [04-order-outcome.txt](evidence/phase-6/04-order-outcome.txt).
+
+
+## Phase 7: <Observability>
+
+Dates: <20th December> to <end>. Exit check: <the check from the plan, and whether it passed>.
+
+### Notes
+- On 20th December: I chose to deploy the kube-prometheus stack in a monitoring namespace with 'privileged' pod security, which relaxes the pod security rules there, as the node-exporter uses the host's network and PID namespace (host-level access). It doesn't open any traffic: the NetworkPolicies still apply.
+- <date>: <what happened>
+- 
+
+### 1. The problem
+What this phase had to solve, and what would have gone wrong without it.
+
+### 2. What I built
+- Built a kube-prometheus stack via Argocd manifests to scrape metrics of the services in the ticketdrop namespace
+
+### 3. Why this approach
+- I don't need to persist any data from the monitoring, so, maybe just the short term retention(emptyDir) is enough. A dedicated Prometheus volume would be one more EBS disk for aws-down to wait on, and since this is just short term observability, I don't need it for this case.
+- 
+The two or three decisions that mattered most, the alternatives I turned down,
+and what each choice cost. Link the DECISIONS entries.
+
+### 4. What broke
+What failed, on purpose or not, and how I found the cause. Link the
+TROUBLESHOOTING entries and the evidence.
+
+### 5. What I changed
+What the failures or the measurements made me do differently.
+
+### 6. At a different scale
+What I would do for a tenth of the load, and for a hundred times it, and what
+signal would tell me it was time to change.
+
+### Evidence
+Links to check runs in PROOF.md and files in `evidence/phase-N/`.
+```
