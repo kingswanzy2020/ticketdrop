@@ -2457,9 +2457,9 @@ kahmedt.com.   SOA</code></pre>
 <p><strong>What you do.</strong> kube-prometheus-stack from Argo CD, and a ServiceMonitor from the chart for port 9090 /metrics.</p>
 <p>Run from <code>any folder</code>:</p>
 <pre class="bash"><code># The ServiceMonitors the chart created
-kubectl get servicemonitors -n ticketdrop
+kt get servicemonitors -n ticketdrop
 # Forward localhost:9090 to Prometheus in the background
-kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
+kt port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
 # Each ticketdrop target and whether Prometheus can scrape it: up
 curl -s localhost:9090/api/v1/targets \
   | jq -r &#39;.data.activeTargets[] | select(.labels.namespace==&quot;ticketdrop&quot;) | &quot;\(.labels.service)\t\(.health)&quot;&#39; | sort
