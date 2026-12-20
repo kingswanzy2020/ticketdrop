@@ -3346,6 +3346,13 @@ kahmedt.com.   SOA</div>
 <section>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s1"><h3>1. Prometheus scrapes every service</h3></label></div><dl>
     <dt>Do</dt><dd>kube-prometheus-stack from Argo CD, and a ServiceMonitor from the chart for port 9090 <code>/metrics</code>.</dd>
+    <dt>How it fits</dt><dd><ul>
+      <li>Every service serves <code>/healthz</code>, <code>/readyz</code> and <code>/metrics</code> itself, on one admin server on <code>ADMIN_ADDR</code> (<code>:9090</code>), in <code>pkg/platform/httpx/health.go</code>. The chart's probes only call <code>/healthz</code> and <code>/readyz</code>; they don't create them.</li>
+      <li>All nine services have the admin port. In the chart, the container port and the Service port are both named <code>admin</code> and both <code>9090</code> (<code>ports.admin</code>), and the Service maps <code>admin</code> to <code>targetPort: admin</code>. Payments, fulfillment, notifications and scheduler have only this port.</li>
+      <li>A ServiceMonitor's <code>port: admin</code> names the Service port. Prometheus doesn't scrape the Service: it follows that port to its <code>targetPort</code> and scrapes each pod behind it on 9090, one target per pod (the scheduler's two replicas are two targets).</li>
+      <li>Leave out <code>path</code> and it's <code>/metrics</code>. A PodMonitor would skip the Service and name the container port instead.</li>
+      <li>The chart's NetworkPolicy never opens 9090 (the kubelet's probes get through anyway). Prometheus does not, so it needs its own allow rule from the <code>monitoring</code> namespace on 9090, or every target shows DOWN with a timeout.</li>
+    </ul></dd>
     <dt>Done when</dt><dd>Every service's target is UP in Prometheus.</dd>
     <dt>Run</dt><dd class="run">
       <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The ServiceMonitors the chart created</span>
