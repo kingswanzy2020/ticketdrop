@@ -35,8 +35,9 @@ fi
 
 # Argo CD first, while the cluster it runs in is still there. Deleting the root
 # app deletes what it made. Before that, below, the services, Postgres's volume,
-# the routes' DNS records, the NLB and Karpenter's nodes are removed and waited
-# for, in that order, while the controllers that made them still run.
+# the routes' DNS records, the NLB, Karpenter's nodes and Prometheus are
+# removed and waited for, in that order, while the controllers that made them
+# still run.
 tfb init -input=false "${color[@]}"
 # Counted from state pull, because state list fails before the first apply. A
 # state that cannot be read stops the script here.
@@ -152,6 +153,27 @@ if [ "${count:-0}" -gt 0 ]; then
         exit 1
       fi
       k wait application/karpenter-nodes -n argocd --for=delete --timeout=5m
+    fi
+
+    # 6. Prometheus and Alertmanager, while the Prometheus operator still runs.
+    # Each keeps a finalizer (monitoring.coreos.com/status-cleanup) that only
+    # the operator removes. Deleting the app deletes the operator and them
+    # together, so they would never go, nor would the app or root, and Argo CD
+    # would then be uninstalled under them, leaving its namespace stuck
+    # (TROUBLESHOOTING 33). The app's automated sync goes first, or self-heal
+    # would put them back.
+    if k get application/kube-prometheus-stack -n argocd >/dev/null 2>&1; then
+      k patch application/kube-prometheus-stack -n argocd --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+      # kubectl delete --all is fine with none, but the CRDs may be gone.
+      if k get crd prometheuses.monitoring.coreos.com >/dev/null 2>&1 &&
+        ! k delete prometheuses.monitoring.coreos.com,alertmanagers.monitoring.coreos.com --all -A --timeout=5m; then
+        echo "aws-down: Prometheus or Alertmanager did not go; see: kubectl --context ticketdrop-eks logs -n monitoring deploy/kube-prometheus-stack-operator" >&2
+        exit 1
+      fi
+      if ! k delete application/kube-prometheus-stack -n argocd --timeout=5m; then
+        echo "aws-down: the kube-prometheus-stack app did not go; see: kubectl --context ticketdrop-eks get application/kube-prometheus-stack -n argocd -o yaml" >&2
+        exit 1
+      fi
     fi
     tfb destroy -input=false -auto-approve "${color[@]}"
   else

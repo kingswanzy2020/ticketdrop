@@ -1,0 +1,63 @@
+# make aws-down, 22 December 2026 (KST): the end of terraform destroy in terraform/live/gitops-bootstrap
+│ Warning: Helm uninstall returned an information message
+│
+│ These resources were kept due to the resource policy:
+│ [CustomResourceDefinition] applications.argoproj.io
+│ [CustomResourceDefinition] applicationsets.argoproj.io
+│ [CustomResourceDefinition] appprojects.argoproj.io
+│
+╵
+╷
+│ Error: Kubernetes delete error
+│
+│ timeout while waiting for resource to be gone (last state: 'Terminating', timeout: 5m0s)
+
+# Read afterwards (kt = kubectl --context ticketdrop-eks)
+$ kt get ns argocd
+argocd             Terminating   5h6m
+
+$ kt get applications -n argocd
+NAMESPACE   NAME                                            SYNC STATUS   HEALTH STATUS
+argocd      application.argoproj.io/gateway-api             Synced        Healthy
+argocd      application.argoproj.io/kube-prometheus-stack   OutOfSync     Progressing
+argocd      application.argoproj.io/namespaces              Synced        Healthy
+argocd      application.argoproj.io/root                    OutOfSync     Progressing
+
+$ kt get application <each> -n argocd -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}'
+root                    2026-12-21T15:58:48Z  ["resources-finalizer.argocd.argoproj.io"]
+kube-prometheus-stack   2026-12-21T15:58:49Z  ["resources-finalizer.argocd.argoproj.io"]
+gateway-api             2026-12-21T17:03:50Z  ["resources-finalizer.argocd.argoproj.io"]
+namespaces              2026-12-21T17:03:50Z  ["resources-finalizer.argocd.argoproj.io"]
+
+$ kt get ns argocd -o jsonpath='{.status.conditions}'
+NamespaceContentRemaining: Some resources are remaining: applications.argoproj.io has 4 resource instances
+NamespaceFinalizersRemaining: Some content in the namespace has finalizers remaining: resources-finalizer.argocd.argoproj.io in 4 resource instances
+
+$ kt get pods -n argocd
+No resources found in argocd namespace.
+
+$ kt get all -n monitoring
+No resources found in monitoring namespace.
+
+$ kt get prometheuses,alertmanagers -A -o custom-columns=KIND,NS,NAME,DELETED,FINALIZERS
+Prometheus     monitoring   kube-prometheus-stack-prometheus     2026-12-21T15:58:50Z   [monitoring.coreos.com/status-cleanup]
+Alertmanager   monitoring   kube-prometheus-stack-alertmanager   2026-12-21T15:58:50Z   [monitoring.coreos.com/status-cleanup]
+
+# Nothing that bills was left: aws-down's earlier steps had run
+$ kt get nodeclaims; kt get pv; kt get svc -A --field-selector spec.type=LoadBalancer
+No resources found
+No resources found
+No resources found
+
+# Cleared by hand: the operator and Argo CD were gone, so nothing else would
+$ kt patch prometheus kube-prometheus-stack-prometheus -n monitoring --type merge -p '{"metadata":{"finalizers":null}}'
+prometheus.monitoring.coreos.com/kube-prometheus-stack-prometheus patched
+$ kt patch alertmanager kube-prometheus-stack-alertmanager -n monitoring --type merge -p '{"metadata":{"finalizers":null}}'
+alertmanager.monitoring.coreos.com/kube-prometheus-stack-alertmanager patched
+$ for a in kube-prometheus-stack gateway-api namespaces root; do kt patch application $a -n argocd --type merge -p '{"metadata":{"finalizers":null}}'; done
+application.argoproj.io/kube-prometheus-stack patched
+application.argoproj.io/gateway-api patched
+application.argoproj.io/namespaces patched
+application.argoproj.io/root patched
+$ kt wait ns/argocd --for=delete --timeout=2m
+argocd namespace gone
