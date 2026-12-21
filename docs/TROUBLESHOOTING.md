@@ -811,3 +811,33 @@ let automated sync start again on the new commit. node-exporter was 4/4
 within a minute, a Karpenter node taking the pod it displaced, and every app
 was Synced and Healthy five minutes later, with no second `aws-up`. A fresh
 cluster gets the fix from its first sync.
+
+## 33. `aws-down` left the `argocd` namespace stuck, held by Prometheus's finalizer
+
+**Seen.** On 22 December 2026, the first `make aws-down` with
+kube-prometheus-stack ended in `terraform destroy` of `gitops-bootstrap` with
+`timeout while waiting for resource to be gone (last state: 'Terminating',
+timeout: 5m0s)`, after Helm had uninstalled Argo CD. The `argocd` namespace
+was `Terminating`, held by four Applications (root, kube-prometheus-stack,
+gateway-api, namespaces), each still carrying Argo CD's
+`resources-finalizer.argocd.argoproj.io` with no Argo CD left to remove it.
+
+**Cause.** Deleting root deleted kube-prometheus-stack, and Argo CD deleted
+everything that app made at once, the Prometheus operator included. The
+Prometheus and Alertmanager resources each carry
+`monitoring.coreos.com/status-cleanup`, a finalizer only the operator removes,
+so with the operator gone they stayed, deletion stamped one second after the
+app. The app's own finalizer waited on them, root waited on the app,
+Terraform's 5 minutes ran out, and the next run uninstalled Argo CD under the
+four Applications. It is the trap KEDA's ScaledObjects set for the services
+(DECISIONS 80), where `aws-down` already deletes them while KEDA runs.
+
+**Fix.** By hand on the day: nothing that bills was left (no NodeClaims,
+volumes or load balancers), so the two `status-cleanup` finalizers were
+cleared, then the four Applications' finalizers, and the namespace went at
+once. For next time, `scripts/aws-down.sh` has a step 6 before `terraform
+destroy`: it turns off kube-prometheus-stack's automated sync (self-heal
+would put them back), deletes the Prometheus and Alertmanager resources and
+waits while the operator still runs, then deletes the app. Any operator added
+later whose resources keep a finalizer needs the same. Evidence:
+[`fail-argocd-namespace-stuck.txt`](evidence/phase-7/fail-argocd-namespace-stuck.txt).
