@@ -1,0 +1,51 @@
+Tue Dec 22 12:17:03 AM KST 2026
+
+# payments, fulfillment and notifications sit at 0 pods until their queues have work (KEDA), so a drop and two orders wake them
+# drop metrics-1 is already open, from an earlier run
+$ curl -X POST https://shop.kahmedt.com/drops/metrics-1/orders ...   # twice
+https://shop.kahmedt.com/orders/f116cf75-9ade-4211-86a8-3e5db8ff69c9
+https://shop.kahmedt.com/orders/b16a4484-0a72-4262-9bdc-00c794239258
+
+# Wait until all nine services have a target up at the same moment, then keep that snapshot
+services with a target up: 9 of 9, after 55s
+
+$ kt get servicemonitors -n ticketdrop
+NAME            AGE
+catalog         100m
+fulfillment     100m
+gateway         100m
+inventory       100m
+notifications   100m
+orders          100m
+payments        100m
+scheduler       100m
+web             100m
+
+$ curl -s localhost:9090/api/v1/targets | jq ...   # every ticketdrop target, one per pod
+SERVICE        POD                             HEALTH  SCRAPED_AT_UTC  DURATION  ERROR
+catalog        catalog-649977b74d-8d96w        up      15:17:28        0ms       -
+catalog        catalog-649977b74d-t99f7        up      15:17:31        0ms       -
+fulfillment    fulfillment-5998ddbfbb-v54sf    up      15:17:37        3ms       -
+gateway        gateway-6b496997dc-4jjkv        up      15:17:54        0ms       -
+gateway        gateway-6b496997dc-nqznc        up      15:17:26        0ms       -
+inventory      inventory-7896dcdfcc-jk9gz      up      15:17:38        0ms       -
+inventory      inventory-7896dcdfcc-pxxq9      up      15:17:51        0ms       -
+notifications  notifications-67f9ccc757-dsk9r  up      15:17:55        4ms       -
+orders         orders-55b98c44b5-2zvg9         up      15:17:43        1ms       -
+orders         orders-55b98c44b5-5dfr2         up      15:17:28        0ms       -
+payments       payments-78886664d4-z6kcc       up      15:17:32        4ms       -
+scheduler      scheduler-597bcb6746-w5h2k      up      15:17:41        0ms       -
+scheduler      scheduler-597bcb6746-z4cqg      up      15:17:30        1ms       -
+web            web-6c8c4988ff-dx49p            up      15:17:36        0ms       -
+web            web-6c8c4988ff-tnbmh            up      15:17:49        0ms       -
+
+# The same snapshot, counted: targets up per service
+catalog        2 of 2 up
+fulfillment    1 of 1 up
+gateway        2 of 2 up
+inventory      2 of 2 up
+notifications  1 of 1 up
+orders         2 of 2 up
+payments       1 of 1 up
+scheduler      2 of 2 up
+web            2 of 2 up

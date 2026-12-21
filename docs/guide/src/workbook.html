@@ -3366,16 +3366,38 @@ kahmedt.com.   SOA</div>
     </ul></dd>
     <dt>Done when</dt><dd>Every service's target is UP in Prometheus.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The ServiceMonitors the chart created</span>
+      <div class="cmd" data-save="docs/evidence/phase-7/01-targets-up.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-targets-up.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prometheus, and catalog's internal API, through port-forwards in the background</span>
+kt port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null &amp; ppf=$!
+kt port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null &amp; cpf=$!
+<span class="cm"># Wait until both answer: a port-forward can take several seconds to start</span>
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:8091; do sleep 1; done
+<span class="cm"># KEDA keeps payments, fulfillment and notifications at 0 pods while their queues are empty, and no pod means no target. A drop that opened a minute ago (409: already open, from an earlier run) and two orders wake them</span>
+curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/metrics-1 -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Metrics check\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
+sleep 3
+for _ in 1 2; do curl -sk -o /dev/null -w '%{redirect_url}\n' -X POST https://shop.kahmedt.com/drops/metrics-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper@example.com; done
+<span class="cm"># Wait, untraced, until all nine services have a target up at the same moment, and keep that snapshot</span>
+{ set +x; } 2&gt;/dev/null; snap=$(mktemp); t0=$(date +%s)
+for _ in $(seq 1 90); do
+  curl -s localhost:9090/api/v1/targets &gt;"$snap"
+  n=$(jq '[.data.activeTargets[] | select(.labels.namespace=="ticketdrop" and .health=="up") | .labels.service] | unique | length' "$snap")
+  [ "$n" = 9 ] &amp;&amp; break; sleep 2
+done; echo "services with a target up: $n of 9, after $(( $(date +%s) - t0 ))s"; set -x
+<span class="cm"># The ServiceMonitors the chart created</span>
 kt get servicemonitors -n ticketdrop
-<span class="cm"># With releaseName kube-prometheus-stack. Forward localhost:9090 to Prometheus in the background</span>
-kt port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
-<span class="cm"># Each ticketdrop target and whether Prometheus can scrape it: up</span>
-curl -s localhost:9090/api/v1/targets \
-  | jq -r '.data.activeTargets[] | select(.labels.namespace=="ticketdrop") | "\(.labels.service)\t\(.health)"' | sort
-<span class="cm"># Stop the port-forward</span>
-kill $pf</code></pre></div>
-      <div class="expect"><b>Expect</b>one line per service, each up</div>
+<span class="cm"># Every ticketdrop target in the snapshot, one per pod</span>
+{ printf 'SERVICE\tPOD\tHEALTH\tSCRAPED_AT_UTC\tERROR\n'
+  jq -r '.data.activeTargets[] | select(.labels.namespace=="ticketdrop") | [.labels.service, .labels.pod, .health, .lastScrape[11:19], (if .lastError=="" then "-" else .lastError end)] | @tsv' "$snap" | sort; } | column -t -s $'\t'
+<span class="cm"># The same snapshot, counted per service</span>
+jq -r '[.data.activeTargets[] | select(.labels.namespace=="ticketdrop")] | group_by(.labels.service)[] | "\(.[0].labels.service)\t\(map(select(.health=="up")) | length) of \(length) up"' "$snap" | column -t -s $'\t'
+<span class="cm"># Stop the port-forwards</span>
+kill $ppf $cpf; rm -f "$snap"</code></pre></div>
+      <div class="expect"><b>Expect</b>200, or 409 on a rerun, two order URLs, services with a target up: 9 of 9
+catalog, gateway, inventory, orders, scheduler, web   2 of 2 up
+payments, fulfillment, notifications                  1 of 1 up</div>
+      <p>For the screenshot, run the Prometheus port-forward on its own, place an order on the shop, and open <code>http://localhost:9090/targets?search=ticketdrop</code> once all nine show UP, about a minute later.</p>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li>The stack adds about six pods and a node-exporter on every node. A t4g.medium takes 17 pods, so expect Karpenter to add a node.</li>
@@ -3383,7 +3405,7 @@ kill $pf</code></pre></div>
       <li><code>kt</code> is the helper from Phase 6 (troubleshooting 31): <code>kt() { command kubectl --context ticketdrop-eks "$@"; }</code>.</li>
       <li>The platform's own metrics (Karpenter, KEDA, CNPG and the rest, marked "Not yet … with Prometheus" in <code>platform/eks/*.yaml</code>) are not this step. They fit step 2's dashboards.</li>
     </ul></dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-targets-up.png</code>.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-targets-up.txt</code>, and <code>01-targets-up.png</code>: the targets page with all nine services UP.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>
