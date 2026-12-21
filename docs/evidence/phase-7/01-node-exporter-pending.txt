@@ -1,0 +1,57 @@
+# make aws-up, 20 December 2026: the end of its output
+error: timed out waiting for the condition on applications/root
+kube-prometheus-stack: OutOfSync and Progressing
+  health: Caused by apps/DaemonSet:monitoring/kube-prometheus-stack-prometheus-node-exporter
+  last sync: waiting for healthy state of apps/DaemonSet/kube-prometheus-stack-prometheus-node-exporter
+root: OutOfSync and Progressing
+  health: Caused by argoproj.io/Application:argocd/aws-ebs-csi-driver, argoproj.io/Application:argocd/kube-prometheus-stack, argoproj.io/Application:argocd/external-secrets and 1 more
+  last sync: waiting for healthy state of argoproj.io/Application/kube-prometheus-stack
+
+$ kt get ds,pods -n monitoring -l app.kubernetes.io/name=prometheus-node-exporter -o wide
+NAME                                                            DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE   CONTAINERS      IMAGES                                                SELECTOR
+daemonset.apps/kube-prometheus-stack-prometheus-node-exporter   3         3         2       3            2           kubernetes.io/os=linux   34m   node-exporter   quay.io/prometheus/node-exporter:v1.13.1-distroless   app.kubernetes.io/instance=kube-prometheus-stack,app.kubernetes.io/name=prometheus-node-exporter
+
+NAME                                                       READY   STATUS    RESTARTS   AGE   IP             NODE                           NOMINATED NODE   READINESS GATES
+pod/kube-prometheus-stack-prometheus-node-exporter-82ns7   1/1     Running   0          33m   10.40.45.156   ip-10-40-45-156.ec2.internal   <none>           <none>
+pod/kube-prometheus-stack-prometheus-node-exporter-9k4vt   1/1     Running   0          34m   10.40.73.206   ip-10-40-73-206.ec2.internal   <none>           <none>
+pod/kube-prometheus-stack-prometheus-node-exporter-k4rmj   0/1     Pending   0          34m   <none>         <none>                         <none>           <none>
+
+$ kt get events -n monitoring --field-selector involvedObject.name=kube-prometheus-stack-prometheus-node-exporter-k4rmj
+LAST SEEN   TYPE      REASON             OBJECT                                                     MESSAGE
+33m         Warning   FailedScheduling   pod/kube-prometheus-stack-prometheus-node-exporter-k4rmj   0/2 nodes are available: 1 Too many pods, 1 node(s) didn't satisfy plugin(s) [NodeAffinity]. no new claims to deallocate, preemption: 0/2 nodes are available: 1 No preemption victims found for incoming pod, 1 Preemption is not helpful for scheduling.
+27m         Warning   FailedScheduling   pod/kube-prometheus-stack-prometheus-node-exporter-k4rmj   0/3 nodes are available: 1 Too many pods, 2 node(s) didn't satisfy plugin(s) [NodeAffinity]. no new claims to deallocate, preemption: 0/3 nodes are available: 1 No preemption victims found for incoming pod, 2 Preemption is not helpful for scheduling.
+2m41s       Warning   FailedScheduling   pod/kube-prometheus-stack-prometheus-node-exporter-k4rmj   0/3 nodes are available: 1 Too many pods, 2 node(s) didn't satisfy plugin(s) [NodeAffinity]. no new claims to deallocate, preemption: 0/3 nodes are available: 1 No preemption victims found for incoming pod, 2 Preemption is not helpful for scheduling.
+
+$ kt get nodes -L karpenter.sh/nodepool,node.kubernetes.io/instance-type
+NAME                           STATUS   ROLES    AGE   VERSION               NODEPOOL   INSTANCE-TYPE
+ip-10-40-45-156.ec2.internal   Ready    <none>   33m   v1.36.5-eks-9adbfea   default    c6gn.medium
+ip-10-40-57-51.ec2.internal    Ready    <none>   43m   v1.36.5-eks-9adbfea              t4g.medium
+ip-10-40-73-206.ec2.internal   Ready    <none>   43m   v1.36.5-eks-9adbfea              t4g.medium
+
+$ kt get pods -A --field-selector spec.nodeName=ip-10-40-57-51.ec2.internal -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,PRIORITY:.spec.priority,CLASS:.spec.priorityClassName
+NS                 NAME                                                       PRIORITY     CLASS
+argocd             argocd-application-controller-0                            0            <none>
+argocd             argocd-applicationset-controller-5f45cffb59-t7n4x          0            <none>
+cert-manager       cert-manager-cainjector-9db4f64b5-bkbrj                    0            <none>
+cert-manager       cert-manager-f4679586f-86v5c                               0            <none>
+cert-manager       cert-manager-webhook-6d466d7445-b5gzl                      0            <none>
+external-secrets   external-secrets-666777c777-rs8ff                          0            <none>
+keda               keda-operator-metrics-apiserver-58d6dc445-dpbrl            0            <none>
+kube-system        aws-node-vvzzb                                             2000001000   system-node-critical
+kube-system        coredns-6cc956575d-pldd6                                   2000000000   system-cluster-critical
+kube-system        ebs-csi-controller-54bb467fc8-x5ghb                        2000000000   system-cluster-critical
+kube-system        ebs-csi-node-nfdwf                                         2000001000   system-node-critical
+kube-system        eks-pod-identity-agent-bsx9s                               2000001000   system-node-critical
+kube-system        karpenter-7954944694-bgm8z                                 2000000000   system-cluster-critical
+kube-system        kube-proxy-kkdf7                                           2000001000   system-node-critical
+monitoring         kube-prometheus-stack-grafana-dc5bc76f7-5tm4h              0            <none>
+monitoring         kube-prometheus-stack-kube-state-metrics-dd8f6459d-wsrrs   0            <none>
+monitoring         kube-prometheus-stack-operator-7b49fccf56-86bd6            0            <none>
+
+$ kt get ds -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,CLASS:.spec.template.spec.priorityClassName
+NS            NAME                                             CLASS
+kube-system   aws-node                                         system-node-critical
+kube-system   ebs-csi-node                                     system-node-critical
+kube-system   eks-pod-identity-agent                           system-node-critical
+kube-system   kube-proxy                                       system-node-critical
+monitoring    kube-prometheus-stack-prometheus-node-exporter   <none>

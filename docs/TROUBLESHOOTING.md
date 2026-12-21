@@ -772,3 +772,31 @@ The change itself had gone through: the file was trimmed to the steps it
 recorded, and steps 4 to 6 were read back from the cluster afterwards (Argo
 CD's sync times and the new pods' Ready times) and added to it. Evidence:
 [`05-change-to-pods.txt`](evidence/phase-6/05-change-to-pods.txt).
+
+## 32. node-exporter stayed Pending on a full node, and `aws-up` timed out
+
+**Seen.** On 20 December 2026, the first `make aws-up` with
+kube-prometheus-stack ended with `timed out waiting for the condition on
+applications/root`. kube-prometheus-stack was `OutOfSync` and `Progressing`,
+waiting for its node-exporter DaemonSet: 3 pods wanted, 2 ready. The third,
+tied to the managed node `ip-10-40-57-51`, was Pending with `1 Too many pods`
+and `No preemption victims found for incoming pod`. Root stops at a wave until
+that wave is healthy, so waves 3 to 5 (the front door, Postgres and the nine
+services) were never applied.
+
+**Cause.** A t4g.medium holds 17 pods, and the managed node already had 17:
+the AWS DaemonSets, CoreDNS, Karpenter, Argo CD, cert-manager, external-secrets,
+KEDA's metrics server and three of the stack's own pods, which reached it
+first. A DaemonSet pod is pinned to its node, so Karpenter can't help by adding
+one. The scheduler could have evicted a pod to make room, but it only evicts
+pods of lower priority, and node-exporter had none set: priority 0, like
+every other pod there that wasn't already higher. EKS's own DaemonSets
+(`aws-node`, `kube-proxy`, `ebs-csi-node`, `eks-pod-identity-agent`) avoid this
+with `system-node-critical`.
+
+**Fix.** `prometheus-node-exporter.priorityClassName: system-node-critical` in
+the GitOps repo's `platform/kube-prometheus-stack/values.yaml`. The scheduler
+now evicts a priority-0 pod from a full node for it, and Karpenter places that
+pod on another node. Any DaemonSet added later needs the same, or it will hit
+this on whichever node fills first. Evidence:
+[`01-node-exporter-pending.txt`](evidence/phase-7/01-node-exporter-pending.txt).
