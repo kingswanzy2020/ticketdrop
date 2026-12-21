@@ -800,3 +800,14 @@ now evicts a priority-0 pod from a full node for it, and Karpenter places that
 pod on another node. Any DaemonSet added later needs the same, or it will hit
 this on whichever node fills first. Evidence:
 [`01-node-exporter-pending.txt`](evidence/phase-7/01-node-exporter-pending.txt).
+
+The merged fix did nothing for 10 minutes on the running cluster. Argo CD had
+the new commit, but the first sync, on the old one, was still `Running`,
+waiting for a healthy node-exporter that could never come, and Argo CD starts
+no new sync while one runs. Ending it, with `argocd app terminate-op
+kube-prometheus-stack` or
+`kt patch application kube-prometheus-stack -n argocd --type merge -p '{"status":{"operationState":{"phase":"Terminating"}}}'`,
+let automated sync start again on the new commit. node-exporter was 4/4
+within a minute, a Karpenter node taking the pod it displaced, and every app
+was Synced and Healthy five minutes later, with no second `aws-up`. A fresh
+cluster gets the fix from its first sync.
