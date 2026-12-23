@@ -186,3 +186,43 @@ resource "aws_eks_pod_identity_association" "keda" {
   service_account = "keda-operator"
   role_arn        = aws_iam_role.keda.arn
 }
+
+# YACE reads the queues' metrics from CloudWatch for the dashboards and alerts
+# (Phase 7). It finds the queues by their Project tag, then asks CloudWatch
+# for their numbers. None of the three calls can be narrowed to a resource:
+# CloudWatch metrics and the tagging API have no ARNs. They read metrics and
+# tags, and change nothing.
+data "aws_iam_policy_document" "yace" {
+  statement {
+    sid       = "ReadMetrics"
+    actions   = ["cloudwatch:GetMetricData", "cloudwatch:ListMetrics"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "FindQueuesByTag"
+    actions   = ["tag:GetResources"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role" "yace" {
+  name               = "ticketdrop-yace"
+  description        = "EKS Pod Identity: monitoring/yace"
+  assume_role_policy = data.aws_iam_policy_document.pod_trust.json
+}
+
+resource "aws_iam_role_policy" "yace" {
+  name   = "yace"
+  role   = aws_iam_role.yace.id
+  policy = data.aws_iam_policy_document.yace.json
+}
+
+# The service account is named in ticketdrop-gitops,
+# platform/yace/values.yaml (fullnameOverride).
+resource "aws_eks_pod_identity_association" "yace" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = "monitoring"
+  service_account = "yace"
+  role_arn        = aws_iam_role.yace.arn
+}

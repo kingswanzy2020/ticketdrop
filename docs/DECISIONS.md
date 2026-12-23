@@ -2386,3 +2386,45 @@ used.
   failover drill.
 - To be reconsidered when data has to outlive a session or the database needs
   failover without someone running it; that is where RDS or Aurora fits.
+
+## 85. Queue metrics come from CloudWatch through YACE, asked once a minute; dashboards are JSON in git
+
+**Decision.** Decided on 23 December 2026 (Phase 7 step 2). The queues'
+depth, in-flight count, messages sent and the age of the oldest message reach
+Prometheus through YACE (prometheus-community's
+`yet-another-cloudwatch-exporter` chart, Argo CD app `yace`, wave 3, in
+`monitoring`). It finds the ten queues by their `Project=ticketdrop` tag and
+asks CloudWatch every 60 seconds, as the Pod Identity role `ticketdrop-yace`:
+`cloudwatch:GetMetricData`, `cloudwatch:ListMetrics` and `tag:GetResources`,
+on `*`. The queue ARN and account ID labels are dropped before Prometheus
+stores them. Grafana's dashboards are JSON files in ticketdrop-gitops
+`platform/dashboards`, one ConfigMap each, loaded by the stack's sidecar into
+a TicketDrop folder.
+
+**Why.**
+- The age of the oldest message, which step 3's queue-age alert needs, exists
+  only in CloudWatch. KEDA reads depth for itself and exports nothing.
+- SQS sends CloudWatch one data point a minute, so asking more often than 60
+  seconds gets nothing newer. YACE asks in the background, whatever
+  Prometheus's scrape interval.
+- GetMetricData is billed by the metric asked for: ten queues, four metrics,
+  once a minute is 2,400 an hour, at $0.01 per 1,000 about 2.4 cents an hour,
+  and only while the cluster is up. ListMetrics adds a few requests a minute.
+- The three calls can't be narrowed to a resource: CloudWatch metrics and the
+  tagging API have no ARNs. They read, and change nothing.
+- Dropping the ARN and account ID keeps the account out of every series, so a
+  dashboard screenshot needs no masking.
+- A dashboard in git comes back with the cluster. One saved in Grafana's UI
+  is lost on its next restart, since Grafana has no volume, and the UI can't
+  save over a provisioned one (`allowUiUpdates: false`).
+
+**Cost.**
+- The queue panels trail real time by one to three minutes, and an alert on
+  them fires that much later.
+- YACE is one more pod on the nodes, and one more way out to the internet
+  (`yace-to-aws` in `platform/eks/monitoring.yaml`).
+- The role can read every CloudWatch metric and every tag in the account, not
+  only the queues'.
+- Changing a dashboard means editing JSON and merging it. A panel tried out in
+  the UI has to be exported and copied into the repo, with its data source
+  uid set back to `prometheus`.

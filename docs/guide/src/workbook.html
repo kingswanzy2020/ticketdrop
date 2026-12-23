@@ -3403,30 +3403,96 @@ payments, fulfillment, notifications                  1 of 1 up</div>
       <li>The stack adds about six pods and a node-exporter on every node. A t4g.medium takes 17 pods, so expect Karpenter to add a node.</li>
       <li>The Service's name comes from your <code>releaseName</code>: <code>kube-prometheus-stack</code> gives <code>kube-prometheus-stack-prometheus</code>. Change the command if you pick another.</li>
       <li><code>kt</code> is the helper from Phase 6 (troubleshooting 31): <code>kt() { command kubectl --context ticketdrop-eks "$@"; }</code>.</li>
-      <li>The platform's own metrics (Karpenter, KEDA, CNPG and the rest, marked "Not yet … with Prometheus" in <code>platform/eks/*.yaml</code>) are not this step. They fit step 2's dashboards.</li>
+      <li>The platform's own metrics (Karpenter, KEDA, CNPG and the rest, marked "Not yet … with Prometheus" in <code>platform/eks/*.yaml</code>) are not this step. Step 2 adds none: its dashboards read the services, kube-state-metrics, node-exporter and CloudWatch.</li>
     </ul></dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-targets-up.txt</code>, and <code>01-targets-up.png</code>: the targets page with all nine services UP.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>
-    <dt>Do</dt><dd>Grafana dashboards as ConfigMaps in git:
+    <dt>Do</dt><dd>
+      <p>Four Grafana dashboards as JSON in git, loaded as ConfigMaps by the stack's sidecar, and an exporter for the queue numbers that exist only in CloudWatch. In <code>ticketdrop-gitops</code>:</p>
       <ul>
-        <li>request rate, errors and latency per service;</li>
-        <li>queue depth and oldest-message age, from CloudWatch through an exporter;</li>
-        <li>KEDA replicas;</li>
-        <li>Karpenter nodes.</li>
-      </ul></dd>
-    <dt>Why</dt><dd>A dashboard clicked together in the UI is lost on the next rebuild.</dd>
+        <li><code>bootstrap/dashboards.yaml</code>: the app <code>grafana-dashboards</code>, project <code>platform</code> (lower case: Argo CD finds no <code>Platform</code>), wave <code>"3"</code>, after the stack, with the resources finalizer. Its source is the folder: Argo CD runs kustomize on it itself.</li>
+        <li><code>platform/dashboards/kustomization.yaml</code>: one ConfigMap per dashboard from <code>configMapGenerator</code>, labelled <code>grafana_dashboard: "1"</code>, annotated <code>grafana_folder: TicketDrop</code>, with <code>disableNameSuffixHash</code>. One per dashboard keeps each well under the 262144 bytes a client-side apply can store (decision 42).</li>
+        <li><code>platform/dashboards/*.json</code>, every query on the data source uid <code>prometheus</code>, the stack's own:
+          <ul>
+            <li><code>ticketdrop-overview</code>: the whole platform. Requests per second, 5xx share, p50, p95 and p99 across every service, latency per service, and the nodes' CPU, memory and pods.</li>
+            <li><code>ticketdrop-services</code>: rate, errors and p50/p95/p99 per service with a service picker, then the event path (published, consumed, handle time, the outbox), inventory's hold batches and the scheduler's leader.</li>
+            <li><code>ticketdrop-queues</code>: each queue's depth, oldest message, in-flight and sent, and the five DLQs.</li>
+            <li><code>ticketdrop-scaling</code>: KEDA's pods, wanted and running, and nodes by Karpenter NodePool, Spot or on-demand, and instance type.</li>
+          </ul></li>
+        <li><code>platform/kube-prometheus-stack/values.yaml</code>: <code>grafana.sidecar.dashboards.folderAnnotation: grafana_folder</code> with <code>provider.foldersFromFilesStructure: true</code>, which only work together. The rest of the sidecar's settings (label, value, all namespaces) are already the chart's defaults. And <code>kube-state-metrics.metricLabelsAllowlist</code> for the nodes' Karpenter, node-group and instance-type labels, or <code>kube_node_labels</code> carries none of them.</li>
+        <li><code>bootstrap/yace.yaml</code> and <code>platform/yace/values.yaml</code>: YACE 0.39.1 from the prometheus-community repo, wave <code>"3"</code> (its chart writes the ServiceMonitor only when the CRD is already there), named <code>yace</code>. It finds the ten queues by their <code>Project</code> tag and asks CloudWatch every 60 seconds. Its ServiceMonitor drops the queue ARN and the account ID from every series.</li>
+        <li><code>platform/eks/monitoring.yaml</code>: <code>yace-to-aws</code>, out to the Pod Identity agent and to AWS on 443, as KEDA's operator has.</li>
+        <li><code>scripts/lib.sh</code>, <code>scripts/validate.sh</code>, <code>.github/workflows/ci.yaml</code>: <code>YACE_VERSION</code>, a render of YACE with <code>--api-versions monitoring.coreos.com/v1</code>, a <code>kubectl kustomize</code> of the dashboards, a check that each JSON parses and names only uid <code>prometheus</code>, and kubectl in the lint job.</li>
+      </ul>
+      <p>In <code>ticketdrop</code>: <code>terraform/live/cluster/pod-identity.tf</code>, the role <code>ticketdrop-yace</code> (<code>cloudwatch:GetMetricData</code>, <code>cloudwatch:ListMetrics</code>, <code>tag:GetResources</code>) handed to <code>monitoring/yace</code>, and decision 85.</p>
+    </dd>
+    <dt>Why</dt><dd>A dashboard clicked together in the UI is lost on the next rebuild. The oldest message's age, which step 3 alerts on, is only in CloudWatch.</dd>
+    <dt>How it fits</dt><dd><ul>
+      <li>A sidecar in Grafana's pod watches the API for ConfigMaps labelled <code>grafana_dashboard: "1"</code> in every namespace, writes each one's JSON into <code>/tmp/dashboards/&lt;folder&gt;/</code>, and Grafana loads that directory. Delete the ConfigMap and the dashboard goes.</li>
+      <li>Grafana has no volume and <code>allowUiUpdates</code> is false: the UI can't save over a dashboard, and anything made there is gone on a restart. Change the JSON and merge it.</li>
+      <li>p50, p95 and p99 come from <code>http_server_request_duration_seconds</code>'s buckets (.005 to 10 seconds) with <code>histogram_quantile</code>, so each is an estimate within its bucket. The overview's figures count every hop: one order on the shop is a request to web, the gateway, orders and inventory.</li>
+      <li>YACE asks CloudWatch in the background, every 60 seconds, and Prometheus reads what it last got. SQS's numbers reach CloudWatch a minute or more late, so the queue panels trail by one to three minutes.</li>
+      <li>KEDA runs each scaled service through an HPA named <code>keda-hpa-&lt;service&gt;</code>; kube-state-metrics reports it, so its panels need nothing from KEDA itself.</li>
+    </ul></dd>
     <dt>Done when</dt><dd>After a rebuild the dashboards are there with data, untouched by hand.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The dashboards Grafana loads from git</span>
-kubectl get configmaps -A -l grafana_dashboard=1
-<span class="cm"># Print Grafana's admin password</span>
-kubectl get secret &lt;release&gt;-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
-<span class="cm"># Open Grafana at http://localhost:3000, user admin (Ctrl-C to stop)</span>
-kubectl port-forward -n monitoring svc/&lt;release&gt;-grafana 3000:80</code></pre></div>
+      <p>After <code>make aws-down</code> and <code>make aws-up</code>, once every app is Synced and Healthy. It places 20 orders so the graphs have something to show, waits two minutes for Prometheus and YACE, then runs every panel's query through Grafana itself.</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/02-dashboards.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-dashboards.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># The Applications this step added</span>
+kt get applications -n argocd grafana-dashboards yace kube-prometheus-stack
+<span class="cm"># The dashboard ConfigMaps, ours with their folder; the stack's own have none</span>
+kt get configmaps -n monitoring -l grafana_dashboard=1 -o custom-columns=NAME:.metadata.name,FOLDER:.metadata.annotations.grafana_folder
+<span class="cm"># YACE's pod, and the role Pod Identity hands it</span>
+kt get pods -n monitoring -l app.kubernetes.io/name=yace
+kt get serviceaccount yace -n monitoring
+AWS_PROFILE=ticketdrop AWS_PAGER="" aws eks list-pod-identity-associations --cluster-name ticketdrop --namespace monitoring --query 'associations[].[serviceAccount]' --output text
+<span class="cm"># Grafana and catalog's internal API, through port-forwards in the background</span>
+kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &gt;/dev/null &amp; gpf=$!
+kt port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null &amp; cpf=$!
+until curl -s -o /dev/null localhost:3000/api/health &amp;&amp; curl -s -o /dev/null localhost:8091; do sleep 1; done
+<span class="cm"># Grafana's admin password into a netrc file, untraced, so it is not in the capture</span>
+{ set +x; } 2&gt;/dev/null; nrc=$(mktemp)
+printf 'machine localhost login admin password %s\n' "$(kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d)" &gt;"$nrc"; set -x
+<span class="cm"># A drop that opened a minute ago (409 on a rerun: already open), then 20 orders through the shop</span>
+curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/dashboards-1 -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Dashboards check\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
+sleep 3
+for i in $(seq 1 20); do curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode "email=shopper$i@example.com"; sleep 2; done; echo
+<span class="cm"># Two minutes, for the rates to have points and YACE to have asked CloudWatch twice</span>
+sleep 120
+<span class="cm"># The dashboards Grafana has loaded from git, and their folder</span>
+curl -s --netrc-file "$nrc" 'localhost:3000/api/search?tag=ticketdrop' | jq -r '.[] | [.folderTitle, .title, .uid] | @tsv' | column -t -s $'\t'
+<span class="cm"># Every panel's query, through Grafana's own Prometheus data source (uid prometheus): how many series each returns. Untraced: it is one curl per query</span>
+{ set +x; } 2&gt;/dev/null
+for d in overview services queues scaling; do
+  kt get configmap "dashboard-ticketdrop-$d" -n monitoring -o json | jq -r --arg d "$d" '.data[] | fromjson | .panels[] | select(.targets) | .title as $t | .targets[] | [$d, $t, .expr] | @tsv'
+done | while IFS=$'\t' read -r d title expr; do
+  e=${expr//\$__rate_interval/2m}; e=${e//\$service/.*}
+  n=$(curl -s -G --netrc-file "$nrc" localhost:3000/api/datasources/proxy/uid/prometheus/api/v1/query --data-urlencode "query=$e" | jq '.data.result | length')
+  printf '%s\t%s\t%s\n' "$d" "$title" "$n"
+done | { printf 'DASHBOARD\tPANEL\tSERIES\n'; cat; } | column -t -s $'\t'; set -x
+<span class="cm"># Stop the port-forwards, and remove the password file</span>
+kill $gpf $cpf; rm -f "$nrc"</code></pre></div>
+      <div class="expect"><b>Expect</b>The three apps Synced and Healthy, 4 ConfigMaps with folder TicketDrop, YACE Running, yace among the associations
+200, or 409 on a rerun, then 20 times 303
+TicketDrop  TicketDrop overview / queues / scaling / services
+Every panel 1 or more series, except: 5xx share (0 with no errors) and Karpenter nodes by NodePool (0 with no Karpenter node)</div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># For the screenshot: print Grafana's admin password</span>
+kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
+<span class="cm"># Open Grafana at http://localhost:3000, user admin, folder TicketDrop (Ctrl-C to stop)</span>
+kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre></div>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-dashboards-after-rebuild.png</code>.</li></ul></dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>The role comes from Terraform, so <code>aws-up</code> makes it before Argo CD starts YACE. A YACE pod started before its association existed has no credentials and logs access errors until it restarts: <code>kt rollout restart deploy/yace -n monitoring</code>.</li>
+      <li>A panel showing "No data" for a dashboard you exported from Grafana means its JSON names another data source uid. Set every <code>"uid"</code> back to <code>prometheus</code>; <code>validate.sh</code> refuses anything else.</li>
+      <li>The queue panels lag one to three minutes behind the orders. CloudWatch stops sending an idle queue's metrics after six hours; YACE's <code>nilToZero</code> shows those as 0.</li>
+      <li>The stack's own dashboards are in General. Those for etcd, the scheduler, the controller manager, kube-proxy and CoreDNS stay empty: step 1 turned their scrapes off.</li>
+      <li>If you rename the overview's metrics or the services' labels, the JSON has to change with them: nothing checks a query against real data before the cluster is up.</li>
+    </ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-dashboards.txt</code>, and <code>02-dashboards-after-rebuild.png</code>: TicketDrop overview after the rebuild, with the 20 orders on it. Take both after an <code>aws-down</code> and <code>aws-up</code>, before you change anything by hand.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s3"><h3>3. Alerts, each fired once on purpose</h3></label></div><dl>
