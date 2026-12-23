@@ -2470,21 +2470,56 @@ kill $pf</code></pre>
 <p><strong>Check it worked.</strong> Every service's target is UP in Prometheus.</p>
 <h3 id="p7-s2">7.2 Dashboards as code</h3>
 <p>Workbook: <a href="workbook.html#p7-s2">Phase 7, step 2</a></p>
-<p><strong>What you do.</strong> Grafana dashboards as ConfigMaps in Git:</p>
-<ul>
-<li>request rate, errors and latency per service;</li>
-<li>queue depth and oldest-message age, from CloudWatch through an exporter;</li>
-<li>KEDA replicas;</li>
-<li>Karpenter nodes.</li>
-</ul>
-<p><strong>Why.</strong> A dashboard clicked together in the UI is lost on the next rebuild. You can still build one in Grafana's UI to try it out, then export its JSON into a ConfigMap.</p>
-<p>Run from <code>any folder</code>:</p>
-<pre class="bash"><code># The dashboards Grafana loads from Git
-kubectl get configmaps -A -l grafana_dashboard=1
-# Print Grafana&#39;s admin password
-kubectl get secret &lt;release&gt;-grafana -n monitoring -o jsonpath=&#39;{.data.admin-password}&#39; | base64 -d; echo
-# Open Grafana at http://localhost:3000, user admin (Ctrl-C to stop)
-kubectl port-forward -n monitoring svc/&lt;release&gt;-grafana 3000:80</code></pre>
+<p><strong>What you do.</strong> Four Grafana dashboards as JSON in <code>ticketdrop-gitops/platform/dashboards</code>, one ConfigMap each, from the app <code>grafana-dashboards</code>: TicketDrop overview (requests, 5xx share and p50/p95/p99 across the platform, the nodes), services (each service's rate, errors and latency, the event path), queues (SQS from CloudWatch through YACE) and scaling (KEDA's pods, Karpenter's nodes). YACE reads the queues' metrics as the Pod Identity role <code>ticketdrop-yace</code> (decision 85).</p>
+<p><strong>Why.</strong> A dashboard clicked together in the UI is lost on the next rebuild. You can still build one in Grafana's UI to try it out, then export its JSON into the folder and set its data source uid to <code>prometheus</code>.</p>
+<p>Run from <code>any folder</code>, after <code>make aws-down</code> and <code>make aws-up</code>. It checks the apps, the ConfigMaps and YACE's role; places 20 orders; waits two minutes; lists the dashboards Grafana loaded; and runs each panel's query through Grafana's own data source, counting the series it returns. Grafana's password goes into a temporary netrc file with tracing off, so it never reaches the capture:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+# The Applications this step added
+kt get applications -n argocd grafana-dashboards yace kube-prometheus-stack
+# The dashboard ConfigMaps, ours with their folder; the stack's own have none
+kt get configmaps -n monitoring -l grafana_dashboard=1 -o custom-columns=NAME:.metadata.name,FOLDER:.metadata.annotations.grafana_folder
+# YACE's pod, and the role Pod Identity hands it
+kt get pods -n monitoring -l app.kubernetes.io/name=yace
+kt get serviceaccount yace -n monitoring
+AWS_PROFILE=ticketdrop AWS_PAGER="" aws eks list-pod-identity-associations --cluster-name ticketdrop --namespace monitoring --query 'associations[].[serviceAccount]' --output text
+# Grafana and catalog's internal API, through port-forwards in the background
+kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &gt;/dev/null &amp; gpf=$!
+kt port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null &amp; cpf=$!
+until curl -s -o /dev/null localhost:3000/api/health &amp;&amp; curl -s -o /dev/null localhost:8091; do sleep 1; done
+# Grafana's admin password into a netrc file, untraced, so it is not in the capture
+{ set +x; } 2&gt;/dev/null; nrc=$(mktemp)
+printf 'machine localhost login admin password %s\n' "$(kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d)" &gt;"$nrc"; set -x
+# A drop that opened a minute ago (409 on a rerun: already open), then 20 orders through the shop
+curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/dashboards-1 -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Dashboards check\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
+sleep 3
+for i in $(seq 1 20); do curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode "email=shopper$i@example.com"; sleep 2; done; echo
+# Two minutes, for the rates to have points and YACE to have asked CloudWatch twice
+sleep 120
+# The dashboards Grafana has loaded from git, and their folder
+curl -s --netrc-file "$nrc" 'localhost:3000/api/search?tag=ticketdrop' | jq -r '.[] | [.folderTitle, .title, .uid] | @tsv' | column -t -s $'\t'
+# Every panel's query, through Grafana's own Prometheus data source (uid prometheus): how many series each returns. Untraced: it is one curl per query
+{ set +x; } 2&gt;/dev/null
+for d in overview services queues scaling; do
+  kt get configmap "dashboard-ticketdrop-$d" -n monitoring -o json | jq -r --arg d "$d" '.data[] | fromjson | .panels[] | select(.targets) | .title as $t | .targets[] | [$d, $t, .expr] | @tsv'
+done | while IFS=$'\t' read -r d title expr; do
+  e=${expr//\$__rate_interval/2m}; e=${e//\$service/.*}
+  n=$(curl -s -G --netrc-file "$nrc" localhost:3000/api/datasources/proxy/uid/prometheus/api/v1/query --data-urlencode "query=$e" | jq '.data.result | length')
+  printf '%s\t%s\t%s\n' "$d" "$title" "$n"
+done | { printf 'DASHBOARD\tPANEL\tSERIES\n'; cat; } | column -t -s $'\t'; set -x
+# Stop the port-forwards, and remove the password file
+kill $gpf $cpf; rm -f "$nrc"</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>3 apps Synced and Healthy; 4 ConfigMaps in folder TicketDrop; YACE Running
+200 (409 on a rerun), then 20 times 303
+4 dashboards in TicketDrop
+every panel 1 or more series, but 5xx share and Karpenter by NodePool may be 0</code></pre>
+<p>For the screenshot, print the password and open Grafana:</p>
+<pre class="bash"><code># For the screenshot: print Grafana's admin password
+kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
+# Open Grafana at http://localhost:3000, user admin, folder TicketDrop (Ctrl-C to stop)
+kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre>
 <p><strong>Check it worked.</strong> After a rebuild the dashboards are there with data, untouched by hand.</p>
 <h3 id="p7-s3">7.3 Alerts, each fired once on purpose</h3>
 <p>Workbook: <a href="workbook.html#p7-s3">Phase 7, step 3</a></p>
