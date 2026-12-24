@@ -871,3 +871,44 @@ deletes them (step 5) before Karpenter's nodes (step 6): otherwise the
 operator could go with its node before removing Prometheus's finalizer
 (entry 33). Evidence:
 [`fail-prometheus-waits-for-a-node.txt`](evidence/phase-7/fail-prometheus-waits-for-a-node.txt).
+
+## 35. Grafana evicted from a small Spot node, and Postgres waiting on the full managed nodes
+
+**Seen.** On 24 December 2026, once entry 34's fix let waves 3 and 4 in,
+Karpenter added Spot nodes for the monitoring pods: a `c9g.medium` with about
+1 GiB allocatable, then a `c6g.medium`. The first went into MemoryPressure.
+Its kubelet evicted Grafana (`Container grafana was using 288516Ki, request
+is 0`, and each sidecar about 100Mi, `request is 0`), and turned away 54 more
+Grafana pods with `The node had condition: [MemoryPressure]` while the
+ReplicaSet kept replacing them; Prometheus was restarted on the other node.
+kube-prometheus-stack went back to Degraded. Postgres's `pg-1-initdb` pod
+stayed Pending with `2 Too many pods` on the managed nodes and `didn't match
+Pod's node affinity` on Karpenter's, so `postgres` stayed Progressing.
+
+**Cause.** Two, both made visible by moving the stack to wave 3:
+- No pod in the stack asked for memory, apart from Alertmanager. The scheduler
+  and Karpenter place pods by their requests, so Karpenter chose a small node
+  for pods that use about 520Mi (Grafana) and 280Mi and rising (Prometheus).
+  On the managed `t4g.medium` nodes, where the stack used to land, the spare
+  memory hid it.
+- Postgres may run only on the managed nodes (DECISIONS 84), which by wave 4
+  hold their 17 pods each, and at priority 0 it can push none of them out:
+  the same trap as node-exporter's in entry 32.
+
+**Fix.** In ticketdrop-gitops:
+- `platform/kube-prometheus-stack/values.yaml` gives every container requests
+  and a memory limit, from what was measured on the day: Grafana 384Mi (limit
+  640Mi) and each sidecar 96Mi (160Mi), Prometheus 512Mi (1Gi), the rest 24 to
+  48Mi. Karpenter then picks a node with room, and a pod that outgrows its
+  limit is restarted alone.
+- `platform/eks/data.yaml` adds the PriorityClass `ticketdrop-data` (1000000:
+  above every controller's 0, below EKS's `system-cluster-critical`), and
+  `platform/postgres/eks/cluster.yaml` gives it to every pod CloudNativePG
+  makes, the initdb job's included. The scheduler can then evict a controller
+  from a managed node for Postgres, and Karpenter places the controller
+  elsewhere.
+
+The initdb job made before the change keeps priority 0, so on the day the
+`pg` Cluster, still empty, has to be deleted for Argo CD to make it again
+with the new spec. Evidence:
+[`fail-grafana-evicted-postgres-pending.txt`](evidence/phase-7/fail-grafana-evicted-postgres-pending.txt).
