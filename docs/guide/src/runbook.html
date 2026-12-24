@@ -2468,6 +2468,27 @@ kill $pf</code></pre>
 <p>What to expect:</p>
 <pre class="text"><code>one line per service, each up</code></pre>
 <p><strong>Check it worked.</strong> Every service's target is UP in Prometheus.</p>
+<h3 id="p7-pd">7.1b Before step 2: more pods per node (prefix delegation)</h3>
+<p>Workbook: <a href="workbook.html#p7-pd">Phase 7, before step 2</a></p>
+<p><strong>What you do.</strong> <code>ENABLE_PREFIX_DELEGATION</code> and <code>WARM_PREFIX_TARGET</code> in the vpc-cni add-on (<code>terraform/live/cluster/eks.tf</code>), and <code>kubelet.maxPods: 110</code> with <code>podsPerCore: 20</code> in Karpenter's EC2NodeClass. The managed nodes take EKS's own limit, 110 (decision 86).</p>
+<p><strong>Why.</strong> Each pod has a VPC address on the node's network interfaces, one per slot, so a t4g.medium holds 17 pods and a c6g.medium 8. With prefix delegation each slot holds a block of 16 addresses, and the limit becomes memory: each pod allowed reserves 11Mi of the node's.</p>
+<p>Run from <code>any folder</code>, after an <code>aws-up</code> with the change. It shows the CNI setting, each node's pod limit and memory, the pods on each node, and the blocks on each node's interfaces (the instance IDs come from the nodes' <code>providerID</code>):</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+# Prefix delegation is on in the CNI
+kt get ds aws-node -n kube-system -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="ENABLE_PREFIX_DELEGATION")].value}{"\n"}'
+# Each node's pod limit, and its memory after and before the reserve
+kt get nodes -o custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\\.kubernetes\\.io/instance-type,POOL:.metadata.labels.karpenter\\.sh/nodepool,PODS:.status.allocatable.pods,MEM:.status.allocatable.memory,CAP:.status.capacity.memory
+# How many pods each node runs now
+kt get pods -A --field-selector status.phase=Running -o custom-columns=NODE:.spec.nodeName --no-headers | sort | uniq -c
+# The nodes' instance IDs, then the blocks (/28 prefixes) and single addresses on each of their interfaces
+ids=$(kt get nodes -o jsonpath='{range .items[*]}{.spec.providerID}{"\n"}{end}' | sed 's|.*/||' | paste -sd, -)
+AWS_PROFILE=ticketdrop AWS_PAGER="" aws ec2 describe-network-interfaces --filters "Name=attachment.instance-id,Values=$ids" \
+  --query 'NetworkInterfaces[].[Attachment.InstanceId, Attachment.DeviceIndex, length(Ipv4Prefixes || `[]`), length(PrivateIpAddresses)]' --output text | sort</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>true
+t4g.medium 110 pods; Karpenter nodes 20 per vCPU
+interface 0 of each node with 1 or more blocks</code></pre>
+<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, and every app is Synced and Healthy.</p>
 <h3 id="p7-s2">7.2 Dashboards as code</h3>
 <p>Workbook: <a href="workbook.html#p7-s2">Phase 7, step 2</a></p>
 <p><strong>What you do.</strong> Four Grafana dashboards as JSON in <code>ticketdrop-gitops/platform/dashboards</code>, one ConfigMap each, from the app <code>grafana-dashboards</code>: TicketDrop overview (requests, 5xx share and p50/p95/p99 across the platform, the nodes), services (each service's rate, errors and latency, the event path), queues (SQS from CloudWatch through YACE) and scaling (KEDA's pods, Karpenter's nodes). YACE reads the queues' metrics as the Pod Identity role <code>ticketdrop-yace</code> (decision 85).</p>
