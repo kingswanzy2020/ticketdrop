@@ -1,0 +1,55 @@
+Thu Dec 24 01:30:38 AM UTC 2026
+++ kt get applications -n argocd
+++ command kubectl --context ticketdrop-eks get applications -n argocd
+NAME                    SYNC STATUS   HEALTH STATUS
+aws-ebs-csi-driver      Synced        Healthy
+cert-manager            Synced        Healthy
+cnpg                    Synced        Healthy
+external-dns            Synced        Healthy
+external-secrets        Synced        Healthy
+gateway-api             Synced        Healthy
+karpenter               Synced        Healthy
+keda                    Synced        Healthy
+kube-prometheus-stack   OutOfSync     Degraded
+namespaces              Synced        Healthy
+root                    OutOfSync     Degraded
+++ kt get nodepools,nodeclaims
+++ command kubectl --context ticketdrop-eks get nodepools,nodeclaims
+No resources found
+++ kt get nodes -L karpenter.sh/nodepool,node.kubernetes.io/instance-type
+++ command kubectl --context ticketdrop-eks get nodes -L karpenter.sh/nodepool,node.kubernetes.io/instance-type
+NAME                           STATUS   ROLES    AGE   VERSION               NODEPOOL   INSTANCE-TYPE
+ip-10-40-20-63.ec2.internal    Ready    <none>   46m   v1.36.5-eks-9adbfea              t4g.medium
+ip-10-40-60-139.ec2.internal   Ready    <none>   46m   v1.36.5-eks-9adbfea              t4g.medium
+++ kt get node -o custom-columns=NODE:.metadata.name,MAX_PODS:.status.allocatable.pods
+++ command kubectl --context ticketdrop-eks get node -o custom-columns=NODE:.metadata.name,MAX_PODS:.status.allocatable.pods
+NODE                           MAX_PODS
+ip-10-40-20-63.ec2.internal    17
+ip-10-40-60-139.ec2.internal   17
+++ sort
+++ uniq -c
+++ kt get pods -A --field-selector 'status.phase!=Succeeded' -o custom-columns=NODE:.spec.nodeName --no-headers
+++ command kubectl --context ticketdrop-eks get pods -A --field-selector 'status.phase!=Succeeded' -o custom-columns=NODE:.spec.nodeName --no-headers
+     17 ip-10-40-20-63.ec2.internal
+     17 ip-10-40-60-139.ec2.internal
+      3 <none>
+++ kt get pods -n monitoring
+++ command kubectl --context ticketdrop-eks get pods -n monitoring
+NAME                                                        READY   STATUS    RESTARTS   AGE
+alertmanager-kube-prometheus-stack-alertmanager-0           0/2     Pending   0          40m
+kube-prometheus-stack-admission-create-xr5vh                0/1     Pending   0          37m
+kube-prometheus-stack-grafana-7d56d8b48d-s58b6              3/3     Running   0          40m
+kube-prometheus-stack-kube-state-metrics-847567fff6-gcj94   1/1     Running   0          40m
+kube-prometheus-stack-operator-7b49fccf56-2lj5g             1/1     Running   0          40m
+kube-prometheus-stack-prometheus-node-exporter-nfc7w        1/1     Running   0          40m
+kube-prometheus-stack-prometheus-node-exporter-z2vpb        1/1     Running   0          40m
+prometheus-kube-prometheus-stack-prometheus-0               0/2     Pending   0          40m
+++ tail -3
+++ kt get events -n monitoring --field-selector reason=FailedScheduling --sort-by=.lastTimestamp
+++ command kubectl --context ticketdrop-eks get events -n monitoring --field-selector reason=FailedScheduling --sort-by=.lastTimestamp
+2m42s       Warning   FailedScheduling   pod/alertmanager-kube-prometheus-stack-alertmanager-0   0/2 nodes are available: 2 Too many pods. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+2m42s       Warning   FailedScheduling   pod/kube-prometheus-stack-admission-create-xr5vh        0/2 nodes are available: 2 Too many pods. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+2m42s       Warning   FailedScheduling   pod/prometheus-kube-prometheus-stack-prometheus-0       0/2 nodes are available: 2 Too many pods. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+++ kt get application root -n argocd -o 'jsonpath={.status.operationState.message}{"\n"}'
+++ command kubectl --context ticketdrop-eks get application root -n argocd -o 'jsonpath={.status.operationState.message}{"\n"}'
+one or more synchronization tasks completed unsuccessfully (retried 5 times).

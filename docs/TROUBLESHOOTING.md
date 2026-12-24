@@ -835,9 +835,39 @@ four Applications. It is the trap KEDA's ScaledObjects set for the services
 **Fix.** By hand on the day: nothing that bills was left (no NodeClaims,
 volumes or load balancers), so the two `status-cleanup` finalizers were
 cleared, then the four Applications' finalizers, and the namespace went at
-once. For next time, `scripts/aws-down.sh` has a step 6 before `terraform
-destroy`: it turns off kube-prometheus-stack's automated sync (self-heal
+once. For next time, `scripts/aws-down.sh` has a step (now 5, entry 34)
+before `terraform destroy`: it turns off kube-prometheus-stack's automated sync (self-heal
 would put them back), deletes the Prometheus and Alertmanager resources and
 waits while the operator still runs, then deletes the app. Any operator added
 later whose resources keep a finalizer needs the same. Evidence:
 [`fail-argocd-namespace-stuck.txt`](evidence/phase-7/fail-argocd-namespace-stuck.txt).
+
+## 34. `aws-up` timed out: Prometheus waited for a node that the next wave makes
+
+**Seen.** On 24 December 2026, the first `make aws-up` after Phase 7 step 2
+ended in `timed out waiting for the condition on applications/root`, with
+kube-prometheus-stack `OutOfSync and Degraded` (its Prometheus and
+Alertmanager) and its last sync `waiting for completion of hook
+batch/Job/kube-prometheus-stack-admission-create`. Only the apps of waves -1
+to 2 existed: no `karpenter-nodes`, `traefik` or anything later, and no
+NodePool. The Prometheus, Alertmanager and admission Job pods were Pending,
+`0/2 nodes are available: 2 Too many pods ... No preemption victims found`:
+both managed `t4g.medium` nodes held their 17.
+
+**Cause.** kube-prometheus-stack was in wave 2, and Karpenter's NodePool comes
+from `karpenter-nodes`, in wave 3. Root applies a wave only once the one
+before is healthy, so the stack's last three pods waited for a node, and the
+NodePool that would have brought one waited for them. On 20 December
+(entry 32) only node-exporter was left without room; this time three pods
+were. Which pods reach the managed nodes first is not fixed, so wave 2 can
+only hold what fits on them whatever the order.
+
+**Fix.** In ticketdrop-gitops, kube-prometheus-stack is in wave 3, with
+`karpenter-nodes`, so Karpenter can add a node for whatever doesn't fit, and
+its CRD still comes before the services' ServiceMonitors (wave 5). YACE and
+the dashboards, which need the stack first, move to wave 4. Since Prometheus
+and its operator may now run on a Karpenter node, `scripts/aws-down.sh`
+deletes them (step 5) before Karpenter's nodes (step 6): otherwise the
+operator could go with its node before removing Prometheus's finalizer
+(entry 33). Evidence:
+[`fail-prometheus-waits-for-a-node.txt`](evidence/phase-7/fail-prometheus-waits-for-a-node.txt).
