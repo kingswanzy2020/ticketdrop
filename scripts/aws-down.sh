@@ -35,7 +35,7 @@ fi
 
 # Argo CD first, while the cluster it runs in is still there. Deleting the root
 # app deletes what it made. Before that, below, the services, Postgres's volume,
-# the routes' DNS records, the NLB, Karpenter's nodes and Prometheus are
+# the routes' DNS records, the NLB, Prometheus and Karpenter's nodes are
 # removed and waited for, in that order, while the controllers that made them
 # still run.
 tfb init -input=false "${color[@]}"
@@ -140,22 +140,8 @@ if [ "${count:-0}" -gt 0 ]; then
       fi
     fi
 
-    # 5. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
-    # EC2NodeClass; waiting for every NodeClaim to go means Karpenter has
-    # terminated the instances and deleted the instance profile it made for
-    # the node role, which would otherwise stop the node role's destroy.
-    if k get application/karpenter-nodes -n argocd >/dev/null 2>&1; then
-      k delete application/karpenter-nodes -n argocd --wait=false
-      # kubectl wait fails on an empty list, so only when there is one.
-      if [ -n "$(k get nodeclaims -o name)" ] &&
-        ! k wait nodeclaims --all --for=delete --timeout=10m; then
-        echo "aws-down: Karpenter's nodes did not go; see: kubectl --context ticketdrop-eks get nodeclaims" >&2
-        exit 1
-      fi
-      k wait application/karpenter-nodes -n argocd --for=delete --timeout=5m
-    fi
-
-    # 6. Prometheus and Alertmanager, while the Prometheus operator still runs.
+    # 5. Prometheus and Alertmanager, while the Prometheus operator still runs,
+    # and before Karpenter's nodes, where it and they may be.
     # Each keeps a finalizer (monitoring.coreos.com/status-cleanup) that only
     # the operator removes. Deleting the app deletes the operator and them
     # together, so they would never go, nor would the app or root, and Argo CD
@@ -174,6 +160,21 @@ if [ "${count:-0}" -gt 0 ]; then
         echo "aws-down: the kube-prometheus-stack app did not go; see: kubectl --context ticketdrop-eks get application/kube-prometheus-stack -n argocd -o yaml" >&2
         exit 1
       fi
+    fi
+
+    # 6. Karpenter's nodes. Deleting karpenter-nodes deletes the NodePool and
+    # EC2NodeClass; waiting for every NodeClaim to go means Karpenter has
+    # terminated the instances and deleted the instance profile it made for
+    # the node role, which would otherwise stop the node role's destroy.
+    if k get application/karpenter-nodes -n argocd >/dev/null 2>&1; then
+      k delete application/karpenter-nodes -n argocd --wait=false
+      # kubectl wait fails on an empty list, so only when there is one.
+      if [ -n "$(k get nodeclaims -o name)" ] &&
+        ! k wait nodeclaims --all --for=delete --timeout=10m; then
+        echo "aws-down: Karpenter's nodes did not go; see: kubectl --context ticketdrop-eks get nodeclaims" >&2
+        exit 1
+      fi
+      k wait application/karpenter-nodes -n argocd --for=delete --timeout=5m
     fi
     tfb destroy -input=false -auto-approve "${color[@]}"
   else
