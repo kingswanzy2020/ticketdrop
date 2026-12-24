@@ -107,6 +107,14 @@ module "eks" {
         enableNetworkPolicy = "true"
         env = {
           NETWORK_POLICY_ENFORCING_MODE = var.network_policy_mode
+          # Each address slot on a node's interfaces holds a block of 16
+          # (a /28), not one address, so a node's pods are limited by its
+          # memory, not its addresses: 110 on the managed t4g.medium, set by
+          # EKS, where one address a slot gave 17 (DECISIONS 86). Karpenter's
+          # nodes take theirs from the EC2NodeClass in ticketdrop-gitops. Only
+          # nodes built after this have it. One spare block per node.
+          ENABLE_PREFIX_DELEGATION = "true"
+          WARM_PREFIX_TARGET       = "1"
         }
       })
     }

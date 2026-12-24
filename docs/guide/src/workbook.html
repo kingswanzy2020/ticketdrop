@@ -3408,6 +3408,52 @@ payments, fulfillment, notifications                  1 of 1 up</div>
     <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>01-targets-up.txt</code>, and <code>01-targets-up.png</code>: the targets page with all nine services UP.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
+  <div class="step"><div class="head"><label><input type="checkbox" id="p7-pd"><h3>Before step 2: more pods per node (prefix delegation)</h3></label></div><dl>
+    <dt>Do</dt><dd>
+      <p>Turn on prefix delegation in the VPC CNI, so a node's pod limit comes from its CPU and memory instead of its network addresses. With the cluster down: <code>aws-down</code>, merge, then the next <code>aws-up</code> builds every node with it.</p>
+      <ul>
+        <li><code>ticketdrop</code>, <code>terraform/live/cluster/eks.tf</code>: in <code>addons.vpc-cni.configuration_values.env</code>, <code>ENABLE_PREFIX_DELEGATION = "true"</code> and <code>WARM_PREFIX_TARGET = "1"</code> (each node keeps one spare block ready). <code>before_compute = true</code> is already there, so the CNI has it before any node joins.</li>
+        <li>Nothing for the managed nodes' pod limit. A managed node group without a custom AMI always uses the limit EKS works out: with prefix delegation, 110 on a t4g.medium. A <code>maxPods</code> of your own in a nodeadm <code>NodeConfig</code> is overridden; AWS's docs say a custom value needs a custom AMI in the launch template, which would undo the release pinning (decision 78).</li>
+        <li><code>ticketdrop</code>, <code>terraform/live/cluster/variables.tf</code>: <code>node_instance_type</code>'s description, 110 pods instead of 17.</li>
+        <li><code>ticketdrop-gitops</code>, <code>platform/karpenter/nodes/ec2nodeclass.yaml</code>: <code>kubelet.maxPods: 110</code> and <code>kubelet.podsPerCore: 20</code>. Karpenter doesn't detect prefix delegation and would keep counting one address a pod; it uses the lower of the two, so 20 on a 1-vCPU node and 80 on a 4-vCPU one.</li>
+        <li><code>ticketdrop</code>, <code>docs/DECISIONS.md</code>: entry 86.</li>
+      </ul>
+    </dd>
+    <dt>Why</dt><dd>A t4g.medium holds 17 pods and a c6g.medium 8, five of them DaemonSets, whatever their CPU and memory. That limit caused troubleshooting 32, 34 and the Postgres half of 35.</dd>
+    <dt>How it fits</dt><dd><ul>
+      <li><b>Interfaces.</b> Every pod gets a real address in the VPC, not one behind the node. The node carries them on its network interfaces (ENIs), virtual network cards attached to the instance. Each instance type has a fixed number of interfaces, and each interface a fixed number of address slots. A t4g.medium has 3 interfaces with 6 slots each.</li>
+      <li><b>One address a slot (today).</b> Each interface keeps its first slot for itself, and each remaining slot holds one pod's address. That gives 3 × (6 − 1) = 15, plus 2 for the pods that use the node's own address (aws-node and kube-proxy): 17. A c6g.medium has 2 interfaces with 4 slots each: 2 × 3 + 2 = 8.</li>
+      <li><b>Blocks (prefix delegation).</b> Each slot holds a block of 16 addresses in a row (a /28) instead of one. The same 15 slots then hold 240 addresses, so addresses stop being the limit, and EKS caps the pods at 110 on any node under 30 vCPUs. The CNI takes a block from the subnet when it needs more and keeps one spare (<code>WARM_PREFIX_TARGET</code>). Each block needs 16 free addresses in a row; your /19 subnets hold 512 blocks each.</li>
+      <li><b>The cost is memory.</b> Each node reserves memory for the kubelet by its pod limit: 11Mi a pod plus 255Mi, and 100Mi more before the kubelet evicts. Today's t4g.medium reserves 542Mi at 17 pods; at 110 it reserves about 1.5 GiB, leaving about 2.25 GiB of its 4 GiB. So the pod limit becomes the memory the pods request, which is the honest limit now that the stack has requests (troubleshooting 35).</li>
+      <li>NetworkPolicy strict mode and its agent work the same with blocks. No policy changes.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd>On a freshly built cluster the CNI has prefix delegation on, the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, and every app is Synced and Healthy.</dd>
+    <dt>Run</dt><dd class="run">
+      <p>Saved before the change, on the 24 December cluster: <code>prefix-delegation-nodes-before.txt</code> (17, 17, 40, 8 and 8). After the next <code>aws-up</code>:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/prefix-delegation-nodes-after.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ prefix-delegation-nodes-after.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prefix delegation is on in the CNI</span>
+kt get ds aws-node -n kube-system -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="ENABLE_PREFIX_DELEGATION")].value}{"\n"}'
+<span class="cm"># Each node's pod limit, and its memory after and before the reserve</span>
+kt get nodes -o custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\\.kubernetes\\.io/instance-type,POOL:.metadata.labels.karpenter\\.sh/nodepool,PODS:.status.allocatable.pods,MEM:.status.allocatable.memory,CAP:.status.capacity.memory
+<span class="cm"># How many pods each node runs now</span>
+kt get pods -A --field-selector status.phase=Running -o custom-columns=NODE:.spec.nodeName --no-headers | sort | uniq -c
+<span class="cm"># The nodes' instance IDs, then the blocks (/28 prefixes) and single addresses on each of their interfaces</span>
+ids=$(kt get nodes -o jsonpath='{range .items[*]}{.spec.providerID}{"\n"}{end}' | sed 's|.*/||' | paste -sd, -)
+AWS_PROFILE=ticketdrop AWS_PAGER="" aws ec2 describe-network-interfaces --filters "Name=attachment.instance-id,Values=$ids" \
+  --query 'NetworkInterfaces[].[Attachment.InstanceId, Attachment.DeviceIndex, length(Ipv4Prefixes || `[]`), length(PrivateIpAddresses)]' --output text | sort</code></pre></div>
+      <div class="expect"><b>Expect</b>true
+t4g.medium   110 pods, capacity minus allocatable about 1.5 GiB
+Karpenter    20 pods per vCPU
+each node: interface 0 with 1 or more blocks and only its own address</div>
+    </dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>A managed node still at 17 was built before the add-on had the setting: the nodes must be new.</li>
+      <li>If the reserve on a managed node doesn't grow with the limit (capacity minus allocatable still about 542Mi at 110 pods), its pods can use more memory than it can give, and it can go into MemoryPressure as the Spot node did in troubleshooting 35. Record it in troubleshooting.</li>
+      <li>What it doesn't fix: a pod with no memory request can still overload a node.</li>
+    </ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code> (saved), and <code>prefix-delegation-nodes-after.txt</code> after the next <code>aws-up</code>.</li></ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p7-pd">This step in the runbook</a>, with each command explained.</dd>
+  </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>
     <dt>Do</dt><dd>
       <p>Four Grafana dashboards as JSON in git, loaded as ConfigMaps by the stack's sidecar, and an exporter for the queue numbers that exist only in CloudWatch. In <code>ticketdrop-gitops</code>:</p>

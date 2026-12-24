@@ -2428,3 +2428,43 @@ a TicketDrop folder.
 - Changing a dashboard means editing JSON and merging it. A panel tried out in
   the UI has to be exported and copied into the repo, with its data source
   uid set back to `prometheus`.
+
+## 86. Prefix delegation: a node's pods are limited by its memory, not its addresses
+
+**Decision.** Decided on 24 December 2026 (Phase 7, before step 2). The VPC
+CNI add-on runs with `ENABLE_PREFIX_DELEGATION=true` and
+`WARM_PREFIX_TARGET=1` (`terraform/live/cluster/eks.tf`): each address slot on
+a node's network interfaces holds a /28 block of 16 addresses instead of one.
+The managed `t4g.medium` nodes take the limit EKS sets for them, 110 pods.
+Karpenter's nodes are set by `kubelet.maxPods: 110` and `podsPerCore: 20` in
+ticketdrop-gitops `platform/karpenter/nodes/ec2nodeclass.yaml`: 20 a vCPU,
+never above 110. The instance types do not change.
+
+**Why.**
+- One address a pod limited a `t4g.medium` to 17 pods and a `c6g.medium` to 8,
+  5 of them DaemonSets, whatever their memory. That limit caused
+  TROUBLESHOOTING 32 (node-exporter with no room), 34 (the stack waiting on a
+  node) and the Postgres half of 35.
+- It costs nothing. A `t4g.large`, at 35 pods, would double the managed
+  nodes' price.
+- A managed node group without a custom AMI always uses the limit EKS works
+  out; AWS's docs say a custom `maxPods` needs a custom AMI in the launch
+  template, which would undo the pinned release of entry 78. So the managed
+  nodes take EKS's 110.
+- Karpenter does not detect prefix delegation and would keep the limit of one
+  address a pod, so its nodes need theirs set. `podsPerCore` keeps a small
+  node's reserve in proportion to its memory.
+
+**Cost.**
+- Each pod a node allows reserves 11Mi of its memory for the kubelet, plus
+  255Mi, plus 100Mi before eviction; the 17-pod nodes of 24 December reserve
+  exactly that, 542Mi. At 110 a `t4g.medium` should reserve about 1.5 GiB and
+  keep about 2.25 GiB for pods, so the managed nodes' real limit becomes the
+  memory their pods request. The first nodes built with it are to confirm
+  the reserve follows the limit.
+- Each node holds a spare block of 16 addresses, and a block needs 16 free
+  addresses in a row in its subnet. The /19 subnets hold 512 blocks each.
+- It applies only to nodes built after the add-on has it: on a running
+  cluster the managed nodes would have to be replaced.
+- To be reconsidered if a managed node runs short of memory before it reaches
+  its pods, or if the subnets fill.

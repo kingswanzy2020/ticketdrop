@@ -1,0 +1,21 @@
+Thu Dec 24 12:05:23 PM KST 2026
+++ kt get ds aws-node -n kube-system -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="ENABLE_PREFIX_DELEGATION")].value}{"\n"}'
+++ command kubectl --context ticketdrop-eks get ds aws-node -n kube-system -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="ENABLE_PREFIX_DELEGATION")].value}{"\n"}'
+false
+++ kt get nodes -o 'custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\.kubernetes\.io/instance-type,POOL:.metadata.labels.karpenter\.sh/nodepool,PODS:.status.allocatable.pods,MEM:.status.allocatable.memory,CAP:.status.capacity.memory'
+++ command kubectl --context ticketdrop-eks get nodes -o 'custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\.kubernetes\.io/instance-type,POOL:.metadata.labels.karpenter\.sh/nodepool,PODS:.status.allocatable.pods,MEM:.status.allocatable.memory,CAP:.status.capacity.memory'
+NODE                           TYPE         POOL      PODS   MEM         CAP
+ip-10-40-20-63.ec2.internal    t4g.medium   <none>    17     3366756Ki   3921764Ki
+ip-10-40-43-154.ec2.internal   c9g.medium   default   40     1026024Ki   1840104Ki
+ip-10-40-60-139.ec2.internal   t4g.medium   <none>    17     3366756Ki   3921764Ki
+ip-10-40-75-6.ec2.internal     c6g.medium   default   8      1419240Ki   1872872Ki
+ip-10-40-78-79.ec2.internal    c6g.medium   default   8      1419240Ki   1872872Ki
+++ kt get pods -A --field-selector status.phase=Running -o custom-columns=NODE:.spec.nodeName --no-headers
+++ sort
+++ command kubectl --context ticketdrop-eks get pods -A --field-selector status.phase=Running -o custom-columns=NODE:.spec.nodeName --no-headers
+++ uniq -c
+     17 ip-10-40-20-63.ec2.internal
+     18 ip-10-40-43-154.ec2.internal
+     17 ip-10-40-60-139.ec2.internal
+      8 ip-10-40-75-6.ec2.internal
+      8 ip-10-40-78-79.ec2.internal

@@ -37,7 +37,7 @@ variable "kubernetes_version" {
 }
 
 variable "node_instance_type" {
-  description = "The node group's instance type: arm64 (Graviton), 2 vCPU, 4 GiB, 17 pods."
+  description = "The node group's instance type: arm64 (Graviton), 2 vCPU, 4 GiB, 110 pods with prefix delegation (DECISIONS 86)."
   type        = string
   default     = "t4g.medium"
 }
