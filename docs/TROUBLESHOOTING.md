@@ -908,7 +908,13 @@ Pod's node affinity` on Karpenter's, so `postgres` stayed Progressing.
   from a managed node for Postgres, and Karpenter places the controller
   elsewhere.
 
-The initdb job made before the change keeps priority 0, so on the day the
-`pg` Cluster, still empty, has to be deleted for Argo CD to make it again
-with the new spec. Evidence:
+On the day, the initdb job made before the change kept priority 0, and the
+new priority was not what let it in. The stack's sync with these values
+replaced the node-exporter pods, and the new ones (`system-node-critical`)
+preempted Prometheus on both managed nodes, which then ran on Karpenter's.
+The old initdb pod took the slot that freed, ten seconds later; `pg-1`
+followed with `ticketdrop-data`, and every app was Synced and Healthy within
+about ten minutes of the merge, with no second `aws-up`. Whether the
+priority gets Postgres onto a full managed node is still to be seen on the
+next `aws-up`. Evidence:
 [`fail-grafana-evicted-postgres-pending.txt`](evidence/phase-7/fail-grafana-evicted-postgres-pending.txt).
