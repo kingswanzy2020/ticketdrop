@@ -1,0 +1,106 @@
+Thu Dec 24 01:54:53 AM UTC 2026
+++ kt get applications -n argocd
+++ command kubectl --context ticketdrop-eks get applications -n argocd
+NAME                           SYNC STATUS   HEALTH STATUS
+aws-ebs-csi-driver             Synced        Healthy
+aws-load-balancer-controller   Synced        Healthy
+cert-manager                   Synced        Healthy
+cnpg                           Synced        Healthy
+external-dns                   Synced        Healthy
+external-secrets               Synced        Healthy
+front-door                     Synced        Healthy
+gateway-api                    Synced        Healthy
+grafana-dashboards             Synced        Healthy
+karpenter                      Synced        Healthy
+karpenter-nodes                Synced        Healthy
+keda                           Synced        Healthy
+kube-prometheus-stack          Synced        Healthy
+namespaces                     Synced        Healthy
+postgres                       Synced        Progressing
+root                           OutOfSync     Progressing
+secret-store                   Synced        Healthy
+traefik                        Synced        Healthy
+yace                           Synced        Healthy
+++ kt get nodes -L karpenter.sh/nodepool,karpenter.sh/capacity-type,node.kubernetes.io/instance-type
+++ command kubectl --context ticketdrop-eks get nodes -L karpenter.sh/nodepool,karpenter.sh/capacity-type,node.kubernetes.io/instance-type
+NAME                           STATUS   ROLES    AGE     VERSION               NODEPOOL   CAPACITY-TYPE   INSTANCE-TYPE
+ip-10-40-20-63.ec2.internal    Ready    <none>   70m     v1.36.5-eks-9adbfea                              t4g.medium
+ip-10-40-43-154.ec2.internal   Ready    <none>   14m     v1.36.5-eks-9adbfea   default    spot            c9g.medium
+ip-10-40-60-139.ec2.internal   Ready    <none>   70m     v1.36.5-eks-9adbfea                              t4g.medium
+ip-10-40-79-228.ec2.internal   Ready    <none>   3m54s   v1.36.5-eks-9adbfea   default    spot            c6g.medium
+++ kt get nodes -o custom-columns=NODE:.metadata.name,ALLOCATABLE_MEMORY:.status.allocatable.memory,MAX_PODS:.status.allocatable.pods
+++ command kubectl --context ticketdrop-eks get nodes -o custom-columns=NODE:.metadata.name,ALLOCATABLE_MEMORY:.status.allocatable.memory,MAX_PODS:.status.allocatable.pods
+NODE                           ALLOCATABLE_MEMORY   MAX_PODS
+ip-10-40-20-63.ec2.internal    3366756Ki            17
+ip-10-40-43-154.ec2.internal   1026024Ki            40
+ip-10-40-60-139.ec2.internal   3366756Ki            17
+ip-10-40-79-228.ec2.internal   1419240Ki            8
+++ awk '{print $3}'
+++ sort
+++ uniq -c
+++ kt get pods -n monitoring --no-headers
+++ command kubectl --context ticketdrop-eks get pods -n monitoring --no-headers
+      2 ContainerStatusUnknown
+     54 Evicted
+     10 Running
+++ sort
+++ uniq -c
+++ sort -rn
+++ head -3
+++ kt get pods -n monitoring -l app.kubernetes.io/name=grafana -o 'jsonpath={range .items[?(@.status.reason=="Evicted")]}{.status.message}{"\n"}{end}'
+++ command kubectl --context ticketdrop-eks get pods -n monitoring -l app.kubernetes.io/name=grafana -o 'jsonpath={range .items[?(@.status.reason=="Evicted")]}{.status.message}{"\n"}{end}'
+     54 Pod was rejected: The node had condition: [MemoryPressure]. 
+      1 The node was low on resource: memory. Threshold quantity: 100Mi, available: 82244Ki. Container grafana-sc-datasources was using 103748Ki, request is 0, has larger consumption of memory. Container grafana was using 288516Ki, request is 0, has larger consumption of memory. Container grafana-sc-dashboard was using 104176Ki, request is 0, has larger consumption of memory. 
+      1 The node was low on resource: memory. Threshold quantity: 100Mi, available: 79060Ki. Container grafana-sc-dashboard was using 105756Ki, request is 0, has larger consumption of memory. Container grafana was using 112812Ki, request is 0, has larger consumption of memory. Container grafana-sc-datasources was using 105776Ki, request is 0, has larger consumption of memory. 
+++ kt get events -A --field-selector involvedObject.kind=Node,reason=EvictionThresholdMet
+++ command kubectl --context ticketdrop-eks get events -A --field-selector involvedObject.kind=Node,reason=EvictionThresholdMet
+NAMESPACE   LAST SEEN   TYPE      REASON                 OBJECT                              MESSAGE
+default     4m39s       Warning   EvictionThresholdMet   node/ip-10-40-43-154.ec2.internal   Attempting to reclaim memory
+++ sort -u -k2
+++ head -8
+++ kt get pods -n monitoring -o 'custom-columns=POD:.metadata.name,MEM_REQUEST:.spec.containers[*].resources.requests.memory' --no-headers
+++ command kubectl --context ticketdrop-eks get pods -n monitoring -o 'custom-columns=POD:.metadata.name,MEM_REQUEST:.spec.containers[*].resources.requests.memory' --no-headers
+alertmanager-kube-prometheus-stack-alertmanager-0           200Mi
+yace-5ddd6b968d-kh9qj                                       48Mi
+kube-prometheus-stack-grafana-bdb787bdc-2xvnm               <none>
+kube-prometheus-stack-grafana-76d4b5f4bf-2mmql              <none>
+kube-prometheus-stack-operator-7b49fccf56-2lj5g             <none>
+kube-prometheus-stack-prometheus-node-exporter-l5xxz        <none>
+kube-prometheus-stack-kube-state-metrics-847567fff6-gcj94   <none>
+++ kt get cluster,jobs,pods,pvc -n data
+++ command kubectl --context ticketdrop-eks get cluster,jobs,pods,pvc -n data
+NAME                            AGE   INSTANCES   READY   STATUS               PRIMARY
+cluster.postgresql.cnpg.io/pg   10m   1                   Setting up primary   
+
+NAME                    STATUS    COMPLETIONS   DURATION   AGE
+job.batch/pg-1-initdb   Running   0/1           10m        10m
+
+NAME                    READY   STATUS    RESTARTS   AGE
+pod/pg-1-initdb-btfmg   0/1     Pending   0          10m
+
+NAME                         STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/pg-1   Pending                                      gp3            <unset>                 10m
+++ tail -2
+++ kt get events -n data --field-selector reason=FailedScheduling --sort-by=.lastTimestamp
+++ command kubectl --context ticketdrop-eks get events -n data --field-selector reason=FailedScheduling --sort-by=.lastTimestamp
+8m35s       Warning   FailedScheduling   pod/pg-1-initdb-btfmg   0/4 nodes are available: 2 Too many pods, 2 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: 0/4 nodes are available: 2 No preemption victims found for incoming pod, 2 Preemption is not helpful for scheduling.
+4m47s       Warning   FailedScheduling   pod/pg-1-initdb-btfmg   0/4 nodes are available: 1 node(s) didn't match Pod's node affinity/selector, 1 node(s) had untolerated taint(s), 2 Too many pods. no new claims to deallocate, preemption: 0/4 nodes are available: 2 No preemption victims found for incoming pod, 2 Preemption is not helpful for scheduling.
+++ kt get pods -A --field-selector spec.nodeName=ip-10-40-20-63.ec2.internal -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,PRIORITY:.spec.priority --no-headers
+++ command kubectl --context ticketdrop-eks get pods -A --field-selector spec.nodeName=ip-10-40-20-63.ec2.internal -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,PRIORITY:.spec.priority --no-headers
+argocd             argocd-application-controller-0                        0
+argocd             argocd-repo-server-7db94c6685-hz59h                    0
+cert-manager       cert-manager-cainjector-9db4f64b5-6nnz6                0
+cert-manager       cert-manager-f4679586f-sdwn4                           0
+cert-manager       cert-manager-webhook-6d466d7445-bxs9r                  0
+external-secrets   external-secrets-666777c777-74ndh                      0
+external-secrets   external-secrets-webhook-5d9c67f658-bjnnj              0
+keda               keda-operator-9797f4bfc-47wjh                          0
+keda               keda-operator-metrics-apiserver-58d6dc445-z2dgg        0
+kube-system        aws-node-tdnzg                                         2000001000
+kube-system        coredns-6cc956575d-lcpxs                               2000000000
+kube-system        ebs-csi-node-fr9hk                                     2000001000
+kube-system        eks-pod-identity-agent-s2w55                           2000001000
+kube-system        karpenter-7954944694-gnxgh                             2000000000
+kube-system        kube-proxy-9gw2s                                       2000001000
+monitoring         kube-prometheus-stack-operator-7b49fccf56-2lj5g        0
+monitoring         kube-prometheus-stack-prometheus-node-exporter-z2vpb   2000001000
