@@ -2610,9 +2610,21 @@ AWS_PROFILE=ticketdrop AWS_PAGER="" aws ec2 describe-network-interfaces --filter
   --query 'NetworkInterfaces[].[Attachment.InstanceId, Attachment.DeviceIndex, length(Ipv4Prefixes || `[]`), length(PrivateIpAddresses)]' --output text | sort</code></pre>
 <p>What to expect:</p>
 <pre class="text"><code>true
-t4g.medium 110 pods; Karpenter nodes 20 per vCPU
+t4g.medium 110 pods, capacity minus allocatable 542Mi; Karpenter nodes 20 per vCPU
 interface 0 of each node with 1 or more blocks</code></pre>
-<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, and every app is Synced and Healthy.</p>
+<p>The memory kept for the kubelet did not grow with the limit (decision 86). This reads it from each node's kubelet config through the API server's node proxy, then shows how much of each node's memory the pods request and are allowed:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+# Each node's pod limit, the memory kept for the kubelet, and the eviction threshold
+for n in $(kt get nodes -o jsonpath='{.items[*].metadata.name}'); do
+  echo "$n"
+  kt get --raw "/api/v1/nodes/$n/proxy/configz" | jq -c '.kubeletconfig | {maxPods, podsPerCore, kubeReserved, evict: .evictionHard["memory.available"]}'
+done
+# How much of each node's memory the pods request and are allowed
+kt describe nodes | grep -E '^Name:|^  memory '</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>managed nodes: "maxPods":110, "memory":"442Mi" in kubeReserved, "evict":"100Mi"
+memory requests under 100% of each node; limits may be well over it</code></pre>
+<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, and every app is Synced and Healthy. On 25 December the reserve stayed at the 17-pod value, 442Mi plus 100Mi, so the pods' memory requests are what keep a node from filling; Karpenter's row is still to be seen, the next time it adds a node.</p>
 <h3 id="p7-s2">7.2 Dashboards as code</h3>
 <p>Workbook: <a href="workbook.html#p7-s2">Phase 7, step 2</a></p>
 <p><strong>What you do.</strong> Four Grafana dashboards as JSON in <code>ticketdrop-gitops/platform/dashboards</code>, one ConfigMap each, from the app <code>grafana-dashboards</code>: TicketDrop overview (requests, 5xx share and p50/p95/p99 across the platform, the nodes), services (each service's rate, errors and latency, the event path), queues (SQS from CloudWatch through YACE) and scaling (KEDA's pods, Karpenter's nodes). YACE reads the queues' metrics as the Pod Identity role <code>ticketdrop-yace</code> (decision 85).</p>

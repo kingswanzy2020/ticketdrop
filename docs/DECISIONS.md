@@ -2456,15 +2456,33 @@ never above 110. The instance types do not change.
   node's reserve in proportion to its memory.
 
 **Cost.**
-- Each pod a node allows reserves 11Mi of its memory for the kubelet, plus
-  255Mi, plus 100Mi before eviction; the 17-pod nodes of 24 December reserve
-  exactly that, 542Mi. At 110 a `t4g.medium` should reserve about 1.5 GiB and
-  keep about 2.25 GiB for pods, so the managed nodes' real limit becomes the
-  memory their pods request. The first nodes built with it are to confirm
-  the reserve follows the limit.
+- The reserve does not follow the limit. EKS's formula reserves 11Mi of a
+  node's memory for the kubelet for each pod it allows, plus 255Mi, plus
+  100Mi before eviction: 542Mi at 17 pods, which was expected to become
+  about 1.5 GiB at 110. The first nodes built with it, on 25 December 2026,
+  allow 110 pods but still reserve 542Mi: allocatable 3366756Ki of
+  3921764Ki, as at 17 (`docs/evidence/phase-7/prefix-delegation-nodes-after.txt`).
+  Their kubelet's config (`/configz`) has `maxPods: 110` and
+  `kubeReserved.memory: 442Mi`, which is 11 × 17 + 255.
+- So each pod beyond 17 runs on about 11Mi the kubelet was meant to keep:
+  about 110Mi on 25 December, with 26 and 27 pods a node; about 1 GiB if a
+  node ever ran 110.
+- What protects the managed nodes is then the pods' memory requests. On 25
+  December they were 84% and 85% of each node's allocatable, so the
+  scheduler stops placing pods with requests long before 110. It does not
+  cover pods with no memory request (some controllers), or limits, which
+  added up to 162% and 214% of the two nodes: a burst can take a node into
+  MemoryPressure with less margin than the formula meant.
+- A `kubeReserved` of our own in a nodeadm `NodeConfig` might restore the
+  margin. AWS's docs say only that a managed node group overrides
+  `maxPods`; whether it keeps a `kubeReserved` is untested.
+- Karpenter's nodes are not yet seen with it: none was needed on 25
+  December, so their 20 pods a vCPU and their reserve are still to be
+  confirmed.
 - Each node holds a spare block of 16 addresses, and a block needs 16 free
   addresses in a row in its subnet. The /19 subnets hold 512 blocks each.
 - It applies only to nodes built after the add-on has it: on a running
   cluster the managed nodes would have to be replaced.
-- To be reconsidered if a managed node runs short of memory before it reaches
-  its pods, or if the subnets fill.
+- To be reconsidered if a managed node goes into MemoryPressure (then set
+  `kubeReserved`, and memory requests on every pod), or if the subnets
+  fill.
