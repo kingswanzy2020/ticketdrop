@@ -2470,9 +2470,14 @@ never above 110. The instance types do not change.
 - What protects the managed nodes is then the pods' memory requests. On 25
   December they were 84% and 85% of each node's allocatable, so the
   scheduler stops placing pods with requests long before 110. It does not
-  cover pods with no memory request (some controllers), or limits, which
-  added up to 162% and 214% of the two nodes: a burst can take a node into
-  MemoryPressure with less margin than the formula meant.
+  cover memory used above a request, which limits allow: they added up to
+  162% and 214% of the two nodes, so a burst can take a node into
+  MemoryPressure with less margin than the formula meant. Since 25 December
+  every pod has a memory request, sized from the most it used: External
+  Secrets, Argo CD's ApplicationSet controller, the config-reloader sidecar,
+  and the EKS add-ons, which set CPU only (`terraform/live/cluster/eks.tf`).
+  A second build the same day had the same 442Mi
+  (`docs/evidence/phase-7/prefix-delegation-kubelet-reserve.txt`).
 - A `kubeReserved` of our own in a nodeadm `NodeConfig` might restore the
   margin. AWS's docs say only that a managed node group overrides
   `maxPods`; whether it keeps a `kubeReserved` is untested.

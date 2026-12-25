@@ -105,6 +105,12 @@ module "eks" {
       before_compute = true
       configuration_values = jsonencode({
         enableNetworkPolicy = "true"
+        # Memory requests from the most each used on 25 December (aws-node
+        # 48Mi, the network policy agent 156Mi), so every node's requests
+        # count them; EKS sets CPU only. No limits: an OOM-killed CNI takes the
+        # node's networking with it.
+        resources = { requests = { cpu = "25m", memory = "64Mi" } }
+        nodeAgent = { resources = { requests = { cpu = "25m", memory = "192Mi" } } }
         env = {
           NETWORK_POLICY_ENFORCING_MODE = var.network_policy_mode
           # Each address slot on a node's interfaces holds a block of 16
@@ -121,9 +127,17 @@ module "eks" {
     eks-pod-identity-agent = {
       addon_version  = "v1.4.1-eksbuild.3"
       before_compute = true
+      # It sets none; at most 13Mi on 25 December.
+      configuration_values = jsonencode({
+        resources = { requests = { cpu = "10m", memory = "24Mi" } }
+      })
     }
     kube-proxy = {
       addon_version = "v1.36.0-eksbuild.65"
+      # EKS sets CPU only; at most 19Mi on 25 December.
+      configuration_values = jsonencode({
+        resources = { requests = { cpu = "100m", memory = "32Mi" } }
+      })
     }
     coredns = {
       addon_version = "v1.14.7-eksbuild.35"
