@@ -1,0 +1,24 @@
+Fri Dec 25 11:31:24 PM KST 2026
+++ kt get nodes -o 'jsonpath={.items[*].metadata.name}'
+++ command kubectl --context ticketdrop-eks get nodes -o 'jsonpath={.items[*].metadata.name}'
++ for n in $(kt get nodes -o jsonpath='{.items[*].metadata.name}')
++ echo ip-10-40-15-68.ec2.internal
+ip-10-40-15-68.ec2.internal
++ kt get --raw /api/v1/nodes/ip-10-40-15-68.ec2.internal/proxy/configz
++ command kubectl --context ticketdrop-eks get --raw /api/v1/nodes/ip-10-40-15-68.ec2.internal/proxy/configz
++ jq -c '.kubeletconfig | {maxPods, podsPerCore, kubeReserved, evict: .evictionHard["memory.available"]}'
+{"maxPods":110,"podsPerCore":null,"kubeReserved":{"cpu":"70m","ephemeral-storage":"1Gi","memory":"442Mi"},"evict":"100Mi"}
++ for n in $(kt get nodes -o jsonpath='{.items[*].metadata.name}')
++ echo ip-10-40-64-20.ec2.internal
+ip-10-40-64-20.ec2.internal
++ kt get --raw /api/v1/nodes/ip-10-40-64-20.ec2.internal/proxy/configz
++ command kubectl --context ticketdrop-eks get --raw /api/v1/nodes/ip-10-40-64-20.ec2.internal/proxy/configz
++ jq -c '.kubeletconfig | {maxPods, podsPerCore, kubeReserved, evict: .evictionHard["memory.available"]}'
+{"maxPods":110,"podsPerCore":null,"kubeReserved":{"cpu":"70m","ephemeral-storage":"1Gi","memory":"442Mi"},"evict":"100Mi"}
++ kt describe nodes
++ command kubectl --context ticketdrop-eks describe nodes
++ grep --color=auto -E '^Name:|^  memory '
+Name:               ip-10-40-15-68.ec2.internal
+  memory             3022Mi (91%)  6922Mi (210%)
+Name:               ip-10-40-64-20.ec2.internal
+  memory             2538Mi (77%)  5474Mi (166%)
