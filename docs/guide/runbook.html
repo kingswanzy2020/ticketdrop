@@ -2624,7 +2624,22 @@ kt describe nodes | grep -E '^Name:|^  memory '</code></pre>
 <p>What to expect:</p>
 <pre class="text"><code>managed nodes: "maxPods":110, "memory":"442Mi" in kubeReserved, "evict":"100Mi"
 memory requests under 100% of each node; limits may be well over it</code></pre>
-<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, and every app is Synced and Healthy. On 25 December the reserve stayed at the 17-pod value, 442Mi plus 100Mi, so the pods' memory requests are what keep a node from filling; Karpenter's row is still to be seen, the next time it adds a node.</p>
+<p>Because the reserve didn't grow, every pod now has a memory request, sized from the most each used: External Secrets' three pods (<code>ticketdrop-gitops/platform/external-secrets/values.yaml</code>), the config-reloader sidecar (<code>platform/kube-prometheus-stack/values.yaml</code>), Argo CD's ApplicationSet controller (<code>ticketdrop/terraform/live/gitops-bootstrap/values-argocd.yaml</code>), and the EKS add-ons through their <code>configuration_values</code> (<code>terraform/live/cluster/eks.tf</code>), which EKS gives CPU only. The scheduler counts a pod with no request as zero, and Karpenter adds a node only for a pod left Pending, so those requests are the cap. After the next <code>aws-up</code>, this shows anything still without a memory request, the add-ons' requests as applied, each node's totals, and the nodes and NodeClaims:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+# Running containers (sidecars included) with no memory request: should print only the header
+kt get pods -A --field-selector status.phase=Running -o json | jq -r '["NAMESPACE","POD","CONTAINER","QOS"], (.items[] | . as $p | ((.spec.initContainers // []) | map(select(.restartPolicy == "Always"))) + .spec.containers | .[] | select(.resources.requests.memory == null) | [$p.metadata.namespace, $p.metadata.name, .name, $p.status.qosClass]) | @tsv' | column -t
+# The add-ons' requests as EKS applied them
+kt get ds -n kube-system aws-node kube-proxy eks-pod-identity-agent -o json | jq -r '.items[] | .metadata.name as $d | .spec.template.spec.containers[] | [$d, .name, (.resources.requests | tojson)] | @tsv' | column -t
+# Each node's memory requested and allowed, then the nodes and NodeClaims
+kt describe nodes | grep -E '^Name:|^  memory '
+kt get nodes -o custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\\.kubernetes\\.io/instance-type,POOL:.metadata.labels.karpenter\\.sh/nodepool,PODS:.status.allocatable.pods
+kt get nodeclaims</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>no container without a memory request
+aws-node 64Mi, aws-eks-nodeagent 192Mi, kube-proxy 32Mi, eks-pod-identity-agent 24Mi
+each node under 100% of its memory requested
+a Karpenter node if the managed nodes ran out, with PODS 20 a vCPU</code></pre>
+<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. On 25 December the reserve stayed at the 17-pod value, 442Mi plus 100Mi, so the pods' memory requests are what keep a node from filling; Karpenter's row is still to be seen, the next time it adds a node.</p>
 <h3 id="p7-s2">7.2 Dashboards as code</h3>
 <p>Workbook: <a href="workbook.html#p7-s2">Phase 7, step 2</a></p>
 <p><strong>What you do.</strong> Four Grafana dashboards as JSON in <code>ticketdrop-gitops/platform/dashboards</code>, one ConfigMap each, from the app <code>grafana-dashboards</code>: TicketDrop overview (requests, 5xx share and p50/p95/p99 across the platform, the nodes), services (each service's rate, errors and latency, the event path), queues (SQS from CloudWatch through YACE) and scaling (KEDA's pods, Karpenter's nodes). YACE reads the queues' metrics as the Pod Identity role <code>ticketdrop-yace</code> (decision 85).</p>
