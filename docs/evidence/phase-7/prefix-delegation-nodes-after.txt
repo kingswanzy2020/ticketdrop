@@ -1,0 +1,26 @@
+Fri Dec 25 03:03:49 PM KST 2026
++ kt get ds aws-node -n kube-system -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="ENABLE_PREFIX_DELEGATION")].value}{"\n"}'
++ command kubectl --context ticketdrop-eks get ds aws-node -n kube-system -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="ENABLE_PREFIX_DELEGATION")].value}{"\n"}'
+true
++ kt get nodes -o 'custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\.kubernetes\.io/instance-type,POOL:.metadata.labels.karpenter\.sh/nodepool,PODS:.status.allocatable.pods,MEM:.status.allocatable.memory,CAP:.status.capacity.memory'
++ command kubectl --context ticketdrop-eks get nodes -o 'custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\.kubernetes\.io/instance-type,POOL:.metadata.labels.karpenter\.sh/nodepool,PODS:.status.allocatable.pods,MEM:.status.allocatable.memory,CAP:.status.capacity.memory'
+NODE                           TYPE         POOL     PODS   MEM         CAP
+ip-10-40-30-97.ec2.internal    t4g.medium   <none>   110    3366756Ki   3921764Ki
+ip-10-40-32-231.ec2.internal   t4g.medium   <none>   110    3366756Ki   3921764Ki
++ kt get pods -A --field-selector status.phase=Running -o custom-columns=NODE:.spec.nodeName --no-headers
++ sort
++ command kubectl --context ticketdrop-eks get pods -A --field-selector status.phase=Running -o custom-columns=NODE:.spec.nodeName --no-headers
++ uniq -c
+     26 ip-10-40-30-97.ec2.internal
+     27 ip-10-40-32-231.ec2.internal
+++ kt get nodes -o 'jsonpath={range .items[*]}{.spec.providerID}{"\n"}{end}'
+++ command kubectl --context ticketdrop-eks get nodes -o 'jsonpath={range .items[*]}{.spec.providerID}{"\n"}{end}'
+++ sed 's|.*/||'
+++ paste -sd, -
++ ids=i-0d65c053db85d6ba8,i-0c17ff9e22b050966
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ aws ec2 describe-network-interfaces --filters Name=attachment.instance-id,Values=i-0d65c053db85d6ba8,i-0c17ff9e22b050966 --query 'NetworkInterfaces[].[Attachment.InstanceId, Attachment.DeviceIndex, length(Ipv4Prefixes || `[]`), length(PrivateIpAddresses)]' --output text
++ sort
+i-0c17ff9e22b050966	0	3	1
+i-0d65c053db85d6ba8	0	3	1
