@@ -3417,6 +3417,14 @@ payments, fulfillment, notifications                  1 of 1 up</div>
         <li><code>ticketdrop</code>, <code>terraform/live/cluster/variables.tf</code>: <code>node_instance_type</code>'s description, 110 pods instead of 17.</li>
         <li><code>ticketdrop-gitops</code>, <code>platform/karpenter/nodes/ec2nodeclass.yaml</code>: <code>kubelet.maxPods: 110</code> and <code>kubelet.podsPerCore: 20</code>. Karpenter doesn't detect prefix delegation and would keep counting one address a pod; it uses the lower of the two, so 20 on a 1-vCPU node and 80 on a 4-vCPU one.</li>
         <li><code>ticketdrop</code>, <code>docs/DECISIONS.md</code>: entry 86.</li>
+        <li>A memory request on every pod, sized from the most each used in Prometheus over six hours (done 25 December, after the reserve turned out not to grow):
+          <ul>
+            <li><code>ticketdrop-gitops</code>, <code>platform/external-secrets/values.yaml</code>: <code>resources</code>, <code>webhook.resources</code> and <code>certController.resources</code>, 64Mi, 48Mi and 80Mi, limits twice that. All three pods were BestEffort.</li>
+            <li><code>ticketdrop-gitops</code>, <code>platform/kube-prometheus-stack/values.yaml</code>: <code>prometheusOperator.prometheusConfigReloader.resources</code>, 24Mi (limit 48Mi), the sidecar in Prometheus and Alertmanager.</li>
+            <li><code>ticketdrop</code>, <code>terraform/live/gitops-bootstrap/values-argocd.yaml</code>: <code>applicationSet.resources</code>, 64Mi.</li>
+            <li><code>ticketdrop</code>, <code>terraform/live/cluster/eks.tf</code>: each add-on's <code>configuration_values</code>. vpc-cni <code>resources</code> 64Mi and <code>nodeAgent.resources</code> 192Mi, kube-proxy 32Mi, the Pod Identity agent 24Mi. EKS sets CPU only. No limits here: a CNI killed for its memory takes the node's networking with it.</li>
+          </ul>
+        </li>
       </ul>
     </dd>
     <dt>Why</dt><dd>A t4g.medium holds 17 pods and a c6g.medium 8, five of them DaemonSets, whatever their CPU and memory. That limit caused troubleshooting 32, 34 and the Postgres half of 35.</dd>
@@ -3425,12 +3433,14 @@ payments, fulfillment, notifications                  1 of 1 up</div>
       <li><b>One address a slot (today).</b> Each interface keeps its first slot for itself, and each remaining slot holds one pod's address. That gives 3 × (6 − 1) = 15, plus 2 for the pods that use the node's own address (aws-node and kube-proxy): 17. A c6g.medium has 2 interfaces with 4 slots each: 2 × 3 + 2 = 8.</li>
       <li><b>Blocks (prefix delegation).</b> Each slot holds a block of 16 addresses in a row (a /28) instead of one. The same 15 slots then hold 240 addresses, so addresses stop being the limit, and EKS caps the pods at 110 on any node under 30 vCPUs. The CNI takes a block from the subnet when it needs more and keeps one spare (<code>WARM_PREFIX_TARGET</code>). Each block needs 16 free addresses in a row; your /19 subnets hold 512 blocks each.</li>
       <li><b>The cost was meant to be memory, and isn't.</b> EKS's formula reserves memory for the kubelet by a node's pod limit: 11Mi a pod plus 255Mi, and 100Mi more before the kubelet evicts. That is 542Mi at 17 pods, and should have been about 1.5 GiB at 110. On the 25 December nodes it stayed at 542Mi: the kubelet's config has <code>maxPods: 110</code> but <code>kubeReserved.memory: 442Mi</code>, the value for 17 (11 × 17 + 255). Each pod past 17 runs on about 11Mi the kubelet was meant to keep (decision 86).</li>
-      <li><b>So requests are the limit.</b> On 25 December the pods' memory requests were 84% and 85% of each managed node, so the scheduler stops long before 110. What that leaves open: pods with no memory request, and limits that added up to 162% and 214% of the nodes. A <code>kubeReserved</code> of your own in a nodeadm <code>NodeConfig</code> might restore the margin, but whether a managed node group keeps it is untested.</li>
+      <li><b>So requests are the limit.</b> On 25 December the pods' memory requests were 77% to 91% of each managed node, so the scheduler stops long before 110. Four pods had no request at all (External Secrets' three and Argo CD's ApplicationSet controller), and the EKS add-ons requested CPU only; the scheduler counted them as zero. Now every pod has one.</li>
+      <li><b>What is still open.</b> Memory used above a request, which limits allow: they add up to 166% to 214% of the nodes. A <code>kubeReserved</code> of your own in a nodeadm <code>NodeConfig</code> might restore the margin, but whether a managed node group keeps it is untested.</li>
       <li><b>What stops a node being overloaded at 110.</b> The scheduler, which places each pod by its CPU and memory requests against what the node has left; with requests set, a node fills by memory long before it reaches 110 pods. A pod with no requests counts as zero, so only the kubelet's eviction stops those, once the node is already under pressure. That is why every pod needs requests, the controllers included.</li>
       <li><b>What Karpenter's nodes are for then.</b> Karpenter still adds a node when a pending pod's requests don't fit on any node, now because memory or CPU ran out rather than pod slots. Expect fewer, fuller nodes, mostly for the services during a drop, and consolidation removes them once they're empty.</li>
+      <li><b>What sets Karpenter off: Pending, not MemoryPressure.</b> The scheduler adds up the requests on each node against its allocatable; a pod whose requests fit nowhere stays Pending, and Karpenter adds a node for it, usually within a minute. It never looks at what pods really use, so that cap only holds if requests match real use. MemoryPressure is the kubelet's, after the fact, when pods use more than they requested.</li>
       <li>NetworkPolicy strict mode and its agent work the same with blocks. No policy changes.</li>
     </ul></dd>
-    <dt>Done when</dt><dd>On a freshly built cluster the CNI has prefix delegation on, the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, and every app is Synced and Healthy. Seen on 25 December for all but Karpenter's nodes: none was needed, so check their row the next time Karpenter adds one (during a drop). The reserve is known and recorded in decision 86.</dd>
+    <dt>Done when</dt><dd>On a freshly built cluster the CNI has prefix delegation on, the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. Seen on 25 December for all but Karpenter's nodes and the requests: the add-ons' requests come with the next <code>aws-up</code>, and they should push a node past full, so that build should give Karpenter's row too. The reserve is known and recorded in decision 86.</dd>
     <dt>Run</dt><dd class="run">
       <p>Saved before the change, on the 24 December cluster: <code>prefix-delegation-nodes-before.txt</code> (17, 17, 40, 8 and 8). After the next <code>aws-up</code>:</p>
       <div class="cmd" data-save="docs/evidence/phase-7/prefix-delegation-nodes-after.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ prefix-delegation-nodes-after.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
@@ -3459,13 +3469,28 @@ done
 kt describe nodes | grep -E '^Name:|^  memory '</code></pre></div>
       <div class="expect"><b>Expect</b>managed nodes: "maxPods":110, "memory":"442Mi" in kubeReserved, "evict":"100Mi"
 memory requests under 100% of each node; limits may be well over it</div>
+      <p>After the next <code>aws-up</code>, with the requests in: anything still without a memory request, each node's requests, and the Karpenter node they should have brought in:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/memory-requests-after.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ memory-requests-after.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Running containers (sidecars included) with no memory request: should print only the header</span>
+kt get pods -A --field-selector status.phase=Running -o json | jq -r '["NAMESPACE","POD","CONTAINER","QOS"], (.items[] | . as $p | ((.spec.initContainers // []) | map(select(.restartPolicy == "Always"))) + .spec.containers | .[] | select(.resources.requests.memory == null) | [$p.metadata.namespace, $p.metadata.name, .name, $p.status.qosClass]) | @tsv' | column -t
+<span class="cm"># The add-ons' requests as EKS applied them</span>
+kt get ds -n kube-system aws-node kube-proxy eks-pod-identity-agent -o json | jq -r '.items[] | .metadata.name as $d | .spec.template.spec.containers[] | [$d, .name, (.resources.requests | tojson)] | @tsv' | column -t
+<span class="cm"># Each node's memory requested and allowed, then the nodes and NodeClaims</span>
+kt describe nodes | grep -E '^Name:|^  memory '
+kt get nodes -o custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\\.kubernetes\\.io/instance-type,POOL:.metadata.labels.karpenter\\.sh/nodepool,PODS:.status.allocatable.pods
+kt get nodeclaims</code></pre></div>
+      <div class="expect"><b>Expect</b>no container without a memory request
+aws-node 64Mi, aws-eks-nodeagent 192Mi, kube-proxy 32Mi, eks-pod-identity-agent 24Mi
+each node under 100% of its memory requested
+a Karpenter node if the managed nodes ran out, with PODS 20 a vCPU</div>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li>A managed node still at 17 was built before the add-on had the setting: the nodes must be new.</li>
       <li>The reserve didn't grow with the limit (542Mi at 110 pods, decision 86), so a node's pods can use more memory than it can give. If a managed node goes into MemoryPressure, as the Spot node did in troubleshooting 35, record it in troubleshooting and set <code>kubeReserved</code> yourself.</li>
-      <li>What it doesn't fix: a pod with no memory request can still overload a node.</li>
+      <li>What it doesn't fix: a pod with no memory request, or one using well above its request, can still overload a node. A new chart or pod needs its requests from day one.</li>
+      <li>A pod Pending after the add-ons' requests arrive is expected: the node it was on is full by requests, and Karpenter should place it on a new node within a minute or two. Pending for longer, with no NodeClaim, is a problem: <code>kt describe pod</code> says why.</li>
     </ul></dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code> and <code>prefix-delegation-nodes-after.txt</code> (saved), and <code>prefix-delegation-kubelet-reserve.txt</code> while the cluster is up.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code>, <code>prefix-delegation-nodes-after.txt</code> and <code>prefix-delegation-kubelet-reserve.txt</code> (saved), and <code>memory-requests-after.txt</code> after the next <code>aws-up</code>.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-pd">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>
