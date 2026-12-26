@@ -2476,6 +2476,9 @@ never above 110. The instance types do not change.
   every pod has a memory request, sized from the most it used: External
   Secrets, Argo CD's ApplicationSet controller, the config-reloader sidecar,
   and the EKS add-ons, which set CPU only (`terraform/live/cluster/eks.tf`).
+  Seen on the 26 December build: no running container without one, and the
+  managed nodes 97% and 99% full by requests
+  (`docs/evidence/phase-7/memory-requests-after.txt`).
   A second build the same day had the same 442Mi
   (`docs/evidence/phase-7/prefix-delegation-kubelet-reserve.txt`).
 - A `kubeReserved` of our own in a nodeadm `NodeConfig` might restore the
