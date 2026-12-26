@@ -2696,31 +2696,141 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
 <p><strong>Reading the dashboards.</strong> The workbook's step 2 explains each panel, with what the 26 December screenshots showed under orders (<code>docs/evidence/phase-7/02-dashboard-*.jpg</code> and <code>.png</code>).</p>
 <h3 id="p7-s3">7.3 Alerts, each fired once on purpose</h3>
 <p>Workbook: <a href="workbook.html#p7-s3">Phase 7, step 3</a></p>
-<p><strong>What you do.</strong> PrometheusRules for a DLQ above 0 and for queue age above a limit, routed through Alertmanager. Then trigger each one: send a poison message, and pause fulfillment.</p>
-<p><strong>Why.</strong> An alert never seen firing is a guess.</p>
-<p>Run from <code>any folder</code>:</p>
-<pre class="bash"><code># The alert rules Prometheus has loaded
-kubectl get prometheusrules -A
-# payments&#39; queue URL
-u=$(aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
-# Send a message no consumer can read: after 3 tries it moves to the DLQ, and the DLQ alert fires
-aws sqs send-message --queue-url &quot;$u&quot; --message-body &#39;this is not an event&#39;
-# Hold fulfillment at 0 pods; place some orders and its queue ages until the queue-age alert fires
-kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite</code></pre>
-<p>Run from <code>any folder</code>:</p>
-<pre class="bash"><code># Forward localhost:9090 to Prometheus in the background
-kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
-# Every alert with its state: pending, or firing
-curl -s localhost:9090/api/v1/alerts | jq -r &#39;.data.alerts[] | &quot;\(.labels.alertname)\t\(.state)&quot;&#39;
-# Stop the port-forward
-kill $pf</code></pre>
-<p>Run from <code>any folder</code> (deletes things):</p>
-<pre class="bash"><code># Remove the hold, so KEDA scales fulfillment again
-kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
-# payments&#39; dead-letter queue URL
-d=$(aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
-# Empty the dead-letter queue (SQS allows this once a minute)
-aws sqs purge-queue --queue-url &quot;$d&quot;</code></pre>
+<p><strong>What you do.</strong> A <code>PrometheusRule</code> in <code>ticketdrop-gitops/platform/alerts</code>, from the app <code>alerts</code> (wave 4), with <code>TicketDropDeadLetter</code> (any DLQ above 0, no <code>for</code>, critical) and <code>TicketDropQueueBacklog</code> (a consumer queue's oldest message over 120 seconds for 2 minutes, warning), both on the queue metrics YACE already reads. In <code>platform/kube-prometheus-stack/values.yaml</code>, <code>ruleSelectorNilUsesHelmValues: false</code> and an Alertmanager route to a receiver <code>ticketdrop</code>, keeping the chart's <code>"null"</code> receiver for Watchdog. A DECISIONS entry for the thresholds.</p>
+<p><strong>Why.</strong> A dead-lettered message is an order a person has to deal with; an old message is customers waiting. An alert never seen firing is a guess, so each is fired once: a poison message for the DLQ alert, and fulfillment held at no pods for the age alert.</p>
+<p>After the merge, once <code>alerts</code> is Synced. It shows the app and its rule, the group as Prometheus loaded it, every alert firing now in Prometheus and in Alertmanager with its receiver, and Alertmanager's routes:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
+# The app this step adds, and its rule
+kt get application alerts -n argocd
+kt get prometheusrules -n monitoring
+# Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+# Our group as Prometheus loaded it: each rule, its state and its query
+curl -s localhost:9090/api/v1/rules | jq -r &#x27;.data.groups[] | select(.name == &quot;ticketdrop-queues&quot;) | .rules[] | [.name, .state, .query] | @tsv&#x27;
+# Every alert Prometheus has firing or pending, with its queue
+curl -s localhost:9090/api/v1/alerts | jq -r &#x27;.data.alerts[] | [.labels.alertname, .state, (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# The same alerts as Alertmanager has them, with the receiver each went to
+curl -s localhost:9093/api/v2/alerts | jq -r &#x27;.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(&quot;,&quot;)), (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# Alertmanager&#x27;s routes: Watchdog to null, the rest to ticketdrop
+curl -s localhost:9093/api/v2/status | jq -r &#x27;.config.original&#x27; | sed -n &#x27;/^route:/,$p&#x27;
+# Stop the port-forwards
+kill $ppf $apf</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>our two rules, state inactive
+Watchdog firing, to null; KubeCPUOvercommit and KubeMemoryOvercommit gone if you disabled them
+a route for ticketdrop</code></pre>
+<p>Sends a message payments can't read and waits until the DLQ alert fires, about five minutes: three tries 30 seconds apart before SQS moves it to the DLQ, then CloudWatch's lag. Take the screenshot before the block stops its port-forwards, or with the screenshot block below:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
+# Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+# Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a &quot;$1&quot; &#x27;[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // &quot;inactive&quot;&#x27;)
+    echo &quot;$(date +%T) $1 $s&quot;; [ &quot;$s&quot; = &quot;$2&quot; ] &amp;&amp; return 0; sleep 30
+  done; echo &quot;$1 not $2 after 20 minutes&quot;; return 1
+}
+set -x
+# A message no consumer can read, into payments&#x27; queue. KEDA starts payments, which leaves it there; after 3 tries 30 seconds apart SQS moves it to the DLQ
+u=$(AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot; aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
+AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot; aws sqs send-message --queue-url &quot;$u&quot; --message-body &#x27;this is not an event&#x27; --query MessageId --output text
+# Until the DLQ alert fires: about 2 minutes to the DLQ, 1 to 3 more for CloudWatch and YACE
+wait_for TicketDropDeadLetter firing
+# Every alert Prometheus has firing or pending, with its queue
+curl -s localhost:9090/api/v1/alerts | jq -r &#x27;.data.alerts[] | [.labels.alertname, .state, (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# The same alerts as Alertmanager has them, with the receiver each went to
+curl -s localhost:9093/api/v2/alerts | jq -r &#x27;.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(&quot;,&quot;)), (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# Take the screenshot now (the block after this one), then stop the port-forwards
+kill $ppf $apf</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>a message ID
+about 5 minutes of &quot;inactive&quot;, then TicketDropDeadLetter firing
+in Alertmanager: TicketDropDeadLetter active, receiver ticketdrop, queue payments-events-dlq</code></pre>
+<p>Holds fulfillment at no pods, opens a drop and places 10 orders, then waits until the queue-age alert fires, about five to seven minutes after the first order. The hold stays until the clean-up:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
+# Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null 2&gt;&amp;1 &amp; cpf=$!
+until curl -s -o /dev/null localhost:8091; do sleep 1; done
+# Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a &quot;$1&quot; &#x27;[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // &quot;inactive&quot;&#x27;)
+    echo &quot;$(date +%T) $1 $s&quot;; [ &quot;$s&quot; = &quot;$2&quot; ] &amp;&amp; return 0; sleep 30
+  done; echo &quot;$1 not $2 after 20 minutes&quot;; return 1
+}
+set -x
+# Hold fulfillment at 0 pods
+kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite
+# A drop that opened a minute ago (409 on a rerun: already open), then 10 orders through the shop
+curl -sS -o /dev/null -w &#x27;%{http_code}\n&#x27; -X PUT localhost:8091/internal/v1/drops/alerts-1 -H &#x27;Content-Type: application/json&#x27; \
+  -d &quot;{\&quot;name\&quot;:\&quot;Alerts check\&quot;,\&quot;venue\&quot;:\&quot;kahmedt.com\&quot;,\&quot;opens_at\&quot;:\&quot;$(date -u -d &#x27;-1 min&#x27; +%Y-%m-%dT%H:%M:%SZ)\&quot;,\&quot;tiers\&quot;:[{\&quot;tier\&quot;:\&quot;general\&quot;,\&quot;price_cents\&quot;:2500,\&quot;capacity\&quot;:100}]}&quot;
+sleep 3
+for i in $(seq 1 10); do curl -sk -o /dev/null -w &#x27;%{http_code} &#x27; -X POST https://shop.kahmedt.com/drops/alerts-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode &quot;email=alert$i@example.com&quot;; sleep 2; done; echo
+# Their order.confirmed events wait in fulfillment-events; fulfillment&#x27;s pods, none
+kt get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment
+# Until the age alert fires: over 2 minutes old, held for 2 more, plus CloudWatch&#x27;s lag
+wait_for TicketDropQueueBacklog firing
+# Every alert Prometheus has firing or pending, with its queue
+curl -s localhost:9090/api/v1/alerts | jq -r &#x27;.data.alerts[] | [.labels.alertname, .state, (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# The same alerts as Alertmanager has them, with the receiver each went to
+curl -s localhost:9093/api/v2/alerts | jq -r &#x27;.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(&quot;,&quot;)), (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# Take the screenshot now, then stop the port-forwards. The hold stays until the clean-up
+kill $ppf $apf $cpf</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>200 (409 on a rerun), then 10 times 303
+no fulfillment pods
+TicketDropQueueBacklog pending, then firing, about 5 to 7 minutes after the first order
+in Alertmanager: TicketDropQueueBacklog active, receiver ticketdrop, queue fulfillment-events</code></pre>
+<p>For the screenshots: Prometheus and Alertmanager on localhost while an alert fires. Stop them with the <code>kill</code> once saved:</p>
+<pre class="bash"><code># For the screenshots: Prometheus and Alertmanager while an alert fires. kubectl itself, not kt (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+# Open both: Alertmanager&#x27;s list of alerts, and Prometheus&#x27;s rules with their state
+echo &quot;http://localhost:9093/#/alerts  http://localhost:9090/alerts&quot;
+# When the screenshot is saved, stop them
+# kill $ppf $apf</code></pre>
+<p>The clean-up: removes the hold, purges payments' dead-letter queue, and waits until both alerts are resolved:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
+# Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+# Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a &quot;$1&quot; &#x27;[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // &quot;inactive&quot;&#x27;)
+    echo &quot;$(date +%T) $1 $s&quot;; [ &quot;$s&quot; = &quot;$2&quot; ] &amp;&amp; return 0; sleep 30
+  done; echo &quot;$1 not $2 after 20 minutes&quot;; return 1
+}
+set -x
+# Remove the hold, so KEDA scales fulfillment again and it drains the queue
+kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
+# Empty payments&#x27; dead-letter queue (SQS allows one purge a minute). Not a redrive: the message would only come back
+d=$(AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot; aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
+AWS_PROFILE=ticketdrop AWS_PAGER=&quot;&quot; aws sqs purge-queue --queue-url &quot;$d&quot;
+# Until both are resolved
+wait_for TicketDropQueueBacklog inactive
+wait_for TicketDropDeadLetter inactive
+# Every alert Prometheus has firing or pending, with its queue
+curl -s localhost:9090/api/v1/alerts | jq -r &#x27;.data.alerts[] | [.labels.alertname, .state, (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# The same alerts as Alertmanager has them, with the receiver each went to
+curl -s localhost:9093/api/v2/alerts | jq -r &#x27;.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(&quot;,&quot;)), (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+kill $ppf $apf</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>both alerts inactive within a few minutes
+Alertmanager lists only Watchdog</code></pre>
+<p><strong>Check it worked.</strong> Both alerts fired in Prometheus and reached Alertmanager under <code>ticketdrop</code>, then resolved after the clean-up.</p>
 <h3 id="p7-s4">7.4 Optional: follow one order</h3>
 <p>Workbook: <a href="workbook.html#p7-s4">Phase 7, step 4</a></p>
 <p><strong>What you do.</strong> An OpenTelemetry collector and Tempo.</p>
