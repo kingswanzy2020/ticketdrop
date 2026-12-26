@@ -3998,9 +3998,9 @@ kahmedt.com.   SOA</div>
     <dt>Done when</dt><dd>Every service's target is UP in Prometheus.</dd>
     <dt>Run</dt><dd class="run">
       <div class="cmd" data-save="docs/evidence/phase-7/01-targets-up.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-targets-up.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
-<span class="cm"># Prometheus, and catalog's internal API, through port-forwards in the background</span>
-kt port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null &amp; ppf=$!
-kt port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null &amp; cpf=$!
+<span class="cm"># Prometheus, and catalog's internal API, through port-forwards in the background. kubectl itself, not kt: then $! is kubectl, which kill stops, and nothing holds the saved output open</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null 2&gt;&amp;1 &amp; cpf=$!
 <span class="cm"># Wait until both answer: a port-forward can take several seconds to start</span>
 until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:8091; do sleep 1; done
 <span class="cm"># KEDA keeps payments, fulfillment and notifications at 0 pods while their queues are empty, and no pod means no target. A drop that opened a minute ago (409: already open, from an earlier run) and two orders wake them</span>
@@ -4072,7 +4072,7 @@ payments, fulfillment, notifications                  1 of 1 up</div>
       <li>NetworkPolicy strict mode and its agent work the same with blocks. No policy changes.</li>
     </ul></dd>
     <dt>Done when</dt><dd>On a freshly built cluster the CNI has prefix delegation on, the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. Seen for all but Karpenter's nodes: prefix delegation and 110 pods on 25 December, every container with a memory request on 26 December (<code>memory-requests-after.txt</code>). The reserve is known and recorded in decision 86.
-      <p><b>Karpenter's row moves to step 2.</b> On 26 December everything fitted: the managed nodes were 97% and 99% full by requests, with nothing Pending, so no NodeClaims. payments, fulfillment and notifications sit at 0 pods and request 64Mi each when KEDA starts them, and only 5Mi and 81Mi were left unrequested. Step 2's 20 orders should start them, leave one Pending, and bring in a Karpenter node. Then run the last block's <code>kt get nodes</code> and <code>kt get nodeclaims</code> lines again and add their output to the end of <code>memory-requests-after.txt</code>.</p></dd>
+      <p><b>Karpenter's row, seen in step 2.</b> On 26 December everything fitted at first: the managed nodes were 97% and 99% full by requests, with nothing Pending, so no NodeClaims (<code>memory-requests-after.txt</code>). Step 2's 20 orders started payments, fulfillment and notifications, and Karpenter added a Spot <code>c6g.medium</code> (NodeClaim <code>default-vmtqq</code>, 08:19 to 08:23 UTC), then consolidated it once they were done. Prometheus kept its allocatable: 20 pods, 0.94 CPU, 1386Mi. The node was gone before a capture; to save the row, run the nodes command while a drop's pods are running.</p></dd>
     <dt>Run</dt><dd class="run">
       <p>Saved before the change, on the 24 December cluster: <code>prefix-delegation-nodes-before.txt</code> (17, 17, 40, 8 and 8). After the next <code>aws-up</code>:</p>
       <div class="cmd" data-save="docs/evidence/phase-7/prefix-delegation-nodes-after.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ prefix-delegation-nodes-after.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
@@ -4122,7 +4122,7 @@ no NodeClaims while everything fits; a Karpenter node, with PODS 20 a vCPU, only
       <li>What it doesn't fix: a pod with no memory request, or one using well above its request, can still overload a node. A new chart or pod needs its requests from day one.</li>
       <li>A pod Pending after the add-ons' requests arrive is expected: the node it was on is full by requests, and Karpenter should place it on a new node within a minute or two. Pending for longer, with no NodeClaim, is a problem: <code>kt describe pod</code> says why.</li>
     </ul></dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code>, <code>prefix-delegation-nodes-after.txt</code>, <code>prefix-delegation-kubelet-reserve.txt</code> and <code>memory-requests-after.txt</code> (saved). Karpenter's row still to come, during step 2's orders.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code>, <code>prefix-delegation-nodes-after.txt</code>, <code>prefix-delegation-kubelet-reserve.txt</code> and <code>memory-requests-after.txt</code> (saved). Karpenter's row was seen in Prometheus during step 2's orders.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-pd">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>
@@ -4165,9 +4165,9 @@ kt get configmaps -n monitoring -l grafana_dashboard=1 -o custom-columns=NAME:.m
 kt get pods -n monitoring -l app.kubernetes.io/name=yace
 kt get serviceaccount yace -n monitoring
 AWS_PROFILE=ticketdrop AWS_PAGER="" aws eks list-pod-identity-associations --cluster-name ticketdrop --namespace monitoring --query 'associations[].[serviceAccount]' --output text
-<span class="cm"># Grafana and catalog's internal API, through port-forwards in the background</span>
-kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &gt;/dev/null &amp; gpf=$!
-kt port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null &amp; cpf=$!
+<span class="cm"># Grafana and catalog's internal API, through port-forwards in the background. kubectl itself, not kt: then $! is kubectl, which kill stops, and nothing holds the saved output open</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &gt;/dev/null 2&gt;&amp;1 &amp; gpf=$!
+command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null 2&gt;&amp;1 &amp; cpf=$!
 until curl -s -o /dev/null localhost:3000/api/health &amp;&amp; curl -s -o /dev/null localhost:8091; do sleep 1; done
 <span class="cm"># Grafana's admin password into a netrc file, untraced, so it is not in the capture</span>
 { set +x; } 2&gt;/dev/null; nrc=$(mktemp)
@@ -4200,7 +4200,7 @@ Every panel 1 or more series, except: 5xx share (0 with no errors) and Karpenter
       <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># For the screenshot: print Grafana's admin password</span>
 kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
 <span class="cm"># Open Grafana at http://localhost:3000, user admin, folder TicketDrop (Ctrl-C to stop)</span>
-kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre></div>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre></div>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li>The role comes from Terraform, so <code>aws-up</code> makes it before Argo CD starts YACE. A YACE pod started before its association existed has no credentials and logs access errors until it restarts: <code>kt rollout restart deploy/yace -n monitoring</code>.</li>
@@ -4209,7 +4209,44 @@ kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></
       <li>The stack's own dashboards are in General. Those for etcd, the scheduler, the controller manager, kube-proxy and CoreDNS stay empty: step 1 turned their scrapes off.</li>
       <li>If you rename the overview's metrics or the services' labels, the JSON has to change with them: nothing checks a query against real data before the cluster is up.</li>
     </ul></dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-dashboards.txt</code>, and <code>02-dashboards-after-rebuild.png</code>: TicketDrop overview after the rebuild, with the 20 orders on it. Take both after an <code>aws-down</code> and <code>aws-up</code>, before you change anything by hand.</li></ul></dd>
+    <dt>Reading the dashboards</dt><dd>
+      <p>What each panel says, with what the 26 December screenshots showed under about 7 requests a second, from 08:47 UTC. Use the last hour, in UTC.</p>
+      <p><b>Overview: the whole platform at a glance.</b></p>
+      <ul>
+        <li><b>Requests / s</b> is every HTTP request to every service added up; one order is several, as it passes web, gateway, orders and inventory, plus the page it redirects to. 7.33 on the day.</li>
+        <li><b>5xx share</b> is server-side failures out of all responses: 0.00%. A 409 (sold out) or 404 is an outcome, not an error, so it isn't counted. "No data" means no traffic at all.</li>
+        <li><b>p50, p95, p99</b>: half of all requests finished within 7.4 ms, 95 in 100 within 22 ms, 99 in 100 within 25 ms. The p99 is the slow tail, the one to watch during a drop. Before the orders it was flat at about 5 ms, only the scheduler calling catalog; the spikes are a handful of slow requests, such as the first ones to a pod that has just started.</li>
+        <li><b>Requests by status class</b>: green 2xx, yellow 3xx (web's 303 after an order is placed), blue 4xx. The blue block from 09:20 to 09:27 was the first drop selling out: every order got 409 and the green fell with it.</li>
+        <li><b>Latency by service</b> follows the call chain, each service's time including everything it waits on: catalog fastest (2.6 ms, 1 request a second from the scheduler), inventory about 4 ms, orders about 9 ms (inventory's hold plus its own write), then gateway, then web the slowest (p99 37 ms).</li>
+        <li><b>Node CPU and memory used</b> are real use, not requests. The managed nodes used about 50–60% of their memory while their requests were 97–99%: that gap is the margin requests keep. <b>Pods per node</b> is out of each node's own limit: 21–27% of 110 on the managed nodes, 25% of 20 on Karpenter's.</li>
+        <li><b>By namespace</b>: the whole cluster used well under one core and about 3.5 GiB. Pods rose at 08:48 and 09:28, when KEDA started the services.</li>
+      </ul>
+      <p><b>Services: each service, and the event path.</b> The Service drop-down shows one service alone.</p>
+      <ul>
+        <li><b>Requests, 5xx share and p50/p95/p99 per service</b>: the overview's call chain over time. <b>By route and status</b> says which endpoint was called and how it answered; the flat line at 1 a second is catalog's <code>open-due</code>, from the scheduler.</li>
+        <li><b>Events published and consumed / s</b>: about 1.3–1.6 a second for each event type, consumed as fast as published, so nothing piles up between services.</li>
+        <li><b>Time to handle one event, p95</b>: payments and fulfillment about 243 ms, on purpose (<code>PAYMENT_LATENCY</code> and <code>SIMULATED_RENDER_TIME</code>).</li>
+        <li><b>Outbox</b>: at most 4 events waiting, back to 0, and the oldest at most about 220 ms: the relay sends events within a quarter of a second.</li>
+        <li><b>Hold batch size, p50 0.5 and p95 1</b>: at this rate a batch is almost always one request; the 0.5 is Prometheus estimating inside the 0–1 bucket. Batching matters only under a crowd (decision 56).</li>
+        <li><b>Scheduler leader</b> 1: one replica holds the lock. <b>Job runs</b>: <code>open-due-drops</code> once a second, <code>expire</code> every five, 0 errors. <b>Version running</b>: every service on the same commit; the number is its pods.</li>
+      </ul>
+      <p><b>Queues: SQS, from CloudWatch through YACE.</b> One point a minute, one to three minutes behind.</p>
+      <ul>
+        <li><b>Messages waiting</b>: mostly 0, with short bumps (fulfillment 14 at 08:21): work that arrived before a pod was ready.</li>
+        <li><b>Age of the oldest message</b>: up to about 30 s, while KEDA started a pod from zero or fulfillment's throttling worked through a burst. Step 3 alerts on this one.</li>
+        <li><b>Messages being handled</b>: 1 to 3 at a time. <b>Sent / minute</b>: about 75 into each queue, which matches the events a second on the services dashboard.</li>
+        <li><b>DLQs</b>: 0. Nothing failed for good.</li>
+      </ul>
+      <p><b>Scaling: KEDA's pods and Karpenter's nodes.</b></p>
+      <ul>
+        <li><b>Pods per service</b>: catalog, gateway, inventory and orders stay at 2 (their least and most are the same); fulfillment and notifications go from 0 to 1, with spikes up to 5 when their queues back up. <b>Wanted and running</b> is what KEDA asked for against what runs; <b>at most</b> is each service's ceiling.</li>
+        <li><b>Managed 2, Karpenter 1, Spot 1, on-demand 0</b>: the extra node was Spot.</li>
+        <li><b>Karpenter nodes by NodePool and capacity type</b>: two Spot nodes for a moment at 08:48, one consolidated by 08:50; one until 09:22; none from 09:22 to 09:27, after the drop sold out and the services went to zero; one again from 09:27. <b>Nodes by instance type</b>: t4g.medium always 2, c6g.medium coming and going.</li>
+        <li><b>Pods waiting for a node</b>: up to 5 Pending at 08:50, KEDA's pods waiting about a minute for Karpenter's node. That is what sets Karpenter off: Pending, not MemoryPressure. The spike at about 09:23 is most likely the pods moved when Karpenter removed its node at 09:22, waiting to be placed again.</li>
+      </ul>
+      <p>In short, on the day: nothing failed, p99 stayed around 25 ms, every queue drained with nothing dead-lettered, KEDA scaled the services from zero, and Karpenter added and removed a Spot node as needed.</p>
+    </dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>02-dashboards.txt</code> (saved 26 December), after an <code>aws-down</code> and <code>aws-up</code>, before anything was changed by hand.</li><li>The four TicketDrop dashboards under orders (saved 26 December): <code>02-dashboard-overview.jpg</code>, <code>02-dashboard-services.jpg</code>, <code>02-dashboard-queues.png</code> and <code>02-dashboard-scaling.jpg</code>. The services one was taken before the 5xx share fix, so its 5xx panel says "No data"; it now shows 0%.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s3"><h3>3. Alerts, each fired once on purpose</h3></label></div><dl>
