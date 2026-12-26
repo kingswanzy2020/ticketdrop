@@ -2459,7 +2459,7 @@ kahmedt.com.   SOA</code></pre>
 <pre class="bash"><code># The ServiceMonitors the chart created
 kt get servicemonitors -n ticketdrop
 # Forward localhost:9090 to Prometheus in the background
-kt port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; pf=$!; sleep 2
 # Each ticketdrop target and whether Prometheus can scrape it: up
 curl -s localhost:9090/api/v1/targets \
   | jq -r &#39;.data.activeTargets[] | select(.labels.namespace==&quot;ticketdrop&quot;) | &quot;\(.labels.service)\t\(.health)&quot;&#39; | sort
@@ -2515,7 +2515,7 @@ kt get nodeclaims</code></pre>
 aws-node 64Mi, aws-eks-nodeagent 192Mi, kube-proxy 32Mi, eks-pod-identity-agent 24Mi
 each node under 100% of its memory requested
 no NodeClaims while everything fits; a Karpenter node, with PODS 20 a vCPU, only once a pod is Pending</code></pre>
-<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. On 25 December the reserve stayed at the 17-pod value, 442Mi plus 100Mi, so the pods' memory requests are what keep a node from filling; Karpenter's row is still to be seen. On 26 December the managed nodes were 97% and 99% full by requests with nothing Pending, so there were no NodeClaims; step 2's orders start payments, fulfillment and notifications (64Mi each), which should leave one Pending and bring in a Karpenter node.</p>
+<p><strong>Check it worked.</strong> On a freshly built cluster the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. On 25 December the reserve stayed at the 17-pod value, 442Mi plus 100Mi, so the pods' memory requests are what keep a node from filling; Karpenter's row is still to be seen. On 26 December the managed nodes were 97% and 99% full by requests with nothing Pending, so there were no NodeClaims; step 2's orders started payments, fulfillment and notifications (64Mi each), and Karpenter added a Spot c6g.medium with 20 pods for about four minutes, then consolidated it.</p>
 <h3 id="p7-s2">7.2 Dashboards as code</h3>
 <p>Workbook: <a href="workbook.html#p7-s2">Phase 7, step 2</a></p>
 <p><strong>What you do.</strong> Four Grafana dashboards as JSON in <code>ticketdrop-gitops/platform/dashboards</code>, one ConfigMap each, from the app <code>grafana-dashboards</code>: TicketDrop overview (requests, 5xx share and p50/p95/p99 across the platform, the nodes), services (each service's rate, errors and latency, the event path), queues (SQS from CloudWatch through YACE) and scaling (KEDA's pods, Karpenter's nodes). YACE reads the queues' metrics as the Pod Identity role <code>ticketdrop-yace</code> (decision 85).</p>
@@ -2531,8 +2531,8 @@ kt get pods -n monitoring -l app.kubernetes.io/name=yace
 kt get serviceaccount yace -n monitoring
 AWS_PROFILE=ticketdrop AWS_PAGER="" aws eks list-pod-identity-associations --cluster-name ticketdrop --namespace monitoring --query 'associations[].[serviceAccount]' --output text
 # Grafana and catalog's internal API, through port-forwards in the background
-kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &gt;/dev/null &amp; gpf=$!
-kt port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null &amp; cpf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &gt;/dev/null 2&gt;&amp;1 &amp; gpf=$!
+command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null 2&gt;&amp;1 &amp; cpf=$!
 until curl -s -o /dev/null localhost:3000/api/health &amp;&amp; curl -s -o /dev/null localhost:8091; do sleep 1; done
 # Grafana's admin password into a netrc file, untraced, so it is not in the capture
 { set +x; } 2&gt;/dev/null; nrc=$(mktemp)
@@ -2567,8 +2567,9 @@ every panel 1 or more series, but 5xx share and Karpenter by NodePool may be 0</
 <pre class="bash"><code># For the screenshot: print Grafana's admin password
 kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
 # Open Grafana at http://localhost:3000, user admin, folder TicketDrop (Ctrl-C to stop)
-kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre>
 <p><strong>Check it worked.</strong> After a rebuild the dashboards are there with data, untouched by hand.</p>
+<p><strong>Reading the dashboards.</strong> The workbook's step 2 explains each panel, with what the 26 December screenshots showed under orders (<code>docs/evidence/phase-7/02-dashboard-*.jpg</code> and <code>.png</code>).</p>
 <h3 id="p7-s3">7.3 Alerts, each fired once on purpose</h3>
 <p>Workbook: <a href="workbook.html#p7-s3">Phase 7, step 3</a></p>
 <p><strong>What you do.</strong> PrometheusRules for a DLQ above 0 and for queue age above a limit, routed through Alertmanager. Then trigger each one: send a poison message, and pause fulfillment.</p>

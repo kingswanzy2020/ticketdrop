@@ -918,3 +918,27 @@ about ten minutes of the merge, with no second `aws-up`. Whether the
 priority gets Postgres onto a full managed node is still to be seen on the
 next `aws-up`. Evidence:
 [`fail-grafana-evicted-postgres-pending.txt`](evidence/phase-7/fail-grafana-evicted-postgres-pending.txt).
+
+## 36. The dashboards capture finished but the terminal never came back: the port-forwards outlived `kill`
+
+**Seen.** On 26 December 2026, Phase 7 step 2's Copy + save block ran to its
+last line at 17:22:10 (`kill 3738489 3738490`, then `rm -f` of the password
+file), and the terminal still hadn't returned eight minutes later. The two
+port-forwards it started were still running, as PIDs 3738491 (Grafana) and
+3738493 (catalog). The capture itself was complete.
+
+**Cause.** The block started them as `kt port-forward … >/dev/null &`. `kt`
+is a shell function, so `&` ran it in a background subshell, and `$!` was
+that subshell's PID; kubectl was its child. `kill $gpf $cpf` stopped the
+subshells and left kubectl running. Copy + save runs the block as
+`{ …; } 2>&1 | sed … | tee`, and only stdout had gone to `/dev/null`, so each
+kubectl still held the pipe through its stderr, and `sed` and `tee` waited
+for an end that never came. Step 1's block had the same two lines.
+
+**Fix.** The port-forwards in steps 1 and 2, in the workbook and the
+runbook, start kubectl itself, `command kubectl --context ticketdrop-eks
+port-forward … >/dev/null 2>&1 &`, so `$!` is kubectl and nothing in the
+background holds the pipe. Blocks that already ran plain `kubectl … &` were
+not affected. Evidence:
+[`02-dashboards.txt`](evidence/phase-7/02-dashboards.txt), which ends at the
+`rm -f`.

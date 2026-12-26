@@ -1,0 +1,198 @@
+Sat Dec 26 05:18:14 PM KST 2026
++ kt get applications -n argocd grafana-dashboards yace kube-prometheus-stack
++ command kubectl --context ticketdrop-eks get applications -n argocd grafana-dashboards yace kube-prometheus-stack
+NAME                    SYNC STATUS   HEALTH STATUS
+grafana-dashboards      Synced        Healthy
+yace                    Synced        Healthy
+kube-prometheus-stack   Synced        Healthy
++ kt get configmaps -n monitoring -l grafana_dashboard=1 -o custom-columns=NAME:.metadata.name,FOLDER:.metadata.annotations.grafana_folder
++ command kubectl --context ticketdrop-eks get configmaps -n monitoring -l grafana_dashboard=1 -o custom-columns=NAME:.metadata.name,FOLDER:.metadata.annotations.grafana_folder
+NAME                                                      FOLDER
+dashboard-ticketdrop-overview                             TicketDrop
+dashboard-ticketdrop-queues                               TicketDrop
+dashboard-ticketdrop-scaling                              TicketDrop
+dashboard-ticketdrop-services                             TicketDrop
+kube-prometheus-stack-alertmanager-overview               <none>
+kube-prometheus-stack-apiserver                           <none>
+kube-prometheus-stack-cluster-total                       <none>
+kube-prometheus-stack-grafana-overview                    <none>
+kube-prometheus-stack-k8s-resources-cluster               <none>
+kube-prometheus-stack-k8s-resources-multicluster          <none>
+kube-prometheus-stack-k8s-resources-namespace             <none>
+kube-prometheus-stack-k8s-resources-node                  <none>
+kube-prometheus-stack-k8s-resources-nodes-overview        <none>
+kube-prometheus-stack-k8s-resources-pod                   <none>
+kube-prometheus-stack-k8s-resources-workload              <none>
+kube-prometheus-stack-k8s-resources-workloads-namespace   <none>
+kube-prometheus-stack-kubelet                             <none>
+kube-prometheus-stack-namespace-by-pod                    <none>
+kube-prometheus-stack-namespace-by-workload               <none>
+kube-prometheus-stack-node-cluster-rsrc-use               <none>
+kube-prometheus-stack-node-rsrc-use                       <none>
+kube-prometheus-stack-nodes                               <none>
+kube-prometheus-stack-nodes-aix                           <none>
+kube-prometheus-stack-nodes-darwin                        <none>
+kube-prometheus-stack-persistentvolumesusage              <none>
+kube-prometheus-stack-pod-total                           <none>
+kube-prometheus-stack-prometheus                          <none>
+kube-prometheus-stack-workload-total                      <none>
++ kt get pods -n monitoring -l app.kubernetes.io/name=yace
++ command kubectl --context ticketdrop-eks get pods -n monitoring -l app.kubernetes.io/name=yace
+NAME                    READY   STATUS    RESTARTS   AGE
+yace-5ddd6b968d-kmmlx   1/1     Running   0          50m
++ kt get serviceaccount yace -n monitoring
++ command kubectl --context ticketdrop-eks get serviceaccount yace -n monitoring
+NAME   AGE
+yace   50m
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ aws eks list-pod-identity-associations --cluster-name ticketdrop --namespace monitoring --query 'associations[].[serviceAccount]' --output text
+yace
++ gpf=3738489
++ kt port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
++ cpf=3738490
++ curl -s -o /dev/null localhost:3000/api/health
++ kt port-forward -n ticketdrop svc/catalog 8091:8080
++ command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080
++ sleep 1
++ curl -s -o /dev/null localhost:3000/api/health
++ sleep 1
++ curl -s -o /dev/null localhost:3000/api/health
++ sleep 1
++ curl -s -o /dev/null localhost:3000/api/health
++ sleep 1
++ curl -s -o /dev/null localhost:3000/api/health
++ curl -s -o /dev/null localhost:8091
+++ date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ
++ curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/dashboards-1 -H 'Content-Type: application/json' -d '{"name":"Dashboards check","venue":"kahmedt.com","opens_at":"2026-12-26T08:17:32Z","tiers":[{"tier":"general","price_cents":2500,"capacity":100}]}'
+200
++ sleep 3
+++ seq 1 20
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper1@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper2@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper3@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper4@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper5@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper6@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper7@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper8@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper9@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper10@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper11@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper12@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper13@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper14@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper15@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper16@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper17@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper18@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper19@example.com
+303 + sleep 2
++ for i in $(seq 1 20)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/dashboards-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=shopper20@example.com
+303 + sleep 2
++ echo
+
++ sleep 120
++ curl -s --netrc-file /tmp/tmp.7LnhOl9H3c 'localhost:3000/api/search?tag=ticketdrop'
++ jq -r '.[] | [.folderTitle, .title, .uid] | @tsv'
++ column -t -s '	'
+TicketDrop  TicketDrop overview  ticketdrop-overview
+TicketDrop  TicketDrop queues    ticketdrop-queues
+TicketDrop  TicketDrop scaling   ticketdrop-scaling
+TicketDrop  TicketDrop services  ticketdrop-services
+DASHBOARD  PANEL                                          SERIES
+overview   Requests / s                                   1
+overview   5xx share                                      0
+overview   p50                                            1
+overview   p95                                            1
+overview   p99                                            1
+overview   Nodes                                          1
+overview   Latency, all services: p50, p95, p99           1
+overview   Latency, all services: p50, p95, p99           1
+overview   Latency, all services: p50, p95, p99           1
+overview   Requests / s by status class                   3
+overview   Latency by service, over the last 5 minutes    5
+overview   Latency by service, over the last 5 minutes    5
+overview   Latency by service, over the last 5 minutes    5
+overview   Latency by service, over the last 5 minutes    5
+overview   p99 by service                                 5
+overview   Node CPU used                                  3
+overview   Node memory used                               3
+overview   Pods per node, of the most it takes            3
+overview   CPU by namespace                               12
+overview   Memory by namespace                            12
+overview   Pods running by namespace                      12
+services   Requests / s                                   5
+services   5xx share                                      0
+services   p50                                            5
+services   p95                                            5
+services   p99                                            5
+services   Requests / s by route and status               8
+services   Events published / s                           6
+services   Events consumed / s                            8
+services   Time to handle one event, p95                  8
+services   Outbox: events not yet published               5
+services   Outbox: oldest unpublished event               5
+services   Hold batch size, p50 and p95                   1
+services   Hold batch size, p50 and p95                   1
+services   Scheduler leader                               2
+services   Scheduler job runs / s                         4
+services   Version running                                7
+queues     Messages waiting                               6
+queues     Age of the oldest message                      6
+queues     Messages being handled                         6
+queues     Messages sent / minute                         6
+queues     In all five DLQs                               1
+queues     Messages in each DLQ                           5
+scaling    Pods per service                               9
+scaling    KEDA: wanted and running                       5
+scaling    KEDA: wanted and running                       5
+scaling    KEDA: at most                                  5
+scaling    Managed nodes                                  1
+scaling    Karpenter nodes                                1
+scaling    Karpenter Spot                                 1
+scaling    Karpenter on-demand                            1
+scaling    Karpenter nodes by NodePool and capacity type  1
+scaling    Nodes by instance type                         2
+scaling    Pods waiting for a node                        1
++ kill 3738489 3738490
++ rm -f /tmp/tmp.7LnhOl9H3c
