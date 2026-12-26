@@ -4071,7 +4071,8 @@ payments, fulfillment, notifications                  1 of 1 up</div>
       <li><b>What sets Karpenter off: Pending, not MemoryPressure.</b> The scheduler adds up the requests on each node against its allocatable; a pod whose requests fit nowhere stays Pending, and Karpenter adds a node for it, usually within a minute. It never looks at what pods really use, so that cap only holds if requests match real use. MemoryPressure is the kubelet's, after the fact, when pods use more than they requested.</li>
       <li>NetworkPolicy strict mode and its agent work the same with blocks. No policy changes.</li>
     </ul></dd>
-    <dt>Done when</dt><dd>On a freshly built cluster the CNI has prefix delegation on, the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. Seen on 25 December for all but Karpenter's nodes and the requests: the add-ons' requests come with the next <code>aws-up</code>, and they should push a node past full, so that build should give Karpenter's row too. The reserve is known and recorded in decision 86.</dd>
+    <dt>Done when</dt><dd>On a freshly built cluster the CNI has prefix delegation on, the managed nodes allow 110 pods, each Karpenter node 20 a vCPU, every running container has a memory request, and every app is Synced and Healthy. Seen for all but Karpenter's nodes: prefix delegation and 110 pods on 25 December, every container with a memory request on 26 December (<code>memory-requests-after.txt</code>). The reserve is known and recorded in decision 86.
+      <p><b>Karpenter's row moves to step 2.</b> On 26 December everything fitted: the managed nodes were 97% and 99% full by requests, with nothing Pending, so no NodeClaims. payments, fulfillment and notifications sit at 0 pods and request 64Mi each when KEDA starts them, and only 5Mi and 81Mi were left unrequested. Step 2's 20 orders should start them, leave one Pending, and bring in a Karpenter node. Then run the last block's <code>kt get nodes</code> and <code>kt get nodeclaims</code> lines again and add their output to the end of <code>memory-requests-after.txt</code>.</p></dd>
     <dt>Run</dt><dd class="run">
       <p>Saved before the change, on the 24 December cluster: <code>prefix-delegation-nodes-before.txt</code> (17, 17, 40, 8 and 8). After the next <code>aws-up</code>:</p>
       <div class="cmd" data-save="docs/evidence/phase-7/prefix-delegation-nodes-after.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ prefix-delegation-nodes-after.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
@@ -4113,7 +4114,7 @@ kt get nodeclaims</code></pre></div>
       <div class="expect"><b>Expect</b>no container without a memory request
 aws-node 64Mi, aws-eks-nodeagent 192Mi, kube-proxy 32Mi, eks-pod-identity-agent 24Mi
 each node under 100% of its memory requested
-a Karpenter node if the managed nodes ran out, with PODS 20 a vCPU</div>
+no NodeClaims while everything fits; a Karpenter node, with PODS 20 a vCPU, only once a pod is Pending</div>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li>A managed node still at 17 was built before the add-on had the setting: the nodes must be new.</li>
@@ -4121,7 +4122,7 @@ a Karpenter node if the managed nodes ran out, with PODS 20 a vCPU</div>
       <li>What it doesn't fix: a pod with no memory request, or one using well above its request, can still overload a node. A new chart or pod needs its requests from day one.</li>
       <li>A pod Pending after the add-ons' requests arrive is expected: the node it was on is full by requests, and Karpenter should place it on a new node within a minute or two. Pending for longer, with no NodeClaim, is a problem: <code>kt describe pod</code> says why.</li>
     </ul></dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code>, <code>prefix-delegation-nodes-after.txt</code> and <code>prefix-delegation-kubelet-reserve.txt</code> (saved), and <code>memory-requests-after.txt</code> after the next <code>aws-up</code>.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><code>prefix-delegation-nodes-before.txt</code>, <code>prefix-delegation-nodes-after.txt</code>, <code>prefix-delegation-kubelet-reserve.txt</code> and <code>memory-requests-after.txt</code> (saved). Karpenter's row still to come, during step 2's orders.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-pd">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s2"><h3>2. Dashboards as code</h3></label></div><dl>

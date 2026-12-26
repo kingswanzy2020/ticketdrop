@@ -1,0 +1,29 @@
+Sat Dec 26 04:40:50 PM KST 2026
++ kt get pods -A --field-selector status.phase=Running -o json
++ command kubectl --context ticketdrop-eks get pods -A --field-selector status.phase=Running -o json
++ jq -r '["NAMESPACE","POD","CONTAINER","QOS"], (.items[] | . as $p | ((.spec.initContainers // []) | map(select(.restartPolicy == "Always"))) + .spec.containers | .[] | select(.resources.requests.memory == null) | [$p.metadata.namespace, $p.metadata.name, .name, $p.status.qosClass]) | @tsv'
++ column -t
+NAMESPACE  POD  CONTAINER  QOS
++ kt get ds -n kube-system aws-node kube-proxy eks-pod-identity-agent -o json
++ command kubectl --context ticketdrop-eks get ds -n kube-system aws-node kube-proxy eks-pod-identity-agent -o json
++ jq -r '.items[] | .metadata.name as $d | .spec.template.spec.containers[] | [$d, .name, (.resources.requests | tojson)] | @tsv'
++ column -t
+aws-node                aws-node                {"cpu":"25m","memory":"64Mi"}
+aws-node                aws-eks-nodeagent       {"cpu":"25m","memory":"192Mi"}
+kube-proxy              kube-proxy              {"cpu":"100m","memory":"32Mi"}
+eks-pod-identity-agent  eks-pod-identity-agent  {"cpu":"10m","memory":"24Mi"}
++ kt describe nodes
++ command kubectl --context ticketdrop-eks describe nodes
++ grep --color=auto -E '^Name:|^  memory '
+Name:               ip-10-40-26-160.ec2.internal
+  memory             3282Mi (99%)  6082Mi (184%)
+Name:               ip-10-40-39-22.ec2.internal
+  memory             3206Mi (97%)  6794Mi (206%)
++ kt get nodes -o 'custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\.kubernetes\.io/instance-type,POOL:.metadata.labels.karpenter\.sh/nodepool,PODS:.status.allocatable.pods'
++ command kubectl --context ticketdrop-eks get nodes -o 'custom-columns=NODE:.metadata.name,TYPE:.metadata.labels.node\.kubernetes\.io/instance-type,POOL:.metadata.labels.karpenter\.sh/nodepool,PODS:.status.allocatable.pods'
+NODE                           TYPE         POOL     PODS
+ip-10-40-26-160.ec2.internal   t4g.medium   <none>   110
+ip-10-40-39-22.ec2.internal    t4g.medium   <none>   110
++ kt get nodeclaims
++ command kubectl --context ticketdrop-eks get nodeclaims
+No resources found

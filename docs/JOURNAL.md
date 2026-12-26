@@ -527,27 +527,47 @@ Dates: <20th December> to <end>. Exit check: <the check from the plan, and wheth
 
 ### Notes
 - On 20th December: I chose to deploy the kube-prometheus stack in a monitoring namespace with 'privileged' pod security, which relaxes the pod security rules there, as the node-exporter uses the host's network and PID namespace (host-level access). It doesn't open any traffic: the NetworkPolicies still apply.
-- <date>: <what happened>
-- 
+- On 20th December: The first `aws-up` with the stack timed out. node-exporter's third pod was Pending on a managed node that already had its 17 pods, and root never got past that wave (TROUBLESHOOTING 32). node-exporter now has the same priority as EKS's own DaemonSets.
+- On 22nd December: Step 1 passed: every service's target was up in Prometheus. Two orders had to wake payments, fulfillment and notifications first, because KEDA keeps them at 0 pods.
+- On 22nd December: The first `aws-down` with the stack left the `argocd` namespace stuck. Prometheus and Alertmanager carry a finalizer only their operator removes, and the operator was deleted at the same time (TROUBLESHOOTING 33). `aws-down` now deletes them first, while the operator still runs.
+- On 24th December: Step 2's dashboards are four JSON files in the GitOps repo, one ConfigMap each, so a rebuild keeps them. The queue panels come from CloudWatch through YACE, asked once a minute, about 2.4 cents an hour (DECISIONS 85).
+- On 24th December: `aws-up` timed out again. The stack was in wave 2, waiting for a node, and the NodePool that makes Karpenter's nodes is in wave 3 (TROUBLESHOOTING 34). The stack moved to wave 3, and `aws-down` deletes Prometheus before Karpenter's nodes.
+- On 24th December: Grafana had no requests, so Karpenter put it on a 1 GiB Spot node, and the kubelet evicted it there again and again. Postgres's first pod was Pending on the full managed nodes (TROUBLESHOOTING 35). Every pod in the stack got requests and limits, and Postgres its own priority.
+- On 24th December: The 17-pod limit was behind 32, 34 and half of 35, so I turned on prefix delegation instead of moving to t4g.large, which would have doubled the managed nodes' price (DECISIONS 86).
+- On 24th December: The teardown with Karpenter's nodes still running finally captured the NodeClaim wait. It took 19m59s and left nothing billable.
+- On 25th December: After the change both managed nodes allowed 110 pods instead of 17 and ran 26 and 27. But the memory kept for the kubelet stayed at the 17-pod value, 442Mi, so allocatable didn't change. A second build the same day showed the same.
+- On 25th December: With the reserve not growing, the pods' memory requests are the only cap. Four pods had none (External Secrets' three and Argo CD's ApplicationSet controller), and the EKS add-ons requested CPU only. Each got a memory request from the most it used over six hours.
+- On 26th December: `aws-down` failed at Terraform's backend with `InvalidGrantException`: my SSO refresh token had expired, though `aws sts get-caller-identity` still worked. `aws sso login --profile ticketdrop` fixed it.
+- On 26th December: On the next build every running container had a memory request, and the managed nodes were 97% and 99% full by requests. Nothing was Pending, so Karpenter still hasn't added a node. That should come with step 2's orders.
 
 ### 1. The problem
 What this phase had to solve, and what would have gone wrong without it.
 
 ### 2. What I built
 - Built a kube-prometheus stack via Argocd manifests to scrape metrics of the services in the ticketdrop namespace
+- Four Grafana dashboards as code (overview, services, queues, scaling), and YACE for the SQS queues' metrics.
+- Prefix delegation in the VPC CNI, so a node's pods are limited by its memory, not its addresses.
+- A memory request on every pod, so the scheduler and Karpenter count them all.
 
 ### 3. Why this approach
 - I don't need to persist any data from the monitoring, so, maybe just the short term retention(emptyDir) is enough. A dedicated Prometheus volume would be one more EBS disk for aws-down to wait on, and since this is just short term observability, I don't need it for this case.
-- 
-The two or three decisions that mattered most, the alternatives I turned down,
-and what each choice cost. Link the DECISIONS entries.
+- Queue metrics from CloudWatch through YACE, once a minute, not every 30 seconds: half the cost, and a minute is fine for a dashboard (DECISIONS 85).
+- Prefix delegation, not bigger managed nodes: it costs nothing, where t4g.large doubles the price. The cost is that memory is now the limit, and the reserve didn't grow with it (DECISIONS 86).
 
 ### 4. What broke
-What failed, on purpose or not, and how I found the cause. Link the
-TROUBLESHOOTING entries and the evidence.
+1. node-exporter had no pod slot on a full managed node, and `aws-up` timed out (TROUBLESHOOTING 32).
+2. `aws-down` left the `argocd` namespace stuck on Prometheus's finalizer (TROUBLESHOOTING 33).
+3. `aws-up` timed out with the stack waiting for a node from a later wave (TROUBLESHOOTING 34).
+4. Grafana was evicted from a small Spot node, and Postgres waited on the full managed nodes (TROUBLESHOOTING 35).
+5. After prefix delegation the kubelet's memory reserve stayed at its 17-pod value (DECISIONS 86).
+6. My SSO refresh token expired, and `aws-down` couldn't reach Terraform's state.
 
 ### 5. What I changed
-What the failures or the measurements made me do differently.
+1. node-exporter runs at `system-node-critical`, and Postgres at its own `ticketdrop-data` priority.
+2. `aws-down` deletes Prometheus and Alertmanager while the operator runs, and before Karpenter's nodes.
+3. The stack is in wave 3, with the NodePool, and YACE and the dashboards in wave 4.
+4. Prefix delegation, so pod slots stopped being the limit.
+5. Every pod has a memory request, sized from what it used, because requests are what the scheduler and Karpenter go by.
 
 ### 6. At a different scale
 What I would do for a tenth of the load, and for a hundred times it, and what
