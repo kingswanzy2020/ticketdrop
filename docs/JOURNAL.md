@@ -539,6 +539,9 @@ Dates: <20th December> to <end>. Exit check: <the check from the plan, and wheth
 - On 25th December: With the reserve not growing, the pods' memory requests are the only cap. Four pods had none (External Secrets' three and Argo CD's ApplicationSet controller), and the EKS add-ons requested CPU only. Each got a memory request from the most it used over six hours.
 - On 26th December: `aws-down` failed at Terraform's backend with `InvalidGrantException`: my SSO refresh token had expired, though `aws sts get-caller-identity` still worked. `aws sso login --profile ticketdrop` fixed it.
 - On 26th December: On the next build every running container had a memory request, and the managed nodes were 97% and 99% full by requests. Nothing was Pending, so Karpenter still hasn't added a node. That should come with step 2's orders.
+- On 26th December: Under about 7 requests a second the dashboards showed 0% 5xx, and p50 7.4 ms, p95 22 ms and p99 25 ms. Latency follows the call chain: catalog is fastest and web slowest, as each service's time includes what it waits on.
+- On 26th December: The managed nodes used about 50–60% of their memory while their requests were at 97–99%. That gap is the margin the requests keep. KEDA's pods were Pending for about a minute, up to 5 at once, and Karpenter added a c6g.medium Spot node for them. It removed the node when the first drop sold out and the services went back to zero.
+- On 26th December: The queues sat mostly at 0. Their oldest message was at most about 30 s old, while KEDA started a pod from zero, and the dead-letter queues stayed empty. The 5xx share showed "No data" when there were no errors, so I made it show 0.
 
 ### 1. The problem
 What this phase had to solve, and what would have gone wrong without it.
