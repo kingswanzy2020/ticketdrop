@@ -3619,31 +3619,177 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s2">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s3"><h3>3. Alerts, each fired once on purpose</h3></label></div><dl>
-    <dt>Do</dt><dd>PrometheusRules for a DLQ above 0 and for queue age above a limit, routed through Alertmanager. Then trigger each one: send a poison message, and pause fulfillment.</dd>
-    <dt>Why</dt><dd>An alert never seen firing is a guess.</dd>
-    <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># The alert rules Prometheus has loaded</span>
-kubectl get prometheusrules -A
-<span class="cm"># payments' queue URL</span>
-u=$(aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
-<span class="cm"># Send a message no consumer can read: after 3 tries it moves to the DLQ, and the DLQ alert fires</span>
-aws sqs send-message --queue-url "$u" --message-body 'this is not an event'
-<span class="cm"># Hold fulfillment at 0 pods; place some orders and its queue ages until the queue-age alert fires</span>
-kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Forward localhost:9090 to Prometheus in the background</span>
-kubectl port-forward -n monitoring svc/&lt;release&gt;-prometheus 9090:9090 &gt;/dev/null &amp; pf=$!; sleep 2
-<span class="cm"># Every alert with its state: pending, or firing</span>
-curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname)\t\(.state)"'
-<span class="cm"># Stop the port-forward</span>
-kill $pf</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Remove the hold, so KEDA scales fulfillment again</span>
-kubectl annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
-<span class="cm"># payments' dead-letter queue URL</span>
-d=$(aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
-<span class="cm"># Empty the dead-letter queue (SQS allows this once a minute)</span>
-aws sqs purge-queue --queue-url "$d"</code></pre></div>
+    <dt>Do</dt><dd>
+      <p>Two alerts on the SQS queues, routed through Alertmanager, and each seen firing once: one when any dead-letter queue holds a message, one when a consumer queue's oldest message is older than a limit.</p>
+      <ul>
+        <li><code>ticketdrop-gitops</code>, <code>platform/kube-prometheus-stack/values.yaml</code>:
+          <ul>
+            <li><code>prometheus.prometheusSpec.ruleSelectorNilUsesHelmValues: false</code>, so Prometheus loads rules without the <code>release: kube-prometheus-stack</code> label, as you did for ServiceMonitors in step 1.</li>
+            <li>Optional: <code>defaultRules.disabled: {KubeCPUOvercommit: true, KubeMemoryOvercommit: true}</code>, with the reason in a comment (see How it fits).</li>
+            <li><code>alertmanager.config</code>: a route grouped by <code>alertname</code> and <code>queue</code> to a receiver <code>ticketdrop</code>. Setting <code>alertmanager.config</code> replaces the chart's whole default, so keep its <code>"null"</code> receiver, a route sending <code>alertname = Watchdog</code> there, and its <code>inhibit_rules</code>.</li>
+          </ul>
+        </li>
+        <li><code>ticketdrop-gitops</code>, <code>platform/alerts/ticketdrop-queues.yaml</code>: a <code>PrometheusRule</code> named <code>ticketdrop-queues</code> in <code>monitoring</code>, with one group, <code>ticketdrop-queues</code>:
+          <ul>
+            <li><code>TicketDropDeadLetter</code>: <code>max by (dimension_QueueName) (aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName=~".*-dlq"}) &gt; 0</code>. No <code>for</code>: a message there never leaves by itself. <code>severity: critical</code>.</li>
+            <li><code>TicketDropQueueBacklog</code>: <code>aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"} &gt; 120</code>, <code>for: 2m</code>, <code>severity: warning</code>.</li>
+            <li>Both: <code>label_replace</code> copies <code>dimension_QueueName</code> into a <code>queue</code> label, and a <code>summary</code> and <code>description</code> say what a person should do.</li>
+            <li>Optional third: <code>absent(aws_sqs_approximate_age_of_oldest_message_maximum)</code> for <code>10m</code>, for when YACE itself stops.</li>
+          </ul>
+        </li>
+        <li><code>ticketdrop-gitops</code>, <code>platform/alerts/kustomization.yaml</code>: lists the rule file.</li>
+        <li><code>ticketdrop-gitops</code>, <code>bootstrap/alerts.yaml</code>: app <code>alerts</code>, project <code>platform</code>, wave 4 (the stack's CRDs come in wave 3), the finalizer, path <code>platform/alerts</code>. Copy <code>bootstrap/dashboards.yaml</code>.</li>
+        <li><code>ticketdrop</code>, <code>docs/DECISIONS.md</code>: a new entry for the two thresholds, the receiver inside the cluster, and any default alerts you disable.</li>
+      </ul>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>03-dlq-alert-firing.png</code> and <code>03-queue-age-alert-firing.png</code>, taken while each is firing.</li></ul></dd>
+    <dt>Why</dt><dd>A message in a dead-letter queue is an order a person has to deal with, a refund for example (decision 21); an old message in a consumer queue is customers waiting. An alert never seen firing is a guess.</dd>
+    <dt>How it fits</dt><dd><ul>
+      <li><b>The metrics are already there.</b> YACE asks CloudWatch for each queue's messages visible and the age of its oldest message once a minute (decision 85), the same series the queues dashboard draws. <code>nilToZero</code> makes an idle queue 0, not missing.</li>
+      <li><b>Rule selection.</b> Prometheus loads only rules labelled <code>release: kube-prometheus-stack</code> until <code>ruleSelectorNilUsesHelmValues</code> is false; a <code>PrometheusRule</code> without the label is accepted by Kubernetes and ignored by Prometheus.</li>
+      <li><b>Already firing, on 26 December.</b> <code>Watchdog</code> fires all the time on purpose: it proves the path from Prometheus to Alertmanager works, so leave it. <code>KubeCPUOvercommit</code> and <code>KubeMemoryOvercommit</code> fire because the requests (97–99%) would not fit on the nodes left if one were lost. With Karpenter replacing a lost node, that is noise here.</li>
+      <li><b>Routing.</b> Prometheus sends every firing alert to Alertmanager, which groups them, holds back the lesser ones while a critical one fires (its <code>inhibit_rules</code>), and hands them to a receiver. <code>ticketdrop</code> has no integration yet, so the proof is the alert listed in Alertmanager with that receiver. Email or a Slack webhook needs a secret through External Secrets, as its own change.</li>
+      <li><b>The thresholds.</b> Under about 7 requests a second the oldest message reached 32 seconds (step 2's screenshots), so 120 is about four times normal; <code>for: 2m</code> keeps one slow minute from paging. CloudWatch's numbers arrive one to three minutes late, so a queue-age alert fires five or more minutes after the queue starts to stall.</li>
+      <li><b>Firing them.</b> A message payments can't read stays on its queue; SQS gives it three tries, 30 seconds apart (the queue's visibility timeout), then moves it to <code>payments-events-dlq</code>. KEDA's <code>paused-replicas=0</code> holds fulfillment at no pods, so confirmed orders wait in <code>fulfillment-events</code> and the oldest one ages.</li>
+    </ul></dd>
+    <dt>Done when</dt><dd>Both alerts are seen firing in Prometheus and in Alertmanager under the <code>ticketdrop</code> receiver, then resolve once fulfillment runs again and the dead-letter queue is empty.</dd>
+    <dt>Run</dt><dd class="run">
+      <p>After the merge, once <code>alerts</code> is Synced, the rules as Prometheus loaded them and what is firing before you start:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/03-alert-rules.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-alert-rules.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># The app this step adds, and its rule</span>
+kt get application alerts -n argocd
+kt get prometheusrules -n monitoring
+<span class="cm"># Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+<span class="cm"># Our group as Prometheus loaded it: each rule, its state and its query</span>
+curl -s localhost:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "ticketdrop-queues") | .rules[] | [.name, .state, .query] | @tsv'
+<span class="cm"># Every alert Prometheus has firing or pending, with its queue</span>
+curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># The same alerts as Alertmanager has them, with the receiver each went to</span>
+curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># Alertmanager's routes: Watchdog to null, the rest to ticketdrop</span>
+curl -s localhost:9093/api/v2/status | jq -r '.config.original' | sed -n '/^route:/,$p'
+<span class="cm"># Stop the port-forwards</span>
+kill $ppf $apf</code></pre></div>
+      <div class="expect"><b>Expect</b>our two rules, state inactive
+Watchdog firing, to null; KubeCPUOvercommit and KubeMemoryOvercommit gone if you disabled them
+a route for ticketdrop</div>
+      <div class="cmd" data-save="docs/evidence/phase-7/03-dlq-alert-firing.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-dlq-alert-firing.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+<span class="cm"># Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop</span>
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a "$1" '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"')
+    echo "$(date +%T) $1 $s"; [ "$s" = "$2" ] &amp;&amp; return 0; sleep 30
+  done; echo "$1 not $2 after 20 minutes"; return 1
+}
+set -x
+<span class="cm"># A message no consumer can read, into payments' queue. KEDA starts payments, which leaves it there; after 3 tries 30 seconds apart SQS moves it to the DLQ</span>
+u=$(AWS_PROFILE=ticketdrop AWS_PAGER="" aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
+AWS_PROFILE=ticketdrop AWS_PAGER="" aws sqs send-message --queue-url "$u" --message-body 'this is not an event' --query MessageId --output text
+<span class="cm"># Until the DLQ alert fires: about 2 minutes to the DLQ, 1 to 3 more for CloudWatch and YACE</span>
+wait_for TicketDropDeadLetter firing
+<span class="cm"># Every alert Prometheus has firing or pending, with its queue</span>
+curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># The same alerts as Alertmanager has them, with the receiver each went to</span>
+curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># Take the screenshot now (the block after this one), then stop the port-forwards</span>
+kill $ppf $apf</code></pre></div>
+      <div class="expect"><b>Expect</b>a message ID
+about 5 minutes of "inactive", then TicketDropDeadLetter firing
+in Alertmanager: TicketDropDeadLetter active, receiver ticketdrop, queue payments-events-dlq</div>
+      <div class="cmd" data-save="docs/evidence/phase-7/03-queue-age-alert-firing.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-queue-age-alert-firing.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null 2&gt;&amp;1 &amp; cpf=$!
+until curl -s -o /dev/null localhost:8091; do sleep 1; done
+<span class="cm"># Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop</span>
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a "$1" '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"')
+    echo "$(date +%T) $1 $s"; [ "$s" = "$2" ] &amp;&amp; return 0; sleep 30
+  done; echo "$1 not $2 after 20 minutes"; return 1
+}
+set -x
+<span class="cm"># Hold fulfillment at 0 pods</span>
+kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite
+<span class="cm"># A drop that opened a minute ago (409 on a rerun: already open), then 10 orders through the shop</span>
+curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/alerts-1 -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Alerts check\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
+sleep 3
+for i in $(seq 1 10); do curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode "email=alert$i@example.com"; sleep 2; done; echo
+<span class="cm"># Their order.confirmed events wait in fulfillment-events; fulfillment's pods, none</span>
+kt get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment
+<span class="cm"># Until the age alert fires: over 2 minutes old, held for 2 more, plus CloudWatch's lag</span>
+wait_for TicketDropQueueBacklog firing
+<span class="cm"># Every alert Prometheus has firing or pending, with its queue</span>
+curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># The same alerts as Alertmanager has them, with the receiver each went to</span>
+curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># Take the screenshot now, then stop the port-forwards. The hold stays until the clean-up</span>
+kill $ppf $apf $cpf</code></pre></div>
+      <div class="expect"><b>Expect</b>200 (409 on a rerun), then 10 times 303
+no fulfillment pods
+TicketDropQueueBacklog pending, then firing, about 5 to 7 minutes after the first order
+in Alertmanager: TicketDropQueueBacklog active, receiver ticketdrop, queue fulfillment-events</div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># For the screenshots: Prometheus and Alertmanager while an alert fires. kubectl itself, not kt (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+<span class="cm"># Open both: Alertmanager's list of alerts, and Prometheus's rules with their state</span>
+echo "http://localhost:9093/#/alerts  http://localhost:9090/alerts"
+<span class="cm"># When the screenshot is saved, stop them</span>
+<span class="cm"># kill $ppf $apf</span></code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-7/03-alerts-resolved.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-alerts-resolved.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+<span class="cm"># Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop</span>
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a "$1" '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"')
+    echo "$(date +%T) $1 $s"; [ "$s" = "$2" ] &amp;&amp; return 0; sleep 30
+  done; echo "$1 not $2 after 20 minutes"; return 1
+}
+set -x
+<span class="cm"># Remove the hold, so KEDA scales fulfillment again and it drains the queue</span>
+kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
+<span class="cm"># Empty payments' dead-letter queue (SQS allows one purge a minute). Not a redrive: the message would only come back</span>
+d=$(AWS_PROFILE=ticketdrop AWS_PAGER="" aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
+AWS_PROFILE=ticketdrop AWS_PAGER="" aws sqs purge-queue --queue-url "$d"
+<span class="cm"># Until both are resolved</span>
+wait_for TicketDropQueueBacklog inactive
+wait_for TicketDropDeadLetter inactive
+<span class="cm"># Every alert Prometheus has firing or pending, with its queue</span>
+curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># The same alerts as Alertmanager has them, with the receiver each went to</span>
+curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv' | column -t
+kill $ppf $apf</code></pre></div>
+      <div class="expect"><b>Expect</b>both alerts inactive within a few minutes
+Alertmanager lists only Watchdog</div>
+    </dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>A rule missing from Prometheus while <code>kt get prometheusrules</code> lists it: <code>ruleSelectorNilUsesHelmValues</code> is still true, or the stack hasn't synced it.</li>
+      <li>No alert after six minutes is not yet a fault: CloudWatch lags. Check the queues dashboard; if the DLQ shows 1 and the rule still says inactive, compare the rule's query with the panel's.</li>
+      <li><code>make drop-check</code> sends a poison message too, so the DLQ alert fires during every drop-check. Expected; purge the DLQ afterwards.</li>
+      <li>Leave the hold on fulfillment no longer than needed: orders stay <code>pending</code> until it runs, and their customers see no ticket.</li>
+      <li>SQS allows one purge a minute on a queue; a second within the minute fails with <code>PurgeQueueInProgress</code>.</li>
+    </ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul>
+      <li><code>03-alert-rules.txt</code>, after the merge.</li>
+      <li><span class="once">Only now</span> <code>03-dlq-alert-firing.txt</code> and <code>03-dlq-alert-firing.png</code>, and <code>03-queue-age-alert-firing.txt</code> and <code>03-queue-age-alert-firing.png</code>: each screenshot is Alertmanager's alert list while that alert fires.</li>
+      <li><code>03-alerts-resolved.txt</code>, after the clean-up.</li>
+    </ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s4"><h3>4. Optional: follow one order</h3></label></div><dl>
