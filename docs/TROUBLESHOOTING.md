@@ -942,3 +942,33 @@ background holds the pipe. Blocks that already ran plain `kubectl … &` were
 not affected. Evidence:
 [`02-dashboards.txt`](evidence/phase-7/02-dashboards.txt), which ends at the
 `rm -f`.
+
+## 37. `aws-down` failed uninstalling `argocd-apps`: one Deployment took the whole ten minutes
+
+**Seen.** On 28 December 2026, `make aws-down` stopped in the
+`gitops-bootstrap` destroy with `Unable to uninstall Helm release argocd-apps:
+uninstallation completed with 1 error(s): context deadline exceeded`. Looked
+at minutes later, nothing was stuck: root, every app it made and their
+namespaces were gone, and only Argo CD itself was left.
+
+**Cause.** Uninstalling `argocd-apps` deletes the root app, and Helm waits
+while root deletes every app it made, wave by wave, for up to the release's
+`timeout` of 600 seconds. All but one of the operators went in about ten
+seconds. cert-manager was left with one object from 06:58:34 to 07:08:33 UTC,
+the Deployment `cert-manager-cainjector`, and root holds the earlier waves
+until it goes. Everything after it took 11 seconds, ending at 07:08:44, just
+after Helm had given up at about 07:08:25. Why that Deployment took ten
+minutes is not known: its events went with its namespace.
+
+**Fix.** On the day, `make aws-down` again: it found the release gone and
+carried on to Argo CD and the cluster. For next time, the release's `timeout`
+is 1200 seconds (`terraform/live/gitops-bootstrap/main.tf`). It costs nothing
+when the delete is quick, and a destroy uses the value the last apply saved,
+so it counts from the next `aws-up`. It allows for a slow delete; it does not
+cure one. If it happens again, before running anything else, look at what the
+app is waiting for, while its events are still there:
+`kubectl --context ticketdrop-eks get deploy,rs,pods -n cert-manager` and
+`kubectl --context ticketdrop-eks get events -n cert-manager`. A finalizer
+left with no controller to remove it (entry 33) looks the same from Helm, but
+never clears by itself. Evidence:
+[`fail-argocd-apps-uninstall-timeout.txt`](evidence/phase-7/fail-argocd-apps-uninstall-timeout.txt).

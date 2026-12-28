@@ -96,7 +96,10 @@ resource "helm_release" "root" {
   chart      = "argocd-apps"
   version    = "2.0.10"
   wait       = true
-  timeout    = 600
+  # Mostly for the uninstall, which waits until root has deleted every app it
+  # made. One slow Deployment took all of the 10 minutes this used to be
+  # (TROUBLESHOOTING 37). A destroy uses the value from the last apply.
+  timeout = 1200
 
   values = [yamlencode({
     applications = {

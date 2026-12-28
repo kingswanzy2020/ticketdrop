@@ -1,0 +1,56 @@
+# make aws-down, 28 December 2026: terraform destroy in terraform/live/gitops-bootstrap
+│ Error: Error uninstalling release
+│
+│ Unable to uninstall Helm release argocd-apps: uninstallation completed with 1 error(s): context deadline exceeded
+
+# Argo CD's application controller over the same minutes, read before the cluster was destroyed
+# (kubectl logs -n argocd argocd-application-controller-0; UTC, 9 hours behind KST).
+# Only the "objects remaining" and "Successfully deleted" lines of cert-manager, gateway-api,
+# namespaces (first and last) and root, and the updates to cert-manager-cainjector's Deployment.
+2026-12-28T06:58:25Z root: 16 objects remaining for deletion
+2026-12-28T06:58:25Z root: 16 objects remaining for deletion
+2026-12-28T06:58:25Z root: 14 objects remaining for deletion
+2026-12-28T06:58:26Z root: 13 objects remaining for deletion
+2026-12-28T06:58:26Z root: 13 objects remaining for deletion
+2026-12-28T06:58:27Z root: 13 objects remaining for deletion
+2026-12-28T06:58:27Z root: 12 objects remaining for deletion
+2026-12-28T06:58:27Z root: 11 objects remaining for deletion
+2026-12-28T06:58:28Z cert-manager: 41 objects remaining for deletion
+2026-12-28T06:58:28Z cert-manager: object update, Deployment cert-manager-cainjector
+2026-12-28T06:58:28Z cert-manager: 38 objects remaining for deletion
+2026-12-28T06:58:28Z root: 11 objects remaining for deletion
+2026-12-28T06:58:30Z cert-manager: 5 objects remaining for deletion
+2026-12-28T06:58:33Z cert-manager: 3 objects remaining for deletion
+2026-12-28T06:58:33Z cert-manager: object update, Deployment cert-manager-cainjector
+2026-12-28T06:58:33Z cert-manager: object update, Deployment cert-manager-cainjector
+2026-12-28T06:58:34Z cert-manager: 1 objects remaining for deletion
+2026-12-28T06:58:34Z root: 8 objects remaining for deletion
+2026-12-28T06:58:35Z root: 7 objects remaining for deletion
+2026-12-28T06:58:35Z root: 5 objects remaining for deletion
+2026-12-28T07:00:46Z root: 5 objects remaining for deletion
+2026-12-28T07:00:46Z cert-manager: 1 objects remaining for deletion
+2026-12-28T07:01:32Z cert-manager: 1 objects remaining for deletion
+2026-12-28T07:01:39Z root: 5 objects remaining for deletion
+2026-12-28T07:02:46Z cert-manager: 1 objects remaining for deletion
+2026-12-28T07:02:46Z root: 5 objects remaining for deletion
+2026-12-28T07:04:46Z root: 5 objects remaining for deletion
+2026-12-28T07:04:46Z cert-manager: 1 objects remaining for deletion
+2026-12-28T07:05:35Z cert-manager: 1 objects remaining for deletion
+2026-12-28T07:05:42Z root: 5 objects remaining for deletion
+2026-12-28T07:06:46Z root: 5 objects remaining for deletion
+2026-12-28T07:06:46Z cert-manager: 1 objects remaining for deletion
+2026-12-28T07:08:33Z cert-manager: object update, Deployment cert-manager-cainjector
+2026-12-28T07:08:33Z cert-manager: Successfully deleted 0 resources
+2026-12-28T07:08:33Z root: 4 objects remaining for deletion
+2026-12-28T07:08:34Z gateway-api: 2 objects remaining for deletion
+2026-12-28T07:08:34Z root: 4 objects remaining for deletion
+2026-12-28T07:08:34Z root: 4 objects remaining for deletion
+2026-12-28T07:08:34Z gateway-api: Successfully deleted 0 resources
+2026-12-28T07:08:34Z root: 3 objects remaining for deletion
+2026-12-28T07:08:34Z namespaces: 58 objects remaining for deletion
+2026-12-28T07:08:34Z root: 3 objects remaining for deletion
+2026-12-28T07:08:34Z root: 3 objects remaining for deletion
+2026-12-28T07:08:44Z namespaces: Successfully deleted 0 resources
+2026-12-28T07:08:44Z root: 2 objects remaining for deletion
+2026-12-28T07:08:44Z root: 1 objects remaining for deletion
+2026-12-28T07:08:44Z root: Successfully deleted 0 resources
