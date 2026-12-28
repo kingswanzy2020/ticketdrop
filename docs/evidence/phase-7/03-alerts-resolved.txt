@@ -109,3 +109,6 @@ Watchdog  active  null  -
 + kill 741510 741511
 bash: kill: (741510) - No such process
 bash: kill: (741511) - No such process
+# Note, 28 December: these two port-forwards exited at once, because the
+# screenshot block's (717118 and 717119) still held 9090 and 9093. The queries
+# above went through those, and they were stopped by hand afterwards.
