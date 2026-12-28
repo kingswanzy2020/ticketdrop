@@ -2494,3 +2494,58 @@ never above 110. The instance types do not change.
 - To be reconsidered if a managed node goes into MemoryPressure (then set
   `kubeReserved`, and memory requests on every pod), or if the subnets
   fill.
+
+## 87. Alerts on the queues: any dead letter, and a consumer queue's oldest message past two minutes
+
+**Decision.** Decided on 27 December 2026 (Phase 7 step 3). A PrometheusRule
+`ticketdrop-queues` in `monitoring` (ticketdrop-gitops
+`platform/alerts/ticketdrop-queues.yaml`, Argo CD app `alerts`, wave 4) holds
+three alerts on YACE's queue series:
+- `TicketDropDeadLetter`, critical: any `-dlq` queue with a visible message,
+  with no `for`.
+- `TicketDropQueueBacklog`, warning: a consumer queue whose oldest message is
+  older than 120 seconds, for 2 minutes.
+- `TicketDropSQSMetricMissing`, warning: no queue-age series at all for 10
+  minutes, which means YACE has stopped.
+
+Each queue alert carries a `queue` label. In the stack's values
+(`platform/kube-prometheus-stack/values.yaml`):
+- Prometheus loads every PrometheusRule (`ruleSelectorNilUsesHelmValues:
+  false`).
+- The chart's `KubeCPUOvercommit` and `KubeMemoryOvercommit` are turned off.
+- Alertmanager groups by `alertname` and `queue` and sends to a receiver
+  `ticketdrop` that has no integration yet. Watchdog still goes to `"null"`,
+  and the chart's four `inhibit_rules` are kept.
+
+**Why.**
+- A message in a dead-letter queue doesn't leave by itself and is an order a
+  person has to deal with, a refund for example (entry 21). So the alert
+  fires on the first one, and waiting would only delay it.
+- An old message in a consumer queue is customers waiting. Under about 7
+  requests a second on 26 December the oldest reached about 30 seconds, while
+  KEDA started a pod from zero, so 120 is about four times normal. `for: 2m`
+  keeps one slow minute from firing it.
+- The queue-age alert can't see a queue whose series is gone, so the
+  `absent()` alert covers YACE itself.
+- The two Overcommit alerts fire when the requests wouldn't fit on the nodes
+  left after one is lost. Here the managed nodes run at 97–99% by requests
+  on purpose, and Karpenter adds a node for any pod left Pending. On 26
+  December `KubeMemoryOvercommit` fired all session, and `KubeCPUOvercommit`
+  under load: noise that would hide a real alert.
+- Setting `alertmanager.config` replaces the chart's whole default, so its
+  receiver, Watchdog route and inhibit rules have to be written out again.
+
+**Cost.**
+- CloudWatch's numbers reach Prometheus one to three minutes late (entry 85),
+  so the queue-age alert fires five or more minutes after a queue starts to
+  stall.
+- Nothing is sent anywhere yet: an alert is only listed in Alertmanager's UI.
+  Email or a Slack webhook needs a secret through External Secrets and an
+  egress policy out of `monitoring` (`platform/eks/monitoring.yaml`), as its
+  own change.
+- With the Overcommit alerts off, nothing warns that losing a node would
+  leave pods Pending until Karpenter's node arrives.
+- The thresholds come from one session's traffic, under 7 requests a second.
+  A real drop's crowd would make 120 seconds normal for fulfillment, which
+  is throttled on purpose. To be reconsidered after a load run
+  (`make demo-drop TARGET=cluster`).
