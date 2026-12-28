@@ -13,8 +13,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	sqstypes "github.com/aws/aws-sdk-go-v2/service/sqs/types"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/correlation"
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing"
 )
 
 // Handler processes one event. Returning nil acknowledges it. Returning an
@@ -116,6 +119,8 @@ func (c *Consumer) handle(ctx context.Context, m sqstypes.Message) {
 		return
 	}
 	ctx = correlation.With(ctx, e.CorrelationID)
+	ctx, span := tracing.Span(tracing.WithParent(ctx, e.TraceParent), "handle "+e.Type, trace.SpanKindConsumer, attributes(e)...)
+	defer span.End()
 
 	start := time.Now()
 	err := c.safely(ctx, e)
@@ -126,12 +131,15 @@ func (c *Consumer) handle(ctx context.Context, m sqstypes.Message) {
 		// so acknowledge it like any other success.
 		result, err = "duplicate", nil
 	}
+	tracing.Fail(span, err)
 	if err != nil {
 		c.Log.ErrorContext(ctx, "handler failed; message will be redelivered",
 			"event_id", e.ID, "event_type", e.Type, "error", err)
 		c.Metrics.consumed.WithLabelValues(e.Type, "error").Inc()
 		return
 	}
+
+	span.SetAttributes(attribute.String("event.result", result))
 
 	// Deleting is the acknowledgement. If it fails, the message comes back
 	// and the handler's idempotency makes the second run harmless.
@@ -145,6 +153,16 @@ func (c *Consumer) handle(ctx context.Context, m sqstypes.Message) {
 	c.Metrics.consumed.WithLabelValues(e.Type, result).Inc()
 	c.Log.DebugContext(ctx, "handled", "event_id", e.ID, "event_type", e.Type,
 		"result", result, "duration_ms", time.Since(start).Milliseconds())
+}
+
+// attributes describes e on the spans that publish and handle it.
+func attributes(e Event) []attribute.KeyValue {
+	return []attribute.KeyValue{
+		attribute.String("event.id", e.ID),
+		attribute.String("event.type", e.Type),
+		attribute.String("event.source", e.Source),
+		attribute.String("correlation_id", e.CorrelationID),
+	}
 }
 
 // safely runs the handler and turns a panic into an error, so one bad message

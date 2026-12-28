@@ -19,6 +19,7 @@ import (
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/config"
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/httpx"
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/logging"
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing"
 )
 
 // Version is set at build time with -ldflags.
@@ -31,6 +32,9 @@ type Service struct {
 	Config   *config.Loader
 	Health   *httpx.Health
 	Registry *prometheus.Registry
+
+	// stopTracing sends the last spans.
+	stopTracing func(context.Context) error
 }
 
 // Worker is a background loop, such as a queue consumer, that runs for the
@@ -62,14 +66,20 @@ func Main(name string, run func(ctx context.Context, s *Service) error) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	s := &Service{
-		Name:     name,
-		Log:      log,
-		Config:   &config.Loader{},
-		Health:   &httpx.Health{},
-		Registry: reg,
-	}
 	log.Info("starting", "version", Version)
+	stopTracing, err := tracing.Start(ctx, name, Version, log)
+	if err != nil {
+		// A service without traces still does its work.
+		log.Warn("tracing is off", "error", err)
+	}
+	s := &Service{
+		Name:        name,
+		Log:         log,
+		Config:      &config.Loader{},
+		Health:      &httpx.Health{},
+		Registry:    reg,
+		stopTracing: stopTracing,
+	}
 	if err := run(ctx, s); err != nil {
 		log.Error("service failed", "error", err)
 		os.Exit(1)
@@ -90,7 +100,9 @@ func Main(name string, run func(ctx context.Context, s *Service) error) {
 //     receiving, and the messages they are already handling run to
 //     completion. A service registers its outbox relay first, so the relay
 //     stops last and publishes the events those final handlers wrote.
-//  5. Stop the admin server last, so the final metrics can still be scraped.
+//  5. Send the spans still waiting. At most 3 seconds: they are worth less
+//     than a prompt exit when the collector is down.
+//  6. Stop the admin server last, so the final metrics can still be scraped.
 //
 // The pod's terminationGracePeriodSeconds must be longer than SHUTDOWN_DELAY
 // plus SHUTDOWN_TIMEOUT, or Kubernetes kills the process partway through.
@@ -182,6 +194,12 @@ func (s *Service) Serve(ctx context.Context, app http.Handler, workers ...Worker
 		case <-shutCtx.Done():
 			s.Log.Warn("worker did not stop before the shutdown timeout", "worker", w.name)
 		}
+	}
+
+	flushCtx, cancelFlush := context.WithTimeout(shutCtx, 3*time.Second)
+	defer cancelFlush()
+	if err := s.stopTracing(flushCtx); err != nil {
+		s.Log.Warn("last spans not sent", "error", err)
 	}
 
 	_ = admin.Shutdown(shutCtx)

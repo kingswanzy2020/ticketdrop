@@ -11,8 +11,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/correlation"
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing"
 )
 
 // Metrics records request rate, errors and duration: the three numbers the
@@ -39,15 +43,21 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	return m
 }
 
-// Wrap adds the behaviour every route gets: a correlation ID, panic recovery,
-// metrics and a log line.
+// Wrap adds the behaviour every route gets: a correlation ID, a trace span,
+// panic recovery, metrics and a log line.
 func Wrap(next http.Handler, log *slog.Logger, m *Metrics) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(correlation.Header)
 		if !correlation.Valid(id) {
 			id = correlation.New()
 		}
-		ctx := correlation.With(r.Context(), id)
+		ctx, span := tracing.Span(correlation.With(tracing.FromRequest(r), id), r.Method, trace.SpanKindServer,
+			attribute.String("http.request.method", r.Method),
+			attribute.String("url.path", r.URL.Path),
+			attribute.String("correlation_id", id),
+		)
+		// Deferred first, so it runs last: after the outcome is known.
+		defer span.End()
 		r = r.WithContext(ctx)
 		w.Header().Set(correlation.Header, id)
 
@@ -63,6 +73,7 @@ func Wrap(next http.Handler, log *slog.Logger, m *Metrics) http.Handler {
 					Error(rec, r, http.StatusInternalServerError, "internal error")
 				}
 				rec.status = http.StatusInternalServerError
+				span.SetStatus(codes.Error, "panic in handler")
 			}
 
 			// The mux records the pattern it matched ("GET /v1/orders/{id}") on
@@ -71,7 +82,11 @@ func Wrap(next http.Handler, log *slog.Logger, m *Metrics) http.Handler {
 			route := r.Pattern
 			if route == "" {
 				route = "unmatched"
+			} else {
+				span.SetName(route)
+				span.SetAttributes(attribute.String("http.route", route))
 			}
+			span.SetAttributes(attribute.Int("http.response.status_code", rec.status))
 			elapsed := time.Since(start)
 			m.requests.WithLabelValues(route, strconv.Itoa(rec.status)).Inc()
 			m.duration.WithLabelValues(route).Observe(elapsed.Seconds())
@@ -79,6 +94,7 @@ func Wrap(next http.Handler, log *slog.Logger, m *Metrics) http.Handler {
 			level := slog.LevelDebug
 			if rec.status >= 500 {
 				level = slog.LevelError
+				span.SetStatus(codes.Error, http.StatusText(rec.status))
 			}
 			log.Log(ctx, level, "request",
 				"method", r.Method, "path", r.URL.Path, "status", rec.status,

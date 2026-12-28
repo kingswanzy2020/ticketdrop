@@ -2549,3 +2549,53 @@ Each queue alert carries a `queue` label. In the stack's values
   A real drop's crowd would make 120 seconds normal for fulfillment, which
   is throttled on purpose. To be reconsidered after a load run
   (`make demo-drop TARGET=cluster`).
+
+## 88. One order is one trace: OpenTelemetry in the platform library, with the trace carried inside the event
+
+**Decision.** Decided on 28 December 2026 (Phase 7 step 4). The services
+record OpenTelemetry spans through `pkg/platform/tracing` and send them over
+OTLP gRPC to an OpenTelemetry Collector, which passes them to Tempo for
+Grafana to read (ticketdrop-gitops `platform/otel-collector` and
+`platform/tempo`).
+- Tracing is on only where `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- Over HTTP the trace travels in the W3C `traceparent` header.
+- Between services it travels in the event, as a new optional field
+  `traceparent`, stored in the outbox with the rest of the event.
+- Each event has two spans, `publish <type>` and `handle <type>`.
+- Every trace is kept. Log lines carry `trace_id` beside `correlation_id`.
+
+**Why.**
+- The relay publishes an event after the request that wrote it has ended, so
+  a trace that isn't saved with the event is lost there. The outbox holds the
+  whole event as JSON, so the field needed no migration, and adding a field is
+  what `pkg/contracts` allows.
+- A span for publishing separates two waits: the gap before it is the outbox,
+  the gap after it is SQS. With only a consumer span they would be one gap.
+- In the platform library, no service's own code changes, apart from one line
+  in the gateway, which has its own proxy.
+- With one switch, compose and Docker Desktop, which have no collector, run as
+  before. With it off, no event carried the field and no log line a `trace_id`.
+- Orders matter more than spans. They are sent in the background and dropped
+  when the queue is full, and shutdown waits for the last ones 3 seconds at
+  most, inside `SHUTDOWN_TIMEOUT`.
+
+**Checked** on the compose stack, with the same collector and Tempo versions
+beside it; not yet in the cluster:
+- One order through the shopfront gave one trace: 17 spans, 7 services.
+- `make drop-check` passed with tracing off (`KILL=payments`), on
+  (`KILL=inventory`), and on with the collector stopped (`KILL=fulfillment`).
+- With no collector, all the services stopped cleanly within 6 seconds.
+- `make outage-check` passed with tracing off.
+
+**Cost.**
+- Each binary now carries the OpenTelemetry SDK and gRPC.
+- Spans still in memory are lost when a pod is killed, and all of them while
+  the collector is away. Each service then logs a warning about every ten
+  seconds.
+- Keeping every trace suits a handful of orders. A real drop would need
+  sampling, through OpenTelemetry's own `OTEL_TRACES_SAMPLER`.
+- The scheduler's timer calls and the shopfront's status requests each make
+  small traces of their own, so an order is found by its POST.
+- A `traceparent` sent by a customer is accepted as it is, so an outside
+  caller can choose their own trace ID or ask not to be traced. Nothing
+  depends on it but the traces.

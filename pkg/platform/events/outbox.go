@@ -14,6 +14,9 @@ import (
 	snstypes "github.com/aws/aws-sdk-go-v2/service/sns/types"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing"
 )
 
 // Publisher sends an event to the bus.
@@ -30,7 +33,20 @@ type SNSPublisher struct {
 	Metrics  *Metrics
 }
 
-func (p *SNSPublisher) Publish(ctx context.Context, e Event) error {
+// Publish sends e in a span of its own, between the span that wrote the event
+// and the ones that handle it. In a trace, the gap before it is the time spent
+// in the outbox and the gap after it the time spent in SQS.
+func (p *SNSPublisher) Publish(ctx context.Context, e Event) (err error) {
+	if e.TraceParent != "" {
+		var span trace.Span
+		ctx, span = tracing.Span(tracing.WithParent(ctx, e.TraceParent), "publish "+e.Type, trace.SpanKindProducer, attributes(e)...)
+		defer func() {
+			tracing.Fail(span, err)
+			span.End()
+		}()
+		e.TraceParent = tracing.Parent(ctx)
+	}
+
 	body, err := json.Marshal(e)
 	if err != nil {
 		return fmt.Errorf("encode event %s: %w", e.ID, err)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/correlation"
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/httpx"
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing"
 )
 
 // Upstreams are the services the gateway forwards to.
@@ -48,7 +49,8 @@ func to(target *url.URL, log *slog.Logger) http.Handler {
 	transport.ResponseHeaderTimeout = 10 * time.Second
 
 	return &httputil.ReverseProxy{
-		Transport: transport,
+		// The span and the trace header, as httpx.NewClient does for the others.
+		Transport: tracing.Transport(transport),
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
 			r.SetXForwarded()
