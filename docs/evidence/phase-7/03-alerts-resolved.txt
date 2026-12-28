@@ -1,0 +1,111 @@
+Mon Dec 28 03:35:10 PM KST 2026
++ ppf=741510
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
++ apf=741511
++ curl -s -o /dev/null localhost:9090/-/ready
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
++ curl -s -o /dev/null localhost:9093/-/ready
++ kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
++ command kubectl --context ticketdrop-eks annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas-
+scaledobject.keda.sh/fulfillment annotated
+++ AWS_PROFILE=ticketdrop
+++ AWS_PAGER=
+++ aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text
++ d=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events-dlq
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ aws sqs purge-queue --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events-dlq
++ wait_for TicketDropQueueBacklog inactive
+++ seq 1 40
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '15:35:18 TicketDropQueueBacklog firing'
+15:35:18 TicketDropQueueBacklog firing
++ '[' firing = inactive ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '15:35:48 TicketDropQueueBacklog firing'
+15:35:48 TicketDropQueueBacklog firing
++ '[' firing = inactive ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '15:36:19 TicketDropQueueBacklog firing'
+15:36:19 TicketDropQueueBacklog firing
++ '[' firing = inactive ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '15:36:50 TicketDropQueueBacklog firing'
+15:36:50 TicketDropQueueBacklog firing
++ '[' firing = inactive ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '15:37:20 TicketDropQueueBacklog firing'
+15:37:20 TicketDropQueueBacklog firing
++ '[' firing = inactive ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '15:37:51 TicketDropQueueBacklog firing'
+15:37:51 TicketDropQueueBacklog firing
++ '[' firing = inactive ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '15:38:22 TicketDropQueueBacklog inactive'
+15:38:22 TicketDropQueueBacklog inactive
++ '[' inactive = inactive ']'
++ return 0
++ wait_for TicketDropDeadLetter inactive
+++ seq 1 40
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '15:38:22 TicketDropDeadLetter inactive'
+15:38:22 TicketDropDeadLetter inactive
++ '[' inactive = inactive ']'
++ return 0
++ curl -s localhost:9090/api/v1/alerts
++ jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv'
++ column -t
+TargetDown                  pending  -
+Watchdog                    firing   -
+KubePodNotReady             pending  -
+KubePodNotReady             pending  -
+KubePodNotReady             pending  -
+KubePodNotReady             pending  -
+KubePodNotReady             pending  -
+KubeletInstanceUnreachable  pending  -
++ curl -s localhost:9093/api/v2/alerts
++ jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv'
++ column -t
+Watchdog  active  null  -
++ kill 741510 741511
+bash: kill: (741510) - No such process
+bash: kill: (741511) - No such process
