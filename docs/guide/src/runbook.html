@@ -2647,10 +2647,10 @@ set -x
 # Hold fulfillment at 0 pods
 kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite
 # A drop that opened a minute ago (409 on a rerun: already open), then 10 orders through the shop
-curl -sS -o /dev/null -w &#x27;%{http_code}\n&#x27; -X PUT localhost:8091/internal/v1/drops/alerts-1 -H &#x27;Content-Type: application/json&#x27; \
+curl -sS -o /dev/null -w &#x27;%{http_code}\n&#x27; -X PUT localhost:8091/internal/v1/drops/alerts-2 -H &#x27;Content-Type: application/json&#x27; \
   -d &quot;{\&quot;name\&quot;:\&quot;Alerts check\&quot;,\&quot;venue\&quot;:\&quot;kahmedt.com\&quot;,\&quot;opens_at\&quot;:\&quot;$(date -u -d &#x27;-1 min&#x27; +%Y-%m-%dT%H:%M:%SZ)\&quot;,\&quot;tiers\&quot;:[{\&quot;tier\&quot;:\&quot;general\&quot;,\&quot;price_cents\&quot;:2500,\&quot;capacity\&quot;:100}]}&quot;
 sleep 3
-for i in $(seq 1 10); do curl -sk -o /dev/null -w &#x27;%{http_code} &#x27; -X POST https://shop.kahmedt.com/drops/alerts-1/orders \
+for i in $(seq 1 10); do curl -sk -o /dev/null -w &#x27;%{http_code} &#x27; -X POST https://shop.kahmedt.com/drops/alerts-2/orders \
   --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode &quot;email=alert$i@example.com&quot;; sleep 2; done; echo
 # Their order.confirmed events wait in fulfillment-events; fulfillment&#x27;s pods, none
 kt get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment

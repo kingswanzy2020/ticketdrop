@@ -3722,10 +3722,10 @@ set -x
 <span class="cm"># Hold fulfillment at 0 pods</span>
 kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite
 <span class="cm"># A drop that opened a minute ago (409 on a rerun: already open), then 10 orders through the shop</span>
-curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/alerts-1 -H 'Content-Type: application/json' \
+curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/alerts-2 -H 'Content-Type: application/json' \
   -d "{\"name\":\"Alerts check\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
 sleep 3
-for i in $(seq 1 10); do curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-1/orders \
+for i in $(seq 1 10); do curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders \
   --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode "email=alert$i@example.com"; sleep 2; done; echo
 <span class="cm"># Their order.confirmed events wait in fulfillment-events; fulfillment's pods, none</span>
 kt get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment
