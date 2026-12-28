@@ -15,6 +15,7 @@ import (
 
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/correlation"
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/httpx"
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing/tracingtest"
 )
 
 // gateway returns a running gateway in front of the three upstream addresses.
@@ -77,6 +78,32 @@ func TestForwardsListedRoutes(t *testing.T) {
 	}
 	if got := resp.Header.Values(correlation.Header); len(got) != 1 || got[0] != "req-123" {
 		t.Errorf("response correlation headers = %q, want exactly one req-123", got)
+	}
+}
+
+// The gateway builds its own transport, so it has to pass the trace on itself.
+func TestPassesTheTraceOn(t *testing.T) {
+	rec := tracingtest.Record(t)
+	var got atomic.Value
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got.Store(r.Header.Values("traceparent"))
+	}))
+	defer upstream.Close()
+	gw := gateway(t, upstream.URL, upstream.URL, upstream.URL)
+
+	req, _ := http.NewRequest(http.MethodPost, gw.URL+"/v1/orders", strings.NewReader(`{}`))
+	req.Header.Set("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	// One header, naming the gateway's own span and not the caller's.
+	call := tracingtest.Named(t, rec, "POST 127.0.0.1").SpanContext()
+	want := "00-0af7651916cd43dd8448eb211c80319c-" + call.SpanID().String() + "-01"
+	if h, _ := got.Load().([]string); len(h) != 1 || h[0] != want {
+		t.Errorf("upstream saw traceparent %q, want %q", h, want)
 	}
 }
 

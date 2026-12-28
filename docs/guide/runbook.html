@@ -2833,7 +2833,7 @@ Alertmanager lists only Watchdog</code></pre>
 <p><strong>Check it worked.</strong> Both alerts fired in Prometheus and reached Alertmanager under <code>ticketdrop</code>, then resolved after the clean-up.</p>
 <h3 id="p7-s4">7.4 Optional: follow one order</h3>
 <p>Workbook: <a href="workbook.html#p7-s4">Phase 7, step 4</a></p>
-<p><strong>What you do.</strong> Follow one order through every service as a single trace in Grafana. The OpenTelemetry Collector and Tempo are written (28 December); after them come the merge, the tracing code, the services' settings, and then the trace itself, in that order.</p>
+<p><strong>What you do.</strong> Follow one order through every service as a single trace in Grafana. The OpenTelemetry Collector, Tempo and the tracing code are written (28 December). What's left, in order: check the two apps, point the services at the collector, and then the trace itself.</p>
 <p><strong>Why.</strong> The dashboards show averages for each service. A trace shows one order: which service had it when, how long each took, and how long it only waited, in the outbox or in SQS.</p>
 <p><strong>How a trace gets to Grafana:</strong></p>
 <pre class="text"><code>service  --4317--&gt;  otel-collector  --4317--&gt;  tempo  &lt;--3200--  Grafana
@@ -2869,14 +2869,15 @@ until curl -s -o /dev/null localhost:3200/ready; do sleep 1; done
 curl -s localhost:3200/ready; echo
 kill $tpf</code></pre>
 <p>What to expect: both apps Synced and Healthy, both pods <code>1/1 Running</code>, and <code>ready</code> from Tempo. In Grafana, Connections, Data sources lists Tempo beside Prometheus. If it doesn't, restart Grafana so it reads its data sources again: <code>kt rollout restart deploy/kube-prometheus-stack-grafana -n monitoring</code>.</p>
-<p><strong>3. The tracing code</strong>, in <code>ticketdrop</code>. Not written yet, and nothing after this works without it:</p>
+<p><strong>3. The tracing code</strong>, in <code>ticketdrop</code>. Written on 28 December (DECISIONS 88):</p>
 <ul>
 <li><code>pkg/platform/tracing/</code>: starts OpenTelemetry when <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> is set, and does nothing when it isn't. Each service names itself in its spans (<code>service.name</code>).</li>
-<li><code>pkg/platform/httpx/</code> and <code>services/gateway/internal/proxy/proxy.go</code>: a span for each request in and each call out. The trace ID travels in the <code>traceparent</code> header, the way <code>X-Correlation-ID</code> does today. The gateway has its own proxy, so it needs its own change.</li>
-<li><code>pkg/platform/events/</code>: the same value as a new optional field in the event. An HTTP header can't do this job: the relay sends the event after the request has ended, so the trace ID has to be saved with it. The outbox stores the whole event as JSON, so no migration is needed.</li>
-<li><code>pkg/platform/logging/logging.go</code>: <code>trace_id</code> on each log line, so a log line leads to its trace.</li>
+<li><code>pkg/platform/httpx/</code> and <code>services/gateway/internal/proxy/proxy.go</code>: a span for each request in and each call out. The trace ID travels in the <code>traceparent</code> header, the way <code>X-Correlation-ID</code> does today. The gateway has its own proxy, so it has its own change.</li>
+<li><code>pkg/platform/events/</code>: the same value as a new optional field in the event. An HTTP header can't do this job: the relay sends the event after the request has ended, so the trace ID has to be saved with it. The outbox stores the whole event as JSON, so no migration is needed. Each event gets two spans: <code>publish order.created</code> when the relay sends it, and <code>handle order.created</code> when a consumer takes it.</li>
+<li><code>pkg/platform/logging/logging.go</code>: <code>trace_id</code> on the log lines of a traced request or event, so a log line leads to its trace.</li>
+<li><code>pkg/platform/service/service.go</code>: starts tracing with the service, and on shutdown sends the last spans, for at most 3 seconds.</li>
 </ul>
-<p>Run <code>make test</code>, <code>make vet</code> and <code>make drop-check</code> before merging, as it touches the event path. Then CD builds the nine images, and their tags reach <code>ticketdrop-gitops</code>.</p>
+<p>It was checked on the local stack with this collector and Tempo beside it: one order gave one trace of 17 spans across 7 services. <code>make drop-check</code> passed with tracing off, with it on, and with the collector stopped; <code>make outage-check</code> passed with it off. After the merge CD builds the nine images, and their tags reach <code>ticketdrop-gitops</code>. The new images change nothing until section 4 gives them the setting.</p>
 <p><strong>4. Point the services at the collector</strong>, in <code>ticketdrop-gitops</code>, once those images are released. First the collector as a peer the chart knows, in <code>charts/service/values.yaml</code>, under <code>networkPolicy.external</code>:</p>
 <pre class="text"><code>    # EKS only: the OpenTelemetry Collector, for traces.
     otel-collector:
@@ -2920,14 +2921,15 @@ kill $cpf $tpf</code></pre>
 <p><strong>6. Read it in Grafana.</strong> Open Explore, choose Tempo, and paste the trace ID. Each row is a span and its width is time:</p>
 <ul>
 <li><strong>The nested rows at the top</strong> are the HTTP part: web waits on gateway, gateway on orders, orders on inventory. It ends when the shop answers.</li>
-<li><strong>The rows further right</strong> are the consumers, one after another: payments, inventory, fulfillment, orders, notifications.</li>
-<li><strong>The empty space before a consumer's row</strong> is the event waiting. With pods at 0 it's mostly KEDA and a node starting. Place a second order straight after and the gaps shrink to the outbox and SQS alone.</li>
+<li><strong>The rows further right</strong> come in pairs, one pair for each event: <code>publish</code>, from the service that wrote it, then <code>handle</code>, from the one that takes it: payments, inventory, fulfillment, orders, notifications.</li>
+<li><strong>The empty space before a <code>publish</code> row</strong> is the event waiting in the outbox.</li>
+<li><strong>The empty space between <code>publish</code> and <code>handle</code></strong> is the event waiting in SQS. With pods at 0 it's mostly KEDA and a node starting. Place a second order straight after and it shrinks to SQS alone.</li>
 <li><strong>payments and fulfillment are slow on purpose</strong> (<code>PAYMENT_LATENCY</code>, <code>SIMULATED_RENDER_TIME</code>).</li>
 </ul>
 <p>Save the screenshot as <code>docs/evidence/phase-7/04-one-order-trace.png</code> in <code>ticketdrop</code>, in the same session: Tempo keeps a trace for an hour and loses it on a restart.</p>
 <p><strong>If there's no trace,</strong> follow the path from the start:</p>
 <ul>
-<li><strong>The service:</strong> its log for export errors, and <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> in its pod. A timeout is a missing way out, so check its <code>externalCalls</code>.</li>
+<li><strong>The service:</strong> its log, where a warning <code>tracing</code> about every ten seconds means it can't reach the collector. A timeout is usually a missing way out, so check its <code>externalCalls</code>. No warning and no trace: <code>OTEL_EXPORTER_OTLP_ENDPOINT</code> isn't in its pod.</li>
 <li><strong>The collector:</strong> its log. An error naming <code>tempo:4317</code> means it has the spans and can't pass them on.</li>
 <li><strong>Tempo:</strong> open the trace by its ID, from the <code>trace_id</code> in a service's log. If that works and search doesn't, wait 30 seconds.</li>
 <li><strong>A trace that stops at orders:</strong> the trace ID didn't get into the event, or the consumer didn't read it.</li>

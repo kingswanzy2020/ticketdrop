@@ -15,6 +15,7 @@ import (
 
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/correlation"
 	"github.com/kingswanzy2020/ticketdrop/pkg/platform/db"
+	"github.com/kingswanzy2020/ticketdrop/pkg/platform/tracing"
 )
 
 // Event is the envelope every message on the bus uses.
@@ -24,13 +25,17 @@ type Event struct {
 	// Type says what happened, such as "order.created". Queues filter on it.
 	Type string `json:"type"`
 	// Source is the service that published the event.
-	Source        string          `json:"source"`
-	OccurredAt    time.Time       `json:"occurred_at"`
-	CorrelationID string          `json:"correlation_id,omitempty"`
-	Data          json.RawMessage `json:"data"`
+	Source        string    `json:"source"`
+	OccurredAt    time.Time `json:"occurred_at"`
+	CorrelationID string    `json:"correlation_id,omitempty"`
+	// TraceParent is the span this event comes from, in the W3C traceparent
+	// format. It is stored with the event because the relay publishes it after
+	// the request that wrote it has ended. Empty when tracing is off.
+	TraceParent string          `json:"traceparent,omitempty"`
+	Data        json.RawMessage `json:"data"`
 }
 
-// New builds an event carrying data, with the correlation ID from ctx.
+// New builds an event carrying data, with the correlation ID and trace from ctx.
 func New(ctx context.Context, source, typ string, data any) (Event, error) {
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -42,6 +47,7 @@ func New(ctx context.Context, source, typ string, data any) (Event, error) {
 		Source:        source,
 		OccurredAt:    time.Now().UTC(),
 		CorrelationID: correlation.From(ctx),
+		TraceParent:   tracing.Parent(ctx),
 		Data:          raw,
 	}, nil
 }
