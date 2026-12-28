@@ -1,0 +1,208 @@
+Mon Dec 28 02:51:15 PM KST 2026
++ ppf=704292
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
++ apf=704293
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ curl -s -o /dev/null localhost:9093/-/ready
++ cpf=704633
++ command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ kt annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite
++ command kubectl --context ticketdrop-eks annotate scaledobject fulfillment -n ticketdrop autoscaling.keda.sh/paused-replicas=0 --overwrite
+scaledobject.keda.sh/fulfillment annotated
+++ date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ
++ curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/alerts-2 -H 'Content-Type: application/json' -d '{"name":"Alerts check","venue":"kahmedt.com","opens_at":"2026-12-28T05:50:31Z","tiers":[{"tier":"general","price_cents":2500,"capacity":100}]}'
+200
++ sleep 3
+++ seq 1 10
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert1@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert2@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert3@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert4@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert5@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert6@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert7@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert8@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert9@example.com
+303 + sleep 2
++ for i in $(seq 1 10)
++ curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/alerts-2/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=alert10@example.com
+303 + sleep 2
++ echo
+
++ kt get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment
++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -l app.kubernetes.io/name=fulfillment
+No resources found in ticketdrop namespace.
++ wait_for TicketDropQueueBacklog firing
+++ seq 1 40
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:52:03 TicketDropQueueBacklog inactive'
+14:52:03 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:52:34 TicketDropQueueBacklog inactive'
+14:52:34 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:53:05 TicketDropQueueBacklog inactive'
+14:53:05 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:53:35 TicketDropQueueBacklog inactive'
+14:53:35 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:54:06 TicketDropQueueBacklog inactive'
+14:54:06 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:54:37 TicketDropQueueBacklog inactive'
+14:54:37 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:55:07 TicketDropQueueBacklog inactive'
+14:55:07 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:55:38 TicketDropQueueBacklog inactive'
+14:55:38 TicketDropQueueBacklog inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=pending
+++ date +%T
++ echo '14:56:08 TicketDropQueueBacklog pending'
+14:56:08 TicketDropQueueBacklog pending
++ '[' pending = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=pending
+++ date +%T
++ echo '14:56:39 TicketDropQueueBacklog pending'
+14:56:39 TicketDropQueueBacklog pending
++ '[' pending = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=pending
+++ date +%T
++ echo '14:57:10 TicketDropQueueBacklog pending'
+14:57:10 TicketDropQueueBacklog pending
++ '[' pending = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=pending
+++ date +%T
++ echo '14:57:40 TicketDropQueueBacklog pending'
+14:57:40 TicketDropQueueBacklog pending
++ '[' pending = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropQueueBacklog '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '14:58:11 TicketDropQueueBacklog firing'
+14:58:11 TicketDropQueueBacklog firing
++ '[' firing = firing ']'
++ return 0
++ curl -s localhost:9090/api/v1/alerts
++ jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv'
++ column -t
+Watchdog                    firing   -
+TicketDropDeadLetter        firing   payments-events-dlq
+TicketDropQueueBacklog      firing   fulfillment-events
+KubeletInstanceUnreachable  pending  -
++ curl -s localhost:9093/api/v2/alerts
++ jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv'
++ column -t
+TicketDropDeadLetter    active  ticketdrop  payments-events-dlq
+Watchdog                active  null        -
+TicketDropQueueBacklog  active  ticketdrop  fulfillment-events
++ kill 704292 704293 704633

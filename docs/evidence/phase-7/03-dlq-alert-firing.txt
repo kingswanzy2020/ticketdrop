@@ -1,0 +1,121 @@
+Mon Dec 28 02:39:08 PM KST 2026
++ ppf=694115
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
++ apf=694116
++ curl -s -o /dev/null localhost:9090/-/ready
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ curl -s -o /dev/null localhost:9093/-/ready
+++ AWS_PROFILE=ticketdrop
+++ AWS_PAGER=
+++ aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text
++ u=https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ aws sqs send-message --queue-url https://sqs.us-east-1.amazonaws.com/<account-id>/payments-events --message-body 'this is not an event' --query MessageId --output text
+037ac2e7-2b1d-428d-bf29-4605199e146a
++ wait_for TicketDropDeadLetter firing
+++ seq 1 40
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:39:19 TicketDropDeadLetter inactive'
+14:39:19 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:39:49 TicketDropDeadLetter inactive'
+14:39:49 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:40:20 TicketDropDeadLetter inactive'
+14:40:20 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:40:51 TicketDropDeadLetter inactive'
+14:40:51 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:41:21 TicketDropDeadLetter inactive'
+14:41:21 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:41:52 TicketDropDeadLetter inactive'
+14:41:52 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:42:23 TicketDropDeadLetter inactive'
+14:42:23 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=inactive
+++ date +%T
++ echo '14:42:53 TicketDropDeadLetter inactive'
+14:42:53 TicketDropDeadLetter inactive
++ '[' inactive = firing ']'
++ sleep 30
++ for i in $(seq 1 40)
+++ curl -s localhost:9090/api/v1/alerts
+++ jq -r --arg a TicketDropDeadLetter '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"'
++ s=firing
+++ date +%T
++ echo '14:43:24 TicketDropDeadLetter firing'
+14:43:24 TicketDropDeadLetter firing
++ '[' firing = firing ']'
++ return 0
++ curl -s localhost:9090/api/v1/alerts
++ jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv'
++ column -t
+Watchdog              firing  -
+TicketDropDeadLetter  firing  payments-events-dlq
++ curl -s localhost:9093/api/v2/alerts
++ jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv'
++ column -t
+TicketDropDeadLetter  active  ticketdrop  payments-events-dlq
+Watchdog              active  null        -
++ kill 694115 694116

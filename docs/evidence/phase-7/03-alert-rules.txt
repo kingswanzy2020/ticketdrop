@@ -1,0 +1,117 @@
+Mon Dec 28 02:37:49 PM KST 2026
++ kt get application alerts -n argocd
++ command kubectl --context ticketdrop-eks get application alerts -n argocd
+NAME     SYNC STATUS   HEALTH STATUS
+alerts   Synced        Healthy
++ kt get prometheusrules -n monitoring
++ command kubectl --context ticketdrop-eks get prometheusrules -n monitoring
+NAME                                                              AGE
+kube-prometheus-stack-alertmanager.rules                          106m
+kube-prometheus-stack-config-reloaders                            106m
+kube-prometheus-stack-general.rules                               106m
+kube-prometheus-stack-k8s.rules.container-cpu-usage-seconds-tot   106m
+kube-prometheus-stack-k8s.rules.container-memory-cache            106m
+kube-prometheus-stack-k8s.rules.container-memory-rss              106m
+kube-prometheus-stack-k8s.rules.container-memory-swap             106m
+kube-prometheus-stack-k8s.rules.container-memory-working-set-by   106m
+kube-prometheus-stack-k8s.rules.container-resource                106m
+kube-prometheus-stack-k8s.rules.pod-owner                         106m
+kube-prometheus-stack-kube-apiserver-availability.rules           106m
+kube-prometheus-stack-kube-apiserver-burnrate.rules               106m
+kube-prometheus-stack-kube-apiserver-histogram.rules              106m
+kube-prometheus-stack-kube-apiserver-slos                         106m
+kube-prometheus-stack-kube-prometheus-general.rules               106m
+kube-prometheus-stack-kube-prometheus-node-recording.rules        106m
+kube-prometheus-stack-kube-state-metrics                          106m
+kube-prometheus-stack-kubelet.rules                               106m
+kube-prometheus-stack-kubernetes-apps                             106m
+kube-prometheus-stack-kubernetes-resources                        106m
+kube-prometheus-stack-kubernetes-storage                          106m
+kube-prometheus-stack-kubernetes-system                           106m
+kube-prometheus-stack-kubernetes-system-apiserver                 106m
+kube-prometheus-stack-kubernetes-system-kubelet                   106m
+kube-prometheus-stack-node-exporter                               106m
+kube-prometheus-stack-node-exporter.rules                         106m
+kube-prometheus-stack-node-network                                106m
+kube-prometheus-stack-node.rules                                  106m
+kube-prometheus-stack-prometheus                                  106m
+kube-prometheus-stack-prometheus-operator                         106m
+ticketdrop-queues                                                 19m
++ ppf=692848
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090
++ apf=692849
++ curl -s -o /dev/null localhost:9090/-/ready
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ sleep 1
++ curl -s -o /dev/null localhost:9090/-/ready
++ curl -s -o /dev/null localhost:9093/-/ready
++ curl -s localhost:9090/api/v1/rules
++ jq -r '.data.groups[] | select(.name == "ticketdrop-queues") | .rules[] | [.name, .state, .query] | @tsv'
+TicketDropDeadLetter	inactive	label_replace(max by (dimension_QueueName) (aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName=~".*-dlq"}) > 0, "queue", "$1", "dimension_QueueName", "(.*)")
+TicketDropQueueBacklog	inactive	label_replace(aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"} > 120, "queue", "$1", "dimension_QueueName", "(.*)")
+TicketDropSQSMetricMissing	inactive	absent(aws_sqs_approximate_age_of_oldest_message_maximum)
++ curl -s localhost:9090/api/v1/alerts
++ jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv'
++ column -t
+Watchdog  firing  -
++ curl -s localhost:9093/api/v2/alerts
++ jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv'
++ column -t
+Watchdog  active  null  -
++ curl -s localhost:9093/api/v2/status
++ jq -r .config.original
++ sed -n '/^route:/,$p'
+route:
+  receiver: ticketdrop
+  group_by:
+  - alertname
+  - queue
+  continue: false
+  routes:
+  - receiver: "null"
+    matchers:
+    - alertname="Watchdog"
+    continue: false
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+inhibit_rules:
+- source_matchers:
+  - severity="critical"
+  target_matchers:
+  - severity=~"warning|info"
+  equal:
+  - namespace
+  - alertname
+- source_matchers:
+  - severity="warning"
+  target_matchers:
+  - severity="info"
+  equal:
+  - namespace
+  - alertname
+- source_matchers:
+  - alertname="InfoInhibitor"
+  target_matchers:
+  - severity="info"
+  equal:
+  - namespace
+- target_matchers:
+  - alertname="InfoInhibitor"
+receivers:
+- name: ticketdrop
+  labels:
+    name: ticketdrop
+- name: "null"
+  labels:
+    name: "null"
+templates:
+- /etc/alertmanager/config/*.tmpl
+
++ kill 692848 692849

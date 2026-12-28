@@ -3787,7 +3787,8 @@ Alertmanager lists only Watchdog</div>
     </ul></dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>03-alert-rules.txt</code>, after the merge.</li>
-      <li><span class="once">Only now</span> <code>03-dlq-alert-firing.txt</code> and <code>03-dlq-alert-firing.png</code>, and <code>03-queue-age-alert-firing.txt</code> and <code>03-queue-age-alert-firing.png</code>: each screenshot is Alertmanager's alert list while that alert fires.</li>
+      <li><span class="once">Only now</span> <code>03-dlq-alert-firing.txt</code> and <code>03-queue-age-alert-firing.txt</code> (saved 28 December).</li>
+      <li><span class="once">Only now</span> <code>03-fired-alerts.png</code> (saved 28 December): Prometheus's alerts page, filtered to <code>ticketdrop</code>, and Alertmanager's, filtered to receiver <code>ticketdrop</code>, while both alerts fire. It was taken while the queue-age alert fired, before the clean-up, when the dead-letter alert was still firing too, so one screenshot shows both.</li>
       <li><code>03-alerts-resolved.txt</code>, after the clean-up.</li>
     </ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s3">This step in the runbook</a>, with each command explained.</dd>
