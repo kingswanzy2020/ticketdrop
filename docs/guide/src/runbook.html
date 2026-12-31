@@ -994,7 +994,7 @@ plan exit 0</code></pre>
 <li>With control-plane logging on, EKS can recreate its log group after destroy, without retention. The orphan check should catch it.</li>
 <li>Revisit Postgres: one CNPG instance with max_connections 100 was sized for a laptop (DECISIONS 31 and 57).</li>
 </ul>
-<p><strong>Costs.</strong> The control plane, <span class="math inline">0.10<em>a</em><em>n</em><em>h</em><em>o</em><em>u</em><em>r</em>(</span>0.60 on an extended-support version, so stay on 1.35 or later); two t4g.medium nodes, about $0.034 an hour each; their gp3 volumes; the KMS key, about $1 a month prorated; logs, $0.50 per GB. To stop: destroy, then the orphan check.</p>
+<p><strong>Costs.</strong> The control plane, $0.10 an hour ($0.60 on an extended-support version, so stay on 1.35 or later); two t4g.medium nodes, about $0.034 an hour each; their gp3 volumes; the KMS key, about $1 a month prorated; logs, $0.50 per GB. To stop: destroy, then the orphan check.</p>
 <p>Run from <code>ticketdrop/terraform/live/cluster</code> (bills: starts something AWS charges for):</p>
 <pre class="bash"><code># Go to the cluster layer
 cd &quot;$TD/terraform/live/cluster&quot;
@@ -3282,7 +3282,7 @@ autoscaling:
     # No endpoint: KEDA calls the real SQS.
     endpoint: null</code></pre>
 <p>The queue names come from Terraform (aws_sqs_queue.events, one &lt;svc&gt;-events queue for each of payments, inventory, fulfillment, orders and notifications), and the topic is ticketdrop-events. Check both against the Docker Desktop file and the Terraform before you copy this to the others.</p>
-<p><strong>The other services follow the same pattern</strong>, taking only what they have in their Docker Desktop file:</p>
+<p><strong>The other services follow the same pattern</strong>: each EKS file sets only the keys that service already has in its local file, charts/service/values/values-&lt;svc&gt;.yaml (the "Docker Desktop file"). Helm merges three layers and the later one wins: charts/service/values.yaml, then that local file, then charts/service/values/eks/values-&lt;svc&gt;.yaml. Per service:</p>
 <ul>
 <li><strong>payments, inventory, orders, notifications:</strong> env, externalSecret (except notifications, which has no database), externalCalls, and their own queue URL.</li>
 <li><strong>catalog, scheduler:</strong> no queue. externalSecret, externalCalls [postgres] plus aws only if they call SNS. Read their Docker Desktop file to see which env keys they have.</li>
@@ -3296,6 +3296,7 @@ route:
   hostname: shop.kahmedt.com</code></pre>
 <p><strong>One thing to settle before you write these.</strong> Today only fulfillment has autoscaling.enabled: true. The workbook's expected output lists five ScaledObjects (fulfillment, inventory, notifications, orders, payments). Either the four other EKS files also turn autoscaling on, with their own queue settings, or the expected output should show one. Decide which you want, and check decision 57's connection table first, since KEDA's maximum of 5 pods multiplies each pod's DATABASE_MAX_CONNS.</p>
 <h3 id="pr-2-the-appproject-and-the-applicationset">PR 2: the AppProject and the ApplicationSet</h3>
+<p>Why a second AppProject: the existing platform project installs add-ons, so it may deploy to any namespace and create cluster-wide resources. The new ticketdrop project allows only this repo, only the ticketdrop namespace and nothing cluster-scoped, so a stray ClusterRole or wrong namespace in a service's chart is refused instead of applied.</p>
 <p><strong>bootstrap/project-ticketdrop.yaml</strong> (sketch, modelled on bootstrap/project.yaml):</p>
 <pre class="yaml"><code># What the services may deploy: this repo only, into ticketdrop only, and
 # nothing cluster-wide. Tighter than platform, which installs add-ons.
