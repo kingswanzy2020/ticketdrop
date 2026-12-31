@@ -550,6 +550,7 @@ Dates: <20th December> to <end>. Exit check: <the check from the plan, and wheth
 - On 31st December: The first order's trace had 17 spans across 7 services and took 58.87 s. The shopfront had answered the customer in 31 ms. Almost all the rest, 57.4 s, was waiting for payments, fulfillment and notifications to start from zero, 18 to 21 s each.
 - On 31st December: With those three already running, the same path took 1.35 s, and the waits before them were 49 to 84 ms. The dashboards showed that the queues waited; the trace showed where one order spent its time.
 - On 31st December: A declined order's trace had 14 spans and no fulfillment, as there was no ticket to issue. After `payment.failed` it splits in two: inventory puts the ticket back, and orders marks the order failed and tells notifications.
+- On 31st December: I fired the third alert, the one for missing queue metrics, by stopping YACE. I had to tell Argo CD to skip the `yace` app first, or it would have started it again. The alert fired about 12 minutes after YACE stopped, 10 of them the rule's own wait, and cleared within a minute of starting it again. All three alerts have now been seen firing.
 
 ### 1. The problem
 What this phase had to solve, and what would have gone wrong without it.

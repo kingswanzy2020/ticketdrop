@@ -2574,8 +2574,8 @@ kahmedt.com.   NS
 kahmedt.com.   SOA</code></pre>
 <p><em>After the session: the GitOps PR that puts letsencrypt-staging back.</em></p>
 <p><strong>Check it worked.</strong> Phase 6's exit (listed in the workbook) is met in one session.</p>
-<h2 id="phase-7">Phase 7: Observability (draft)</h2>
-<p>Draft phase: Prometheus and Grafana, and alerts that you fire once on purpose. Versions and names are settled when the phase starts, so treat these commands as a plan. &lt;release&gt; is the Helm release name you pick for kube-prometheus-stack.</p>
+<h2 id="phase-7">Phase 7: Observability</h2>
+<p>Finished on 31 December 2026: Prometheus and Grafana, alerts that you fire once on purpose, and one order followed as a trace.</p>
 <h3 id="p7-s1">7.1 Prometheus scrapes every service</h3>
 <p>Workbook: <a href="workbook.html#p7-s1">Phase 7, step 1</a></p>
 <p><strong>What you do.</strong> kube-prometheus-stack from Argo CD, and a ServiceMonitor from the chart for port 9090 /metrics.</p>
@@ -2696,8 +2696,8 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
 <p><strong>Reading the dashboards.</strong> The workbook's step 2 explains each panel, with what the 26 December screenshots showed under orders (<code>docs/evidence/phase-7/02-dashboard-*.jpg</code> and <code>.png</code>).</p>
 <h3 id="p7-s3">7.3 Alerts, each fired once on purpose</h3>
 <p>Workbook: <a href="workbook.html#p7-s3">Phase 7, step 3</a></p>
-<p><strong>What you do.</strong> A <code>PrometheusRule</code> in <code>ticketdrop-gitops/platform/alerts</code>, from the app <code>alerts</code> (wave 4), with <code>TicketDropDeadLetter</code> (any DLQ above 0, no <code>for</code>, critical) and <code>TicketDropQueueBacklog</code> (a consumer queue's oldest message over 120 seconds for 2 minutes, warning), both on the queue metrics YACE already reads. In <code>platform/kube-prometheus-stack/values.yaml</code>, <code>ruleSelectorNilUsesHelmValues: false</code> and an Alertmanager route to a receiver <code>ticketdrop</code>, keeping the chart's <code>"null"</code> receiver for Watchdog. A DECISIONS entry for the thresholds.</p>
-<p><strong>Why.</strong> A dead-lettered message is an order a person has to deal with; an old message is customers waiting. An alert never seen firing is a guess, so each is fired once: a poison message for the DLQ alert, and fulfillment held at no pods for the age alert.</p>
+<p><strong>What you do.</strong> A <code>PrometheusRule</code> in <code>ticketdrop-gitops/platform/alerts</code>, from the app <code>alerts</code> (wave 4), with <code>TicketDropDeadLetter</code> (any DLQ above 0, no <code>for</code>, critical) and <code>TicketDropQueueBacklog</code> (a consumer queue's oldest message over 120 seconds for 2 minutes, warning), both on the queue metrics YACE already reads. An optional third, <code>TicketDropSQSMetricMissing</code> (no queue metrics at all for 10 minutes, warning), is for when YACE itself stops. In <code>platform/kube-prometheus-stack/values.yaml</code>, <code>ruleSelectorNilUsesHelmValues: false</code> and an Alertmanager route to a receiver <code>ticketdrop</code>, keeping the chart's <code>"null"</code> receiver for Watchdog. A DECISIONS entry for the thresholds.</p>
+<p><strong>Why.</strong> A dead-lettered message is an order a person has to deal with; an old message is customers waiting. An alert never seen firing is a guess, so each is fired once: a poison message for the DLQ alert, fulfillment held at no pods for the age alert, and YACE stopped for the third.</p>
 <p>After the merge, once <code>alerts</code> is Synced. It shows the app and its rule, the group as Prometheus loaded it, every alert firing now in Prometheus and in Alertmanager with its receiver, and Alertmanager's routes:</p>
 <pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # The app this step adds, and its rule
@@ -2718,7 +2718,7 @@ curl -s localhost:9093/api/v2/status | jq -r &#x27;.config.original&#x27; | sed 
 # Stop the port-forwards
 kill $ppf $apf</code></pre>
 <p>What to expect:</p>
-<pre class="text"><code>our two rules, state inactive
+<pre class="text"><code>our rules (three with the optional one), state inactive
 Watchdog firing, to null; KubeCPUOvercommit and KubeMemoryOvercommit gone if you disabled them
 a route for ticketdrop</code></pre>
 <p>Sends a message payments can't read and waits until the DLQ alert fires, about five minutes: three tries 30 seconds apart before SQS moves it to the DLQ, then CloudWatch's lag. Take the screenshot before the block stops its port-forwards, or with the screenshot block below:</p>
@@ -2830,7 +2830,70 @@ kill $ppf $apf</code></pre>
 <p>What to expect:</p>
 <pre class="text"><code>both alerts inactive within a few minutes
 Alertmanager lists only Watchdog</code></pre>
-<p><strong>Check it worked.</strong> Both alerts fired in Prometheus and reached Alertmanager under <code>ticketdrop</code>, then resolved after the clean-up.</p>
+<p><strong>The third alert, for missing metrics.</strong> Tells Argo CD to skip the <code>yace</code> app, stops YACE, and waits until the alert fires, about 12 minutes later. Without the skip, the app's <code>selfHeal</code> would start YACE again. Run it after the clean-up above: with YACE stopped, the other two alerts can't see the queues:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
+# Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+# Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a &quot;$1&quot; &#x27;[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // &quot;inactive&quot;&#x27;)
+    echo &quot;$(date +%T) $1 $s&quot;; [ &quot;$s&quot; = &quot;$2&quot; ] &amp;&amp; return 0; sleep 30
+  done; echo &quot;$1 not $2 after 20 minutes&quot;; return 1
+}
+set -x
+# Argo CD would start YACE again, so it skips the app until the clean-up. Then stop YACE
+kt annotate application yace -n argocd argocd.argoproj.io/skip-reconcile=true --overwrite
+kt scale deployment yace -n monitoring --replicas=0
+# Until the alert fires: about 2 minutes to pending, then the rule&#x27;s own 10
+wait_for TicketDropSQSMetricMissing firing
+kt get deployment yace -n monitoring
+# Every alert Prometheus has firing or pending, with its queue
+curl -s localhost:9090/api/v1/alerts | jq -r &#x27;.data.alerts[] | [.labels.alertname, .state, (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# The same alerts as Alertmanager has them, with the receiver each went to
+curl -s localhost:9093/api/v2/alerts | jq -r &#x27;.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(&quot;,&quot;)), (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# Take the screenshot now, then stop the port-forwards. YACE stays stopped until the clean-up
+kill $ppf $apf</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>yace annotated and scaled
+inactive for about 2 minutes, pending for 10, then TicketDropSQSMetricMissing firing
+yace 0/0
+in Alertmanager: TicketDropSQSMetricMissing active, receiver ticketdrop, no queue</code></pre>
+<p>Take the screenshot with the screenshot block above and stop its port-forwards. Then bring YACE back: starts it, removes the skip, and waits until the alert is resolved. Run this even if the block above failed or was stopped, or Argo CD keeps ignoring the app:</p>
+<pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
+# Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+# Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a &quot;$1&quot; &#x27;[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // &quot;inactive&quot;&#x27;)
+    echo &quot;$(date +%T) $1 $s&quot;; [ &quot;$s&quot; = &quot;$2&quot; ] &amp;&amp; return 0; sleep 30
+  done; echo &quot;$1 not $2 after 20 minutes&quot;; return 1
+}
+set -x
+# Start YACE, and give the app back to Argo CD
+kt scale deployment yace -n monitoring --replicas=1
+kt annotate application yace -n argocd argocd.argoproj.io/skip-reconcile-
+kt rollout status deployment yace -n monitoring --timeout=5m
+# Until the alert is resolved, then the app as Argo CD sees it
+wait_for TicketDropSQSMetricMissing inactive
+kt get application yace -n argocd
+# Every alert Prometheus has firing or pending, with its queue
+curl -s localhost:9090/api/v1/alerts | jq -r &#x27;.data.alerts[] | [.labels.alertname, .state, (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+# The same alerts as Alertmanager has them, with the receiver each went to
+curl -s localhost:9093/api/v2/alerts | jq -r &#x27;.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(&quot;,&quot;)), (.labels.queue // &quot;-&quot;)] | @tsv&#x27; | column -t
+kill $ppf $apf</code></pre>
+<p>What to expect:</p>
+<pre class="text"><code>yace successfully rolled out
+TicketDropSQSMetricMissing inactive within a minute or two
+yace Synced and Healthy; Alertmanager lists only Watchdog</code></pre>
+<p><strong>Check it worked.</strong> Both alerts fired in Prometheus and reached Alertmanager under <code>ticketdrop</code>, then resolved after the clean-up. The third fired with YACE stopped, and resolved once it was back.</p>
 <h3 id="p7-s4">7.4 Optional: follow one order</h3>
 <p>Workbook: <a href="workbook.html#p7-s4">Phase 7, step 4</a></p>
 <p><strong>What you do.</strong> Follow one order through every service as a single trace in Grafana. The OpenTelemetry Collector, Tempo and the tracing code are written (28 December). The services have been pointed at the collector since 30 December, so what's left is to run it: check that everything is up, place an order, read its trace, then four more things to see in the traces.</p>
