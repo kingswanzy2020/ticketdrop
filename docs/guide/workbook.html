@@ -175,9 +175,9 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
 <div class="wrap">
 
 <header class="top">
-  <span class="eyebrow">TicketDrop workbook · your part · updated 1 December 2026</span>
+  <span class="eyebrow">TicketDrop workbook · your part · updated 31 December 2026</span>
   <h1>From a laptop to EKS, one phase at a time</h1>
-  <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2 to 6 are finished and folded away. Phase 7 is next.</p>
+  <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2 to 7 are finished and folded away. Phase 8 is open.</p>
   <ul class="facts">
     <li>Repos: <b>ticketdrop/</b> and <b>ticketdrop-gitops/</b></li>
     <li>Commands: <b>each step's Run row</b>, and <a href="#commands">everyday ones here</a></li>
@@ -187,7 +187,8 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
     <li><span class="pill done">Phase 4 finished 30 November</span></li>
     <li><span class="pill done">Phase 5 finished 6 December</span></li>
     <li><span class="pill done">Phase 6 finished 19 December</span></li>
-    <li><span class="pill now">Phase 7 next</span></li>
+    <li><span class="pill done">Phase 7 finished 31 December</span></li>
+    <li><span class="pill now">Phase 8 now</span></li>
   </ul>
 </header>
 
@@ -202,8 +203,8 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
       <tr><td><a href="#phase-4">4. AWS with Terraform</a></td><td><span class="pill done">Done</span></td><td><code>make aws-up</code> gives Ready nodes, and <code>make aws-down</code> leaves nothing billing. Both are timed.</td></tr>
       <tr><td><a href="#phase-5">5. GitOps platform</a></td><td><span class="pill done">Done</span></td><td>Everything is Synced and Healthy with no hand applies, a route gets DNS and a certificate, and Karpenter adds and removes a node.</td></tr>
       <tr><td><a href="#phase-6">6. CD and going live</a></td><td><span class="pill done">Done</span></td><td>A one-line change reaches EKS without <code>kubectl</code>, the app is on HTTPS, and there are no static keys.</td></tr>
-      <tr><td><a href="#phase-7">7. Observability</a></td><td><span class="pill">Draft</span></td><td>Each alert is fired once on purpose and seen firing.</td></tr>
-      <tr><td><a href="#phase-8">8. Drills</a></td><td><span class="pill">Draft</span></td><td>Numbers and screenshots for each drill.</td></tr>
+      <tr><td><a href="#phase-7">7. Observability</a></td><td><span class="pill done">Done</span></td><td>Each alert is fired once on purpose and seen firing.</td></tr>
+      <tr><td><a href="#phase-8">8. Drills</a></td><td><span class="pill now">Now</span></td><td>Numbers and screenshots for each drill.</td></tr>
       <tr><td><a href="#phase-9">9. Rebuild proof and write-up</a></td><td><span class="pill">Draft</span></td><td>A timed rebuild from Git that passes the drop check.</td></tr>
     </tbody>
   </table></div>
@@ -3972,8 +3973,8 @@ kahmedt.com.   SOA</div>
 </section>
 </details>
 
-<details class="phase" id="phase-7" open>
-<summary><span class="eyebrow">Phase 7 · Observability · you, with Claude adding service metrics</span><h2>See a drop happen, and get told when it goes wrong</h2><span class="pill">Not started</span><span class="progress" data-progress></span></summary>
+<details class="phase" id="phase-7">
+<summary><span class="eyebrow">Phase 7 · Observability · you, with Claude adding service metrics</span><h2>See a drop happen, and get told when it goes wrong</h2><span class="pill done">Finished 31 December 2026</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s1"><h3>1. Prometheus scrapes every service</h3></label></div><dl>
     <dt>Do</dt><dd>
@@ -4265,7 +4266,7 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
             <li><code>TicketDropDeadLetter</code>: <code>max by (dimension_QueueName) (aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName=~".*-dlq"}) &gt; 0</code>. No <code>for</code>: a message there never leaves by itself. <code>severity: critical</code>.</li>
             <li><code>TicketDropQueueBacklog</code>: <code>aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"} &gt; 120</code>, <code>for: 2m</code>, <code>severity: warning</code>.</li>
             <li>Both: <code>label_replace</code> copies <code>dimension_QueueName</code> into a <code>queue</code> label, and a <code>summary</code> and <code>description</code> say what a person should do.</li>
-            <li>Optional third: <code>absent(aws_sqs_approximate_age_of_oldest_message_maximum)</code> for <code>10m</code>, for when YACE itself stops.</li>
+            <li>Optional third, <code>TicketDropSQSMetricMissing</code>: <code>absent(aws_sqs_approximate_age_of_oldest_message_maximum)</code> for <code>10m</code>, for when YACE itself stops.</li>
           </ul>
         </li>
         <li><code>ticketdrop-gitops</code>, <code>platform/alerts/kustomization.yaml</code>: lists the rule file.</li>
@@ -4282,7 +4283,7 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
       <li><b>The thresholds.</b> Under about 7 requests a second the oldest message reached 32 seconds (step 2's screenshots), so 120 is about four times normal; <code>for: 2m</code> keeps one slow minute from paging. CloudWatch's numbers arrive one to three minutes late, so a queue-age alert fires five or more minutes after the queue starts to stall.</li>
       <li><b>Firing them.</b> A message payments can't read stays on its queue; SQS gives it three tries, 30 seconds apart (the queue's visibility timeout), then moves it to <code>payments-events-dlq</code>. KEDA's <code>paused-replicas=0</code> holds fulfillment at no pods, so confirmed orders wait in <code>fulfillment-events</code> and the oldest one ages.</li>
     </ul></dd>
-    <dt>Done when</dt><dd>Both alerts are seen firing in Prometheus and in Alertmanager under the <code>ticketdrop</code> receiver, then resolve once fulfillment runs again and the dead-letter queue is empty.</dd>
+    <dt>Done when</dt><dd>Both alerts are seen firing in Prometheus and in Alertmanager under the <code>ticketdrop</code> receiver, then resolve once fulfillment runs again and the dead-letter queue is empty. The third, if you added it, is seen firing with YACE stopped, and resolves once YACE runs again.</dd>
     <dt>Run</dt><dd class="run">
       <p>After the merge, once <code>alerts</code> is Synced, the rules as Prometheus loaded them and what is firing before you start:</p>
       <div class="cmd" data-save="docs/evidence/phase-7/03-alert-rules.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-alert-rules.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
@@ -4303,7 +4304,7 @@ curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.
 curl -s localhost:9093/api/v2/status | jq -r '.config.original' | sed -n '/^route:/,$p'
 <span class="cm"># Stop the port-forwards</span>
 kill $ppf $apf</code></pre></div>
-      <div class="expect"><b>Expect</b>our two rules, state inactive
+      <div class="expect"><b>Expect</b>our rules (three with the optional one), state inactive
 Watchdog firing, to null; KubeCPUOvercommit and KubeMemoryOvercommit gone if you disabled them
 a route for ticketdrop</div>
       <div class="cmd" data-save="docs/evidence/phase-7/03-dlq-alert-firing.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-dlq-alert-firing.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
@@ -4408,6 +4409,67 @@ curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.
 kill $ppf $apf</code></pre></div>
       <div class="expect"><b>Expect</b>both alerts inactive within a few minutes
 Alertmanager lists only Watchdog</div>
+      <p><b>The third alert, for missing metrics.</b> Run it after the clean-up above: with YACE stopped, the other two alerts can't see the queues. It takes about 12 minutes to fire:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/03-metric-missing-alert-firing.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-metric-missing-alert-firing.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+<span class="cm"># Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop</span>
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a "$1" '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"')
+    echo "$(date +%T) $1 $s"; [ "$s" = "$2" ] &amp;&amp; return 0; sleep 30
+  done; echo "$1 not $2 after 20 minutes"; return 1
+}
+set -x
+<span class="cm"># Argo CD would start YACE again, so it skips the app until the clean-up. Then stop YACE</span>
+kt annotate application yace -n argocd argocd.argoproj.io/skip-reconcile=true --overwrite
+kt scale deployment yace -n monitoring --replicas=0
+<span class="cm"># Until the alert fires: about 2 minutes to pending, then the rule's own 10</span>
+wait_for TicketDropSQSMetricMissing firing
+kt get deployment yace -n monitoring
+<span class="cm"># Every alert Prometheus has firing or pending, with its queue</span>
+curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># The same alerts as Alertmanager has them, with the receiver each went to</span>
+curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># Take the screenshot now, then stop the port-forwards. YACE stays stopped until the clean-up</span>
+kill $ppf $apf</code></pre></div>
+      <div class="expect"><b>Expect</b>yace annotated and scaled
+inactive for about 2 minutes, pending for 10, then TicketDropSQSMetricMissing firing
+yace 0/0
+in Alertmanager: TicketDropSQSMetricMissing active, receiver ticketdrop, no queue</div>
+      <p>While it fires, open both pages with the screenshot block above and take <code>03-metric-missing-alert.png</code>. Stop those port-forwards, then bring YACE back. Run this even if the block above failed or was stopped:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/03-metric-missing-alert-resolved.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-metric-missing-alert-resolved.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Prometheus and Alertmanager through port-forwards. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-alertmanager 9093:9093 &gt;/dev/null 2&gt;&amp;1 &amp; apf=$!
+until curl -s -o /dev/null localhost:9090/-/ready &amp;&amp; curl -s -o /dev/null localhost:9093/-/ready; do sleep 1; done
+<span class="cm"># Waits for an alert to reach a state, printing it every 30 seconds, for up to 20 minutes. Untraced: one curl a loop</span>
+{ set +x; } 2&gt;/dev/null
+wait_for() {
+  for i in $(seq 1 40); do
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r --arg a "$1" '[.data.alerts[] | select(.labels.alertname == $a) | .state] | first // "inactive"')
+    echo "$(date +%T) $1 $s"; [ "$s" = "$2" ] &amp;&amp; return 0; sleep 30
+  done; echo "$1 not $2 after 20 minutes"; return 1
+}
+set -x
+<span class="cm"># Start YACE, and give the app back to Argo CD</span>
+kt scale deployment yace -n monitoring --replicas=1
+kt annotate application yace -n argocd argocd.argoproj.io/skip-reconcile-
+kt rollout status deployment yace -n monitoring --timeout=5m
+<span class="cm"># Until the alert is resolved, then the app as Argo CD sees it</span>
+wait_for TicketDropSQSMetricMissing inactive
+kt get application yace -n argocd
+<span class="cm"># Every alert Prometheus has firing or pending, with its queue</span>
+curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .state, (.labels.queue // "-")] | @tsv' | column -t
+<span class="cm"># The same alerts as Alertmanager has them, with the receiver each went to</span>
+curl -s localhost:9093/api/v2/alerts | jq -r '.[] | [.labels.alertname, .status.state, (.receivers | map(.name) | join(",")), (.labels.queue // "-")] | @tsv' | column -t
+kill $ppf $apf</code></pre></div>
+      <div class="expect"><b>Expect</b>yace successfully rolled out
+TicketDropSQSMetricMissing inactive within a minute or two
+yace Synced and Healthy; Alertmanager lists only Watchdog</div>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li>A rule missing from Prometheus while <code>kt get prometheusrules</code> lists it: <code>ruleSelectorNilUsesHelmValues</code> is still true, or the stack hasn't synced it.</li>
@@ -4415,12 +4477,16 @@ Alertmanager lists only Watchdog</div>
       <li><code>make drop-check</code> sends a poison message too, so the DLQ alert fires during every drop-check. Expected; purge the DLQ afterwards.</li>
       <li>Leave the hold on fulfillment no longer than needed: orders stay <code>pending</code> until it runs, and their customers see no ticket.</li>
       <li>SQS allows one purge a minute on a queue; a second within the minute fails with <code>PurgeQueueInProgress</code>.</li>
+      <li>Scaling YACE to 0 without the <code>skip-reconcile</code> annotation doesn't last: the app has <code>selfHeal</code> on. While the annotation is there Argo CD ignores the app, so don't leave it behind.</li>
+      <li><code>kill: No such process</code> at the end of a block: an earlier port-forward still held 9090 or 9093, and the block read through that one. The result stands; stop the old one.</li>
     </ul></dd>
     <dt class="cap">Capture</dt><dd class="cap"><ul>
       <li><code>03-alert-rules.txt</code>, after the merge.</li>
       <li><span class="once">Only now</span> <code>03-dlq-alert-firing.txt</code> and <code>03-queue-age-alert-firing.txt</code> (saved 28 December).</li>
       <li><span class="once">Only now</span> <code>03-fired-alerts.png</code> (saved 28 December): Prometheus's alerts page, filtered to <code>ticketdrop</code>, and Alertmanager's, filtered to receiver <code>ticketdrop</code>, while both alerts fire. It was taken while the queue-age alert fired, before the clean-up, when the dead-letter alert was still firing too, so one screenshot shows both.</li>
       <li><code>03-alerts-resolved.txt</code>, after the clean-up.</li>
+      <li><span class="once">Only now</span> <code>03-metric-missing-alert-firing.txt</code> and <code>03-metric-missing-alert.png</code> (saved 31 December): the third alert firing in Prometheus, and in Alertmanager under receiver <code>ticketdrop</code>.</li>
+      <li><code>03-metric-missing-alert-resolved.txt</code> (saved 31 December), after YACE is back.</li>
     </ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s3">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
@@ -4627,8 +4693,8 @@ gateway, inventory, notifications, orders, payments, web: no fulfillment, becaus
 </section>
 </details>
 
-<details class="phase" id="phase-8">
-<summary><span class="eyebrow">Phase 8 · Drills · both</span><h2>Break it on EKS and measure what happens</h2><span class="pill">Not started</span><span class="progress" data-progress></span></summary>
+<details class="phase" id="phase-8" open>
+<summary><span class="eyebrow">Phase 8 · Drills · both</span><h2>Break it on EKS and measure what happens</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="note prose"><p>Every drill here can be captured only while it runs. Start the watches (<code>kubectl get pods,nodes -w</code>, the dashboards) before each one.</p><p>Claude owes this phase an EKS target for <code>drop-check</code> and <code>demo-drop</code>. Today <code>TARGET=cluster</code> means Docker Desktop: the Gateway on <code>localhost:8088</code> and goaws through a port-forward. The commands below write it as <code>TARGET=&lt;eks target&gt;</code>.</p></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s1"><h3>1. A full drop on EKS</h3></label></div><dl>
