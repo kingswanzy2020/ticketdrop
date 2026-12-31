@@ -1,0 +1,42 @@
+Thu Dec 31 05:31:22 PM KST 2026
+application.argoproj.io/yace annotated
+deployment.apps/yace scaled
+17:31:36 TicketDropSQSMetricMissing inactive
+17:32:07 TicketDropSQSMetricMissing inactive
+17:32:37 TicketDropSQSMetricMissing inactive
+17:33:08 TicketDropSQSMetricMissing inactive
+17:33:39 TicketDropSQSMetricMissing pending
+17:34:10 TicketDropSQSMetricMissing pending
+17:34:41 TicketDropSQSMetricMissing pending
+17:35:11 TicketDropSQSMetricMissing pending
+17:35:42 TicketDropSQSMetricMissing pending
+17:36:12 TicketDropSQSMetricMissing pending
+17:36:43 TicketDropSQSMetricMissing pending
+17:37:14 TicketDropSQSMetricMissing pending
+17:37:44 TicketDropSQSMetricMissing pending
+17:38:15 TicketDropSQSMetricMissing pending
+17:38:46 TicketDropSQSMetricMissing pending
+17:39:16 TicketDropSQSMetricMissing pending
+17:39:53 TicketDropSQSMetricMissing pending
+17:40:24 TicketDropSQSMetricMissing pending
+17:40:55 TicketDropSQSMetricMissing pending
+17:41:25 TicketDropSQSMetricMissing pending
+17:41:56 TicketDropSQSMetricMissing pending
+17:42:27 TicketDropSQSMetricMissing pending
+17:42:57 TicketDropSQSMetricMissing pending
+17:43:28 TicketDropSQSMetricMissing firing
+NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+yace   0/0     0            0           3h33m
+{
+  "labels": {
+    "alertname": "TicketDropSQSMetricMissing",
+    "severity": "warning"
+  },
+  "annotations": {
+    "description": "Prometheus cannot find the expected SQS oldest-message-age\nmetric for 10 minutes. Check the YACE pod, its configuration,\nAWS IAM permissions, CloudWatch access, and scrape target.\n",
+    "summary": "TicketDrop SQS metrics are missing"
+  },
+  "state": "firing",
+  "activeAt": "2026-12-31T08:33:14.757274969Z",
+  "value": "1e+00"
+}

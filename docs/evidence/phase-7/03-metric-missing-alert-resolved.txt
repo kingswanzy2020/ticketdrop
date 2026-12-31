@@ -1,0 +1,13 @@
+Thu Dec 31 05:51:39 PM KST 2026
+deployment.apps/yace scaled
+application.argoproj.io/yace annotated
+Waiting for deployment "yace" rollout to finish: 0 of 1 updated replicas are available...
+deployment "yace" successfully rolled out
+17:51:48 TicketDropSQSMetricMissing firing
+17:52:18 TicketDropSQSMetricMissing inactive
+NAME   SYNC STATUS   HEALTH STATUS
+yace   Synced        Healthy
+bash: kill: (2782001) - No such process
+# Note, 31 December: this block's own port-forward (2782001) exited at once,
+# because one opened earlier for the screenshot still held 9090. The checks
+# above went through that one.
