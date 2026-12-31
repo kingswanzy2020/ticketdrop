@@ -3796,7 +3796,7 @@ Alertmanager lists only Watchdog</div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p7-s4"><h3>4. Optional: follow one order</h3></label></div><dl>
     <dt>Do</dt><dd>
       <p>Follow one order as a single trace, in Grafana: web, gateway, orders and inventory over HTTP, then payments, inventory, fulfillment, orders and notifications through the outbox and SQS.</p>
-      <p><b>The tracing code</b>, in <code>ticketdrop</code>. Written on 28 December and checked on the local stack; not yet run in the cluster:</p>
+      <p><b>The tracing code</b>, in <code>ticketdrop</code>. Written on 28 December and checked on the local stack:</p>
       <ul>
         <li><code>pkg/platform/tracing/</code> (new): the OpenTelemetry setup, sending to <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>. With that unset tracing is off: nothing is recorded and no event changes, so compose and Docker Desktop run as before.</li>
         <li><code>pkg/platform/httpx/httpx.go</code> and <code>client.go</code>: a span for each request a service receives and each call it makes, joined by the <code>traceparent</code> header. The gateway has its own proxy (<code>services/gateway/internal/proxy/proxy.go</code>), which passes it on too.</li>
@@ -3814,7 +3814,7 @@ Alertmanager lists only Watchdog</div>
         <li><code>platform/eks/monitoring.yaml</code>: one new policy, letting pods in <code>ticketdrop</code> reach the collector on 4317. <code>allow-within-namespace</code> already covers the collector to Tempo and Grafana to Tempo.</li>
         <li><code>scripts/validate.sh</code> and <code>scripts/lib.sh</code>: the two charts' versions and renders, as for the others.</li>
       </ul>
-      <p><b>The services</b>, in <code>ticketdrop-gitops</code>. Still to do, once the new images are released; the runbook has the YAML:</p>
+      <p><b>The services</b>, in <code>ticketdrop-gitops</code>. Written on 30 December (PR #33):</p>
       <ul>
         <li><code>charts/service/values.yaml</code>: an <code>otel-collector</code> peer under <code>networkPolicy.external</code>: namespace <code>monitoring</code>, the collector's pod labels, port 4317.</li>
         <li><code>charts/service/values/eks/values-&lt;svc&gt;.yaml</code>, all nine: <code>env.OTEL_EXPORTER_OTLP_ENDPOINT</code>, and <code>otel-collector</code> added to <code>networkPolicy.externalCalls</code>. Not in the shared <code>values.yaml</code>, which Docker Desktop reads too and has no collector.</li>
@@ -3827,23 +3827,106 @@ Alertmanager lists only Watchdog</div>
       <li><b>The path of a span.</b> Service, to the collector, to Tempo, to Grafana. The collector is one place to batch and to change where traces go, so the services know a single address.</li>
       <li><b>Why the context goes inside the event.</b> The outbox saves the event in one transaction and the relay sends it later, from another goroutine, when the request is long finished. What isn't saved with the event is lost. A new optional field is allowed by the contracts rule: add, never rename or remove.</li>
       <li><b>The gaps are the point.</b> Each event has a <code>publish</code> span and a <code>handle</code> span. The space before <code>publish</code> is the wait in the outbox; the space between the two is the wait in SQS, including KEDA starting a pod from zero.</li>
-      <li><b>Memory.</b> The managed nodes are 97–99% full by requests, so expect Karpenter to add a Spot node for Tempo and the collector, and to keep it while they run.</li>
+      <li><b>Memory.</b> The managed nodes are 97–99% full by requests, so Tempo and the collector can push other pods onto a Karpenter node. On 31 December both landed on the managed nodes, with one Karpenter node beside them.</li>
       <li><b>Sampling.</b> Keep every trace: with a handful of orders there's nothing to save. A real drop would keep a small share.</li>
     </ul></dd>
     <dt>Done when</dt><dd>One order's trace in Grafana (Explore, Tempo) shows spans from web to notifications under one trace ID, with the waits between the events visible.</dd>
     <dt>Run</dt><dd class="run">
-      <p class="run-note">In the <a href="runbook.html#p7-s4">runbook</a>: checking the two apps after the merge, the services' YAML, and finding the trace.</p>
+      <p>After <code>make aws-up</code>. That the two apps run, all nine services have the setting, and Tempo is getting traces:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/04-tracing-up.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-tracing-up.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># The two apps: Synced and Healthy</span>
+kt get applications tempo otel-collector -n argocd
+<span class="cm"># Their pods, and the node each is on</span>
+kt get pods -n monitoring -l 'app.kubernetes.io/name in (tempo, otel-collector)' -o wide
+<span class="cm"># The way in for the services' traces</span>
+kt get networkpolicy otel-collector-from-services -n monitoring
+<span class="cm"># Where each service sends its traces: all nine have the collector's address</span>
+kt get deploy -n ticketdrop -o custom-columns='SERVICE:.metadata.name,SENDS TO:.spec.template.spec.containers[0].env[?(@.name=="OTEL_EXPORTER_OTLP_ENDPOINT")].value'
+<span class="cm"># The collector's log, errors and warnings only. Refused connections to tempo:4317 from before Tempo was up are normal</span>
+kt logs -n monitoring deploy/otel-collector | grep -E $'\t(warn|error)\t' | cut -c1-220 | tail -5
+<span class="cm"># The data sources Grafana is given: Prometheus, Alertmanager and Tempo</span>
+kt get configmap -n monitoring -l grafana_datasource=1 -o json | jq -r '.items[].data[]' | grep -E 'name:|url:'
+<span class="cm"># Tempo through a port-forward. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200 &gt;/dev/null 2&gt;&amp;1 &amp; tpf=$!
+until curl -sf -o /dev/null localhost:3200/ready; do sleep 1; done
+<span class="cm"># The services Tempo has traces from so far. With no orders yet: scheduler, catalog and inventory, from the scheduler's timer calls</span>
+curl -s localhost:3200/api/v2/search/tag/resource.service.name/values | jq -r '.tagValues[].value' | sort
+kill $tpf</code></pre></div>
+      <div class="expect"><b>Expect</b>both apps Synced and Healthy, both pods 1/1 Running
+the collector's address beside all nine services
+Tempo among Grafana's data sources
+scheduler, catalog and inventory (web and gateway too, once someone has opened the shop)</div>
+      <p>Places one order on a drop called <code>trace-1</code>, waits for its trace, and prints it as a table. <b>WAITED</b> on a <code>publish</code> row is the outbox; on a <code>handle</code> row it is SQS, plus KEDA starting a pod if there was none:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/04-one-order-trace.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-one-order-trace.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080 &gt;/dev/null 2&gt;&amp;1 &amp; cpf=$!
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200 &gt;/dev/null 2&gt;&amp;1 &amp; tpf=$!
+until curl -s -o /dev/null localhost:8091 &amp;&amp; curl -sf -o /dev/null localhost:3200/ready; do sleep 1; done
+<span class="cm"># The three consumers that KEDA keeps at 0: no pods here means a cold start, which the trace will show</span>
+kt get pods -n ticketdrop -l 'app.kubernetes.io/name in (payments, fulfillment, notifications)'
+<span class="cm"># A drop that opened a minute ago (409 on a rerun: already open)</span>
+curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/trace-1 -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Trace check\",\"venue\":\"kahmedt.com\",\"opens_at\":\"$(date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ)\",\"tiers\":[{\"tier\":\"general\",\"price_cents\":2500,\"capacity\":100}]}"
+sleep 3
+<span class="cm"># One order through the shop, keeping the answer's headers: 303, and the correlation ID that every span of the order carries</span>
+h=$(curl -sk -o /dev/null -D - -X POST https://shop.kahmedt.com/drops/trace-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=trace@example.com | tr -d '\r')
+c=$(echo "$h" | awk 'tolower($1) == "x-correlation-id:" {print $2}')
+<span class="cm"># Ask Tempo every 15 seconds, for up to 8 minutes, for the trace where notifications handled this order. Untraced: one curl a loop</span>
+{ set +x; } 2&gt;/dev/null
+echo "$h" | head -1; echo "correlation ID: $c"
+for i in $(seq 1 32); do
+  id=$(curl -sG localhost:3200/api/search --data-urlencode "q={ span.correlation_id = \"$c\" &amp;&amp; resource.service.name = \"notifications\" }" | jq -r '.traces[0].traceID // empty')
+  echo "$(date +%T) trace: ${id:-not yet}"; [ -n "$id" ] &amp;&amp; break; sleep 15
+done
+set -x
+<span class="cm"># The whole trace as a table, in milliseconds: when each span started, how long it waited after its parent ended, how long it took</span>
+curl -s "localhost:3200/api/v2/traces/$id" | jq -r '
+  [.trace.resourceSpans[] | (.resource.attributes[] | select(.key == "service.name").value.stringValue) as $s | .scopeSpans[].spans[]
+    | {id: .spanId, up: (.parentSpanId // ""), s: $s, n: .name, a: (.startTimeUnixNano | tonumber), b: (.endTimeUnixNano | tonumber)}]
+  | sort_by(.a) | (map({(.id): .b}) | add) as $end | .[0].a as $t
+  | ["START", "WAITED", "TOOK", "SERVICE", "SPAN"],
+    (.[] | [((.a - $t) / 1e6 | round), ([(.a - ($end[.up] // .a)) / 1e6 | round, 0] | max), ((.b - .a) / 1e6 | round), .s, .n]) | @tsv' | column -t -s $'\t'
+kill $cpf $tpf</code></pre></div>
+      <div class="expect"><b>Expect</b>no pods for the three consumers, if they have been idle for a minute
+200 (409 on a rerun), then HTTP/2 303 and a correlation ID
+"not yet" for up to a few minutes, then a trace ID
+17 rows, from web's POST /drops/{drop}/orders to notifications' handle order.ticketed</div>
+      <p>The same trace in Grafana, for the screenshot. Paste the trace ID from the block above:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Grafana's admin password</span>
+kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
+<span class="cm"># Open http://localhost:3000, user admin: Explore, Tempo, TraceQL, then paste the trace ID (Ctrl-C here to stop)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre></div>
+      <p><b>Your turn.</b> No commands for these four: work them out, then compare with the answers folded up in the <a href="runbook.html#p7-s4">runbook</a>, section 7. They need the same session, because the traces go with the cluster.</p>
+      <ol>
+        <li><b>A warm order.</b> Get the trace of an order that finds payments, fulfillment and notifications already running, and set it beside the first. Which <b>WAITED</b> values shrank, and which stayed the same? <i>Hint:</i> KEDA takes the pods away 60 seconds after their queue is empty, so a throwaway order has to go first.</li>
+        <li><b>From a log line to its trace.</b> Find the <code>order created</code> line for your order in orders' log, take its <code>trace_id</code>, and open that trace. <i>Hint:</i> the lines are JSON, so <code>jq</code> can pick them; and with a label selector <code>kubectl logs</code> shows only the last 10 lines of each pod unless you say otherwise.</li>
+        <li><b>Ask Tempo a question.</b> In Grafana's TraceQL tab, find every payments span that took over 150 ms. <i>Hint:</i> a query is conditions inside <code>{ }</code> joined by <code>&amp;&amp;</code>, such as <code>resource.service.name = "web"</code>; a span's length is <code>duration</code>.</li>
+        <li><b>An order that fails.</b> payments declines about 1 order in 10. Place enough orders to get one, then find its trace. Which service is missing from it, and what does inventory do instead? <i>Hint:</i> search by span name, <code>name = "publish …"</code>, with the event payments sends when it declines.</li>
+      </ol>
     </dd>
     <dt>Watch for</dt><dd><ul>
-      <li><code>externalCalls</code> is a list, and a list in a values file replaces the whole list. Name the old peers again: <code>[postgres, aws, otel-collector]</code> for the services with a database, <code>[aws, otel-collector]</code> for notifications. web, gateway and scheduler set none in their EKS files, so check their base file (<code>values-&lt;svc&gt;.yaml</code>) for peers to keep.</li>
+      <li><code>externalCalls</code> is a list, and a list in a values file replaces the whole list. Name the old peers again: <code>[postgres, aws, otel-collector]</code> for the services with a database, <code>[aws, otel-collector]</code> for notifications. scheduler's <code>postgres</code> came from its base file (<code>values-scheduler.yaml</code>), so its EKS file names it again.</li>
       <li>A new trace can be opened by its ID within seconds, but a search finds it only after about 30 seconds.</li>
       <li>A service that can't reach the collector logs a warning, <code>tracing</code>, about every ten seconds, and carries on. A timeout in it usually means a blocked connection: check the service's egress and the collector's ingress. No traces and no warnings means the setting isn't in the pod.</li>
+      <li>An order that payments declines gives a shorter trace, with no fulfillment. For the screenshot of a full one, place another order.</li>
+      <li>The collector's log starts with refused connections to <code>tempo:4317</code>: it's up before Tempo is. They stop once Tempo is ready.</li>
       <li>A trace that stops at orders means the context didn't get into the event, or the consumer didn't read it.</li>
       <li>The shopfront asks for an order's status until it's settled. Each of those requests is its own short trace, so search for the POST. The scheduler's timer calls make small traces too, every second.</li>
       <li>A redelivered event adds a second consumer span to the same trace. That's the at-least-once delivery showing, not a fault.</li>
       <li>Tempo has no volume, so a restart loses the traces. Take the screenshot in the same session.</li>
     </ul></dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>docs/evidence/phase-7/04-one-order-trace.png</code>, in <code>ticketdrop</code>: the whole trace, with every service's name and the gaps readable.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><p>All in <code>docs/evidence/phase-7/</code>, in <code>ticketdrop</code>. Everything marked <span class="once">Only now</span> needs the session the order was placed in.</p><ul>
+      <li><code>04-tracing-up.txt</code>, after <code>make aws-up</code>.</li>
+      <li><span class="once">Only now</span> <code>04-one-order-trace.txt</code>: the first order's trace as a table.</li>
+      <li><span class="once">Only now</span> <code>04-warm-order-trace.txt</code>, from your turn 1: the warm order's table, to set beside the first.</li>
+    </ul>
+    <p><b>Screenshots</b>, all in Grafana's Explore with Tempo chosen. Widen the window until no service name is cut off, and keep the trace ID in view:</p><ul>
+      <li><span class="once">Only now</span> <code>04-one-order-trace.png</code>: the first order's whole trace, web at the top to notifications at the bottom, with the empty gaps between the rows showing. The step's main proof; the rest support it.</li>
+      <li><span class="once">Only now</span> <code>04-warm-order-trace.png</code>, from your turn 1: the warm order's whole trace, framed the same way, so the shorter gaps can be compared.</li>
+      <li><span class="once">Only now</span> <code>04-traceql-payments.png</code>, from your turn 3: your query and the list of spans it found, each with its duration.</li>
+      <li><span class="once">Only now</span> <code>04-declined-order-trace.png</code>, from your turn 4: the declined order's whole trace, with inventory and orders both under <code>publish payment.failed</code>, and no fulfillment.</li>
+    </ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> each alert is triggered once on purpose and seen firing.</p></div>
