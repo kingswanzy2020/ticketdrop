@@ -1,0 +1,72 @@
+Thu Dec 31 03:01:16 PM KST 2026
++ cpf=2631444
++ command kubectl --context ticketdrop-eks port-forward -n ticketdrop svc/catalog 8091:8080
++ tpf=2631445
++ curl -s -o /dev/null localhost:8091
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ sleep 1
++ curl -s -o /dev/null localhost:8091
++ curl -sf -o /dev/null localhost:3200/ready
++ kt get pods -n ticketdrop -l 'app.kubernetes.io/name in (payments, fulfillment, notifications)'
++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -l 'app.kubernetes.io/name in (payments, fulfillment, notifications)'
+No resources found in ticketdrop namespace.
+++ date -u -d '-1 min' +%Y-%m-%dT%H:%M:%SZ
++ curl -sS -o /dev/null -w '%{http_code}\n' -X PUT localhost:8091/internal/v1/drops/trace-1 -H 'Content-Type: application/json' -d '{"name":"Trace check","venue":"kahmedt.com","opens_at":"2026-12-31T06:00:23Z","tiers":[{"tier":"general","price_cents":2500,"capacity":100}]}'
+200
++ sleep 3
+++ curl -sk -o /dev/null -D - -X POST https://shop.kahmedt.com/drops/trace-1/orders --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=trace@example.com
+++ tr -d '\r'
++ h='HTTP/2 303 
+date: Thu, 31 Dec 2026 06:01:28 GMT
+location: /orders/f09326b1-1f1a-445a-bb6d-432c62ec2e8a
+x-correlation-id: 1959e269-5df5-4476-b3bb-afd8eb2fd26b
+content-length: 0'
+++ echo 'HTTP/2 303 
+date: Thu, 31 Dec 2026 06:01:28 GMT
+location: /orders/f09326b1-1f1a-445a-bb6d-432c62ec2e8a
+x-correlation-id: 1959e269-5df5-4476-b3bb-afd8eb2fd26b
+content-length: 0'
+++ awk 'tolower($1) == "x-correlation-id:" {print $2}'
++ c=1959e269-5df5-4476-b3bb-afd8eb2fd26b
+HTTP/2 303 
+correlation ID: 1959e269-5df5-4476-b3bb-afd8eb2fd26b
+15:01:28 trace: not yet
+15:01:44 trace: not yet
+15:02:00 trace: not yet
+15:02:15 trace: not yet
+15:02:31 trace: not yet
+15:02:47 trace: not yet
+15:03:02 trace: ea2cbd51b26334a63d6a87c42bbd5fbf
++ curl -s localhost:3200/api/v2/traces/ea2cbd51b26334a63d6a87c42bbd5fbf
++ jq -r '
+  [.trace.resourceSpans[] | (.resource.attributes[] | select(.key == "service.name").value.stringValue) as $s | .scopeSpans[].spans[]
+    | {id: .spanId, up: (.parentSpanId // ""), s: $s, n: .name, a: (.startTimeUnixNano | tonumber), b: (.endTimeUnixNano | tonumber)}]
+  | sort_by(.a) | (map({(.id): .b}) | add) as $end | .[0].a as $t
+  | ["START", "WAITED", "TOOK", "SERVICE", "SPAN"],
+    (.[] | [((.a - $t) / 1e6 | round), ([(.a - ($end[.up] // .a)) / 1e6 | round, 0] | max), ((.b - .a) / 1e6 | round), .s, .n]) | @tsv'
++ column -t -s '	'
+START  WAITED  TOOK  SERVICE        SPAN
+0      0       31    web            POST /drops/{drop}/orders
+1      0       29    web            POST gateway
+3      0       28    gateway        POST /v1/orders
+3      0       28    gateway        POST orders
+5      0       24    orders         POST /v1/orders
+6      0       16    orders         POST inventory
+7      0       15    inventory      POST /internal/v1/holds
+145    116     60    orders         publish order.created
+18745  18540   221   payments       handle order.created
+19088  122     67    payments       publish payment.succeeded
+19210  56      13    inventory      handle payment.succeeded
+19309  86      70    inventory      publish order.confirmed
+37721  18342   241   fulfillment    handle order.confirmed
+38091  129     75    fulfillment    publish ticket.issued
+38224  58      42    orders         handle ticket.issued
+38327  61      43    orders         publish order.ticketed
+58844  20473   31    notifications  handle order.ticketed
++ kill 2631444 2631445

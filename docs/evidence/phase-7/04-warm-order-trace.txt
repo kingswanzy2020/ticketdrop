@@ -1,0 +1,40 @@
+Thu Dec 31 04:16:41 PM KST 2026
++ tpf=2698255
++ curl -sf -o /dev/null localhost:3200/ready
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
+16:16:48 consumers ready: 0 of 3
+16:17:02 consumers ready: 1 of 3
+16:17:15 consumers ready: 1 of 3
+16:17:28 consumers ready: 3 of 3
+16:17:32 warm order 1: e6d86729-7224-43bd-8d3d-c2253dbd3359
+16:17:35 warm order 2: 0fc341a5-98c2-4719-a941-1162a934bd9e
+16:17:39 warm order 3: cb56df4d-6c0a-458e-8c08-9a337fbc045e
+16:17:40 trace: not yet
+16:17:55 trace: not yet
+16:18:11 trace: d9331e9189abc73aa2f0527156b5b1f6
+START  WAITED  TOOK  SERVICE        SPAN
+0      0       16    web            POST /drops/{drop}/orders
+0      0       16    web            POST gateway
+0      0       15    gateway        POST /v1/orders
+0      0       15    gateway        POST orders
+1      0       13    orders         POST /v1/orders
+1      0       8     orders         POST inventory
+1      0       8     inventory      POST /internal/v1/holds
+228    213     13    orders         publish order.created
+290    49      198   payments       handle order.created
+578    90      16    payments       publish payment.succeeded
+648    54      27    inventory      handle payment.succeeded
+740    65      13    inventory      publish order.confirmed
+807    54      210   fulfillment    handle order.confirmed
+1118   100     14    fulfillment    publish ticket.issued
+1185   54      12    orders         handle ticket.issued
+1249   52      15    orders         publish order.ticketed
+1348   84      4     notifications  handle order.ticketed

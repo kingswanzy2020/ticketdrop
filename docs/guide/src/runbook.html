@@ -2709,7 +2709,7 @@ Alertmanager lists only Watchdog</code></pre>
 <p><strong>Check it worked.</strong> Both alerts fired in Prometheus and reached Alertmanager under <code>ticketdrop</code>, then resolved after the clean-up.</p>
 <h3 id="p7-s4">7.4 Optional: follow one order</h3>
 <p>Workbook: <a href="workbook.html#p7-s4">Phase 7, step 4</a></p>
-<p><strong>What you do.</strong> Follow one order through every service as a single trace in Grafana. The OpenTelemetry Collector, Tempo and the tracing code are written (28 December). The services have been pointed at the collector since 30 December, so what's left is to run it: check that everything is up, place an order, read its trace, then four exercises of your own.</p>
+<p><strong>What you do.</strong> Follow one order through every service as a single trace in Grafana. The OpenTelemetry Collector, Tempo and the tracing code are written (28 December). The services have been pointed at the collector since 30 December, so what's left is to run it: check that everything is up, place an order, read its trace, then four more things to see in the traces.</p>
 <p><strong>Why.</strong> The dashboards show averages for each service. A trace shows one order: which service had it when, how long each took, and how long it only waited, in the outbox or in SQS.</p>
 <p><strong>How a trace gets to Grafana:</strong></p>
 <pre class="text"><code>service  --4317--&gt;  otel-collector  --4317--&gt;  tempo  &lt;--3200--  Grafana
@@ -2842,8 +2842,8 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
 <li><strong>payments and fulfillment are slow on purpose</strong> (<code>PAYMENT_LATENCY</code>, <code>SIMULATED_RENDER_TIME</code>).</li>
 </ul>
 <p>Save the screenshot as <code>docs/evidence/phase-7/04-one-order-trace.png</code> in <code>ticketdrop</code>, in the same session: Tempo keeps a trace for an hour and loses it on a restart.</p>
-<p><strong>7. Your turn.</strong> The workbook sets four exercises, with hints and no commands. Try each before opening its answer. They need the same session as the order.</p>
-<details><summary><strong>Answer 1: a warm order</strong></summary>
+<p><strong>7. Four more things to see.</strong> The workbook has a ready block for each, A to D. Below is the same by hand, with what it shows. They need the same session as the order.</p>
+<details><summary><strong>A: a warm order</strong></summary>
 <pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # A throwaway order, only to wake the consumers
 curl -sk -o /dev/null -w &#x27;%{http_code}\n&#x27; -X POST https://shop.kahmedt.com/drops/trace-1/orders \
@@ -2853,7 +2853,7 @@ kt get pods -n ticketdrop -w -l &#x27;app.kubernetes.io/name in (payments, fulfi
 <p>As soon as the three are Running, run the block of section 5 again, and save its output yourself as <code>docs/evidence/phase-7/04-warm-order-trace.txt</code> in <code>ticketdrop</code>. Then open its trace in Grafana and take <code>04-warm-order-trace.png</code>. Place the order quickly: after 60 seconds with an empty queue KEDA takes the pods away.</p>
 <p>What to look for: <strong>WAITED</strong> shrinks on the rows of the services that had no pods, <code>handle order.created</code>, <code>handle order.confirmed</code> and <code>handle order.ticketed</code>. It stays about the same on the <code>publish</code> rows, because the outbox doesn't depend on KEDA, and on inventory and orders, which always have 2 pods.</p>
 </details>
-<details><summary><strong>Answer 2: from a log line to its trace</strong></summary>
+<details><summary><strong>B: from a log line to its trace</strong></summary>
 <pre class="bash"><code>kt() { command kubectl --context ticketdrop-eks &quot;$@&quot;; }
 # Every order orders has created, with its trace ID. --tail=-1: all lines, not the last 10 of each pod
 kt logs -n ticketdrop -l app.kubernetes.io/name=orders --tail=-1 | jq -r &#x27;select(.msg == &quot;order created&quot;) | [.time, .correlation_id, .trace_id] | @tsv&#x27;
@@ -2861,11 +2861,11 @@ kt logs -n ticketdrop -l app.kubernetes.io/name=orders --tail=-1 | jq -r &#x27;s
 kt logs -n ticketdrop -l app.kubernetes.io/part-of=ticketdrop --tail=-1 --max-log-requests=20 | grep &#x27;&lt;trace-id&gt;&#x27; | jq -r &#x27;[.time, .service, .msg] | @tsv&#x27; | sort</code></pre>
 <p>Paste a <code>trace_id</code> into Tempo in Grafana's Explore. In the second command, payments, fulfillment and notifications may be missing: their pods stop after a minute, and <code>kubectl logs</code> reads only pods that exist. The trace still has them.</p>
 </details>
-<details><summary><strong>Answer 3: ask Tempo a question</strong></summary>
+<details><summary><strong>C: ask Tempo a question</strong></summary>
 <pre class="text"><code>{ resource.service.name = "payments" &amp;&amp; duration &gt; 150ms }</code></pre>
-<p>Save the query and its results as <code>docs/evidence/phase-7/04-traceql-payments.png</code>. The results are payments' <code>handle order.created</code> spans, where the simulated card provider takes its time (<code>PAYMENT_LATENCY</code>). A call takes 100 to 200 ms, so about half of them show. Change <code>payments</code> to <code>fulfillment</code> and it's the simulated ticket rendering.</p>
+<p>Under <strong>Search Options</strong> set <strong>Table Format</strong> to <strong>Spans</strong>; on Traces, Duration is the whole order's. Save the query and its results as <code>docs/evidence/phase-7/04-traceql-payments.png</code>. The results are payments' <code>handle order.created</code> spans, where the simulated card provider takes its time (<code>PAYMENT_LATENCY</code>). A call takes 100 to 200 ms, so about half of them show. Change <code>payments</code> to <code>fulfillment</code> and it's the simulated ticket rendering.</p>
 </details>
-<details><summary><strong>Answer 4: an order that fails</strong></summary>
+<details><summary><strong>D: an order that fails</strong></summary>
 <pre class="bash"><code># 30 more orders. At 1 in 10 declined, all 30 succeeding is about a 4% chance; run it again if so
 for i in $(seq 1 30); do curl -sk -o /dev/null -w &#x27;%{http_code} &#x27; -X POST https://shop.kahmedt.com/drops/trace-1/orders \
   --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode &quot;email=decline$i@example.com&quot;; done; echo</code></pre>
