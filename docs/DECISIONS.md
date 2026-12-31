@@ -2580,12 +2580,21 @@ Grafana to read (ticketdrop-gitops `platform/otel-collector` and
   most, inside `SHUTDOWN_TIMEOUT`.
 
 **Checked** on the compose stack, with the same collector and Tempo versions
-beside it; not yet in the cluster:
+beside it:
 - One order through the shopfront gave one trace: 17 spans, 7 services.
 - `make drop-check` passed with tracing off (`KILL=payments`), on
   (`KILL=inventory`), and on with the collector stopped (`KILL=fulfillment`).
 - With no collector, all the services stopped cleanly within 6 seconds.
 - `make outage-check` passed with tracing off.
+
+**Checked** in the EKS cluster on 31 December 2026
+(`docs/evidence/phase-7/04-*`):
+- An order that found payments, fulfillment and notifications at zero pods took
+  58.87 s from the click to the notification. 57.4 s of it was the wait for
+  those three, 18 to 21 s each. The shopfront had answered in 31 ms.
+- With the three already running, the same 17 spans took 1.35 s, and those
+  waits were 49 to 84 ms.
+- A declined order gave 14 spans and 6 services, without fulfillment.
 
 **Cost.**
 - Each binary now carries the OpenTelemetry SDK and gRPC.

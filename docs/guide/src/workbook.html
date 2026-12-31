@@ -3897,13 +3897,73 @@ kill $cpf $tpf</code></pre></div>
 kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
 <span class="cm"># Open http://localhost:3000, user admin: Explore, Tempo, TraceQL, then paste the trace ID (Ctrl-C here to stop)</span>
 command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre></div>
-      <p><b>Your turn.</b> No commands for these four: work them out, then compare with the answers folded up in the <a href="runbook.html#p7-s4">runbook</a>, section 7. They need the same session, because the traces go with the cluster.</p>
-      <ol>
-        <li><b>A warm order.</b> Get the trace of an order that finds payments, fulfillment and notifications already running, and set it beside the first. Which <b>WAITED</b> values shrank, and which stayed the same? <i>Hint:</i> KEDA takes the pods away 60 seconds after their queue is empty, so a throwaway order has to go first.</li>
-        <li><b>From a log line to its trace.</b> Find the <code>order created</code> line for your order in orders' log, take its <code>trace_id</code>, and open that trace. <i>Hint:</i> the lines are JSON, so <code>jq</code> can pick them; and with a label selector <code>kubectl logs</code> shows only the last 10 lines of each pod unless you say otherwise.</li>
-        <li><b>Ask Tempo a question.</b> In Grafana's TraceQL tab, find every payments span that took over 150 ms. <i>Hint:</i> a query is conditions inside <code>{ }</code> joined by <code>&amp;&amp;</code>, such as <code>resource.service.name = "web"</code>; a span's length is <code>duration</code>.</li>
-        <li><b>An order that fails.</b> payments declines about 1 order in 10. Place enough orders to get one, then find its trace. Which service is missing from it, and what does inventory do instead? <i>Hint:</i> search by span name, <code>name = "publish …"</code>, with the event payments sends when it declines.</li>
-      </ol>
+      <p>Four more, ready to run in this order, in the same session. Leave Grafana's block running and use another terminal.</p>
+      <p><b>A. A warm order.</b> Wakes payments, fulfillment and notifications if they're at 0, then places three orders and prints the trace of one that got its ticket. It takes about 2 to 4 minutes:</p>
+      <div class="cmd" data-save="docs/evidence/phase-7/04-warm-order-trace.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 04-warm-order-trace.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200 &gt;/dev/null 2&gt;&amp;1 &amp; tpf=$!
+until curl -sf -o /dev/null localhost:3200/ready; do sleep 1; done
+<span class="cm"># Untraced from here: the loops would fill the file</span>
+{ set +x; } 2&gt;/dev/null
+<span class="cm"># Places one order on trace-1 and prints its correlation ID</span>
+order() { curl -sk -o /dev/null -D - -X POST https://shop.kahmedt.com/drops/trace-1/orders \
+  --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=trace@example.com |
+  tr -d '\r' | awk 'tolower($1) == "x-correlation-id:" {print $2}'; }
+<span class="cm"># How many of payments, fulfillment and notifications have a pod that is Ready</span>
+ready() { kt get pods -n ticketdrop -l 'app.kubernetes.io/name in (payments, fulfillment, notifications)' -o json |
+  jq '[.items[] | select(any(.status.conditions[]?; .type == "Ready" and .status == "True")) | .metadata.labels["app.kubernetes.io/name"]] | unique | length'; }
+<span class="cm"># Wake them: a throwaway order every 10 seconds until all three are Ready</span>
+for i in $(seq 1 30); do
+  n=$(ready); echo "$(date +%T) consumers ready: $n of 3"; [ "$n" = 3 ] &amp;&amp; break; order &gt;/dev/null; sleep 10
+done
+<span class="cm"># Three warm orders, because payments declines about 1 in 10. The first to be ticketed is the one shown</span>
+ids=""; for i in 1 2 3; do sleep 3; c=$(order); echo "$(date +%T) warm order $i: $c"; ids="$ids${ids:+|}$c"; done
+<span class="cm"># Ask Tempo for its trace, every 15 seconds for up to 5 minutes</span>
+for i in $(seq 1 20); do
+  id=$(curl -sG localhost:3200/api/search --data-urlencode "q={ span.correlation_id =~ \"$ids\" &amp;&amp; name = \"handle order.ticketed\" }" | jq -r '.traces[0].traceID // empty')
+  echo "$(date +%T) trace: ${id:-not yet}"; [ -n "$id" ] &amp;&amp; break; sleep 15
+done
+<span class="cm"># The same table as before, in milliseconds</span>
+curl -s "localhost:3200/api/v2/traces/$id" | jq -r '
+  [.trace.resourceSpans[] | (.resource.attributes[] | select(.key == "service.name").value.stringValue) as $s | .scopeSpans[].spans[]
+    | {id: .spanId, up: (.parentSpanId // ""), s: $s, n: .name, a: (.startTimeUnixNano | tonumber), b: (.endTimeUnixNano | tonumber)}]
+  | sort_by(.a) | (map({(.id): .b}) | add) as $end | .[0].a as $t
+  | ["START", "WAITED", "TOOK", "SERVICE", "SPAN"],
+    (.[] | [((.a - $t) / 1e6 | round), ([(.a - ($end[.up] // .a)) / 1e6 | round, 0] | max), ((.b - .a) / 1e6 | round), .s, .n]) | @tsv' | column -t -s $'\t'
+kill $tpf</code></pre></div>
+      <div class="expect"><b>Expect</b>consumers ready: climbing to 3 of 3, in about a minute from cold
+"not yet" for about 30 seconds, then a trace ID and the same 17 rows
+WAITED on payments', fulfillment's and notifications' handle rows: far below the cold order's 18 to 20 seconds
+WAITED on the publish rows: about the same as before, because the outbox doesn't depend on KEDA</div>
+      <p>Paste its trace ID into Grafana and take <code>04-warm-order-trace.png</code>.</p>
+      <p><b>B. From a log line to its trace.</b> Prints the last five orders from orders' log. Paste any trace ID (the second column) into Grafana. Nothing to save:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># The last five orders in orders' log: time, trace ID, correlation ID</span>
+kt logs -n ticketdrop -l app.kubernetes.io/name=orders --tail=-1 | jq -rR 'fromjson? | select(.msg == "order created") | [.time, .trace_id, .correlation_id] | @tsv' | sort | tail -5</code></pre></div>
+      <p><b>C. The slow payments.</b> In Grafana: Explore, Tempo, the TraceQL tab. Paste this in place of the trace ID, open <b>Search Options</b>, set <b>Table Format</b> to <b>Spans</b>, press Run query, and take <code>04-traceql-payments.png</code>:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">Grafana, TraceQL tab</span><span class="once">Only now</span><button type="button" data-copy>Copy</button></div><pre><code>{ resource.service.name = "payments" &amp;&amp; duration &gt; 150ms }</code></pre></div>
+      <div class="expect"><b>Expect</b>one row per payments span, each over 150 ms. With Table Format on Traces,
+Duration is the whole order's instead
+not every order: the simulated card provider takes 100 to 200 ms</div>
+      <p><b>D. An order that fails.</b> payments declines about 1 order in 10. Finds one that was declined, placing 10 orders at a time until there is one:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button></div><pre><code>command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200 &gt;/dev/null 2&gt;&amp;1 &amp; tpf=$!
+until curl -sf -o /dev/null localhost:3200/ready; do sleep 1; done
+<span class="cm"># Look for a declined order that has been followed to the end. While there is none, place 10 more orders each minute, at most 50</span>
+for i in $(seq 0 23); do
+  id=$(curl -sG localhost:3200/api/search --data-urlencode 'q={ name = "publish payment.failed" } &gt;&gt; { name = "handle order.failed" }' | jq -r '.traces[0].traceID // empty')
+  echo "$(date +%T) declined order's trace: ${id:-not yet}"; [ -n "$id" ] &amp;&amp; break
+  if [ $((i % 4)) = 0 ] &amp;&amp; [ $i -lt 20 ]; then
+    for n in $(seq 1 10); do curl -sk -o /dev/null -w '%{http_code} ' -X POST https://shop.kahmedt.com/drops/trace-1/orders \
+      --data-urlencode tier=general --data-urlencode quantity=1 --data-urlencode email=trace@example.com; done; echo
+  fi
+  sleep 15
+done
+<span class="cm"># The services in it: six, without fulfillment</span>
+curl -s "localhost:3200/api/v2/traces/$id" | jq -r '[.trace.resourceSpans[].resource.attributes[] | select(.key == "service.name").value.stringValue] | unique | join(", ")'
+kill $tpf</code></pre></div>
+      <div class="expect"><b>Expect</b>"not yet" for a minute or two, unless A already had a declined order; then a trace ID
+gateway, inventory, notifications, orders, payments, web: no fulfillment, because there is no ticket to issue</div>
+      <p>Paste its trace ID into Grafana and take <code>04-declined-order-trace.png</code>. After <code>publish payment.failed</code> the trace splits in two: inventory puts the ticket back in stock, and orders marks the order failed.</p>
+      <p>If A or D ends with "not yet" and no trace ID, run it again.</p>
     </dd>
     <dt>Watch for</dt><dd><ul>
       <li><code>externalCalls</code> is a list, and a list in a values file replaces the whole list. Name the old peers again: <code>[postgres, aws, otel-collector]</code> for the services with a database, <code>[aws, otel-collector]</code> for notifications. scheduler's <code>postgres</code> came from its base file (<code>values-scheduler.yaml</code>), so its EKS file names it again.</li>
@@ -3919,13 +3979,13 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
     <dt class="cap">Capture</dt><dd class="cap"><p>All in <code>docs/evidence/phase-7/</code>, in <code>ticketdrop</code>. Everything marked <span class="once">Only now</span> needs the session the order was placed in.</p><ul>
       <li><code>04-tracing-up.txt</code>, after <code>make aws-up</code>.</li>
       <li><span class="once">Only now</span> <code>04-one-order-trace.txt</code>: the first order's trace as a table.</li>
-      <li><span class="once">Only now</span> <code>04-warm-order-trace.txt</code>, from your turn 1: the warm order's table, to set beside the first.</li>
+      <li><span class="once">Only now</span> <code>04-warm-order-trace.txt</code>, from A: the warm order's table, to set beside the first.</li>
     </ul>
     <p><b>Screenshots</b>, all in Grafana's Explore with Tempo chosen. Widen the window until no service name is cut off, and keep the trace ID in view:</p><ul>
       <li><span class="once">Only now</span> <code>04-one-order-trace.png</code>: the first order's whole trace, web at the top to notifications at the bottom, with the empty gaps between the rows showing. The step's main proof; the rest support it.</li>
-      <li><span class="once">Only now</span> <code>04-warm-order-trace.png</code>, from your turn 1: the warm order's whole trace, framed the same way, so the shorter gaps can be compared.</li>
-      <li><span class="once">Only now</span> <code>04-traceql-payments.png</code>, from your turn 3: your query and the list of spans it found, each with its duration.</li>
-      <li><span class="once">Only now</span> <code>04-declined-order-trace.png</code>, from your turn 4: the declined order's whole trace, with inventory and orders both under <code>publish payment.failed</code>, and no fulfillment.</li>
+      <li><span class="once">Only now</span> <code>04-warm-order-trace.png</code>, from A: the warm order's whole trace, framed the same way, so the shorter gaps can be compared.</li>
+      <li><span class="once">Only now</span> <code>04-traceql-payments.png</code>, from C: the query and the list of spans it found, each with its duration.</li>
+      <li><span class="once">Only now</span> <code>04-declined-order-trace.png</code>, from D: the declined order's whole trace, with inventory and orders both under <code>publish payment.failed</code>, and no fulfillment.</li>
     </ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p7-s4">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>

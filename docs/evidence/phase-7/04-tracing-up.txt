@@ -1,0 +1,63 @@
+Thu Dec 31 02:56:40 PM KST 2026
++ kt get applications tempo otel-collector -n argocd
++ command kubectl --context ticketdrop-eks get applications tempo otel-collector -n argocd
+NAME             SYNC STATUS   HEALTH STATUS
+tempo            Synced        Healthy
+otel-collector   Synced        Healthy
++ kt get pods -n monitoring -l 'app.kubernetes.io/name in (tempo, otel-collector)' -o wide
++ command kubectl --context ticketdrop-eks get pods -n monitoring -l 'app.kubernetes.io/name in (tempo, otel-collector)' -o wide
+NAME                             READY   STATUS    RESTARTS   AGE   IP             NODE                           NOMINATED NODE   READINESS GATES
+otel-collector-5ccb64469-m8qrt   1/1     Running   0          47m   10.40.35.203   ip-10-40-35-184.ec2.internal   <none>           <none>
+tempo-0                          1/1     Running   0          47m   10.40.21.45    ip-10-40-3-196.ec2.internal    <none>           <none>
++ kt get networkpolicy otel-collector-from-services -n monitoring
++ command kubectl --context ticketdrop-eks get networkpolicy otel-collector-from-services -n monitoring
+NAME                           POD-SELECTOR                            AGE
+otel-collector-from-services   app.kubernetes.io/name=otel-collector   54m
++ kt get deploy -n ticketdrop -o 'custom-columns=SERVICE:.metadata.name,SENDS TO:.spec.template.spec.containers[0].env[?(@.name=="OTEL_EXPORTER_OTLP_ENDPOINT")].value'
++ command kubectl --context ticketdrop-eks get deploy -n ticketdrop -o 'custom-columns=SERVICE:.metadata.name,SENDS TO:.spec.template.spec.containers[0].env[?(@.name=="OTEL_EXPORTER_OTLP_ENDPOINT")].value'
+SERVICE         SENDS TO
+catalog         http://otel-collector.monitoring:4317
+fulfillment     http://otel-collector.monitoring:4317
+gateway         http://otel-collector.monitoring:4317
+inventory       http://otel-collector.monitoring:4317
+notifications   http://otel-collector.monitoring:4317
+orders          http://otel-collector.monitoring:4317
+payments        http://otel-collector.monitoring:4317
+scheduler       http://otel-collector.monitoring:4317
+web             http://otel-collector.monitoring:4317
++ kt logs -n monitoring deploy/otel-collector
++ command kubectl --context ticketdrop-eks logs -n monitoring deploy/otel-collector
++ grep --color=auto -E '	(warn|error)	'
++ cut -c1-220
++ tail -5
+2026-12-31T05:09:47.001Z	warn	grpc@v1.85.0/clientconn.go:1538	[core] [Channel #1 SubChannel #4] grpc: addrConn.createTransport failed to connect to {Addr: "172.20.118.32:4317", ServerName: "tempo:4317", }. Err: connectio
+2026-12-31T05:09:48.711Z	warn	grpc@v1.85.0/clientconn.go:1538	[core] [Channel #1 SubChannel #4] grpc: addrConn.createTransport failed to connect to {Addr: "172.20.118.32:4317", ServerName: "tempo:4317", }. Err: connectio
+2026-12-31T05:09:51.557Z	warn	grpc@v1.85.0/clientconn.go:1538	[core] [Channel #1 SubChannel #4] grpc: addrConn.createTransport failed to connect to {Addr: "172.20.118.32:4317", ServerName: "tempo:4317", }. Err: connectio
+2026-12-31T05:09:55.778Z	warn	grpc@v1.85.0/clientconn.go:1538	[core] [Channel #1 SubChannel #4] grpc: addrConn.createTransport failed to connect to {Addr: "172.20.118.32:4317", ServerName: "tempo:4317", }. Err: connectio
+2026-12-31T05:10:02.086Z	warn	grpc@v1.85.0/clientconn.go:1538	[core] [Channel #1 SubChannel #4] grpc: addrConn.createTransport failed to connect to {Addr: "172.20.118.32:4317", ServerName: "tempo:4317", }. Err: connectio
++ kt get configmap -n monitoring -l grafana_datasource=1 -o json
++ command kubectl --context ticketdrop-eks get configmap -n monitoring -l grafana_datasource=1 -o json
++ jq -r '.items[].data[]'
++ grep --color=auto -E 'name:|url:'
+- name: "Prometheus"
+  url: http://kube-prometheus-stack-prometheus.monitoring:9090/
+- name: "Alertmanager"
+  url: http://kube-prometheus-stack-alertmanager.monitoring:9093/
+  name: Tempo
+  url: http://tempo.monitoring:3200
++ tpf=2627599
++ curl -sf -o /dev/null localhost:3200/ready
++ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/tempo 3200:3200
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
++ sleep 1
++ curl -sf -o /dev/null localhost:3200/ready
++ curl -s localhost:3200/api/v2/search/tag/resource.service.name/values
++ jq -r '.tagValues[].value'
++ sort
+catalog
+inventory
+scheduler
++ kill 2627599
