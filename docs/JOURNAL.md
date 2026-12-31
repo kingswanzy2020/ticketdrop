@@ -542,6 +542,9 @@ Dates: <20th December> to <end>. Exit check: <the check from the plan, and wheth
 - On 26th December: Under about 7 requests a second the dashboards showed 0% 5xx, and p50 7.4 ms, p95 22 ms and p99 25 ms. Latency follows the call chain: catalog is fastest and web slowest, as each service's time includes what it waits on.
 - On 26th December: The managed nodes used about 50–60% of their memory while their requests were at 97–99%. That gap is the margin the requests keep. KEDA's pods were Pending for about a minute, up to 5 at once, and Karpenter added a c6g.medium Spot node for them. It removed the node when the first drop sold out and the services went back to zero.
 - On 26th December: The queues sat mostly at 0. Their oldest message was at most about 30 s old, while KEDA started a pod from zero, and the dead-letter queues stayed empty. The 5xx share showed "No data" when there were no errors, so I made it show 0.
+- On 27th December: Step 3's alerts watch the queues. One fires on the first message in any dead-letter queue, one when a queue's oldest message is over 2 minutes old for 2 minutes, and one when the queue metrics stop coming (DECISIONS 87). I turned off the chart's two Overcommit alerts, as they fire on nodes I keep full on purpose.
+- On 28th December: I fired both queue alerts on purpose. A message that isn't an event, sent to payments' queue, fired the dead-letter alert about 4 minutes later. Ten orders with fulfillment held at 0 pods fired the queue-age alert about 6 minutes after the last one. Both cleared once I removed the cause. They reach Alertmanager's page only: nothing is sent to me yet.
+- On 28th December: `aws-down` failed uninstalling `argocd-apps`. Helm gave up after 10 minutes, while one cert-manager Deployment took about that long to go. Nothing was stuck, and running `aws-down` again finished it (TROUBLESHOOTING 37).
 - On 28th December: For the optional step 4, an order can be followed as one trace. The services send their spans to an OpenTelemetry Collector, the collector passes them to Tempo, and Grafana reads them from there. The trace is carried inside the event, because the relay publishes the event after the request that wrote it has ended (DECISIONS 88).
 - On 30th December: All nine services were pointed at the collector, with one setting and one network policy peer in their EKS values. Compose and Docker Desktop don't have the setting, so tracing stays off there.
 - On 31st December: The first order's trace had 17 spans across 7 services and took 58.87 s. The shopfront had answered the customer in 31 ms. Almost all the rest, 57.4 s, was waiting for payments, fulfillment and notifications to start from zero, 18 to 21 s each.
@@ -556,12 +559,14 @@ What this phase had to solve, and what would have gone wrong without it.
 - Four Grafana dashboards as code (overview, services, queues, scaling), and YACE for the SQS queues' metrics.
 - Prefix delegation in the VPC CNI, so a node's pods are limited by its memory, not its addresses.
 - A memory request on every pod, so the scheduler and Karpenter count them all.
+- Three alerts on the queues, as code in the GitOps repo, and an Alertmanager route for them.
 - An OpenTelemetry Collector and Tempo in the monitoring namespace, and tracing in the shared platform library, so one order is one trace from web to notifications.
 
 ### 3. Why this approach
 - I don't need to persist any data from the monitoring, so, maybe just the short term retention(emptyDir) is enough. A dedicated Prometheus volume would be one more EBS disk for aws-down to wait on, and since this is just short term observability, I don't need it for this case.
 - Queue metrics from CloudWatch through YACE, once a minute, not every 30 seconds: half the cost, and a minute is fine for a dashboard (DECISIONS 85).
 - Prefix delegation, not bigger managed nodes: it costs nothing, where t4g.large doubles the price. The cost is that memory is now the limit, and the reserve didn't grow with it (DECISIONS 86).
+- My own alerts are on the queues: a dead letter is an order a person has to deal with, and an old message is a customer waiting (DECISIONS 87).
 - A collector between the services and Tempo, so the services know one address, and where the traces go can change without touching them.
 - Tempo keeps traces for an hour on an emptyDir, for the same reason as the metrics: I only need them in the session I'm working in.
 
@@ -572,6 +577,7 @@ What this phase had to solve, and what would have gone wrong without it.
 4. Grafana was evicted from a small Spot node, and Postgres waited on the full managed nodes (TROUBLESHOOTING 35).
 5. After prefix delegation the kubelet's memory reserve stayed at its 17-pod value (DECISIONS 86).
 6. My SSO refresh token expired, and `aws-down` couldn't reach Terraform's state.
+7. `aws-down` ran out of time uninstalling `argocd-apps` (TROUBLESHOOTING 37). Why that Deployment took ten minutes I don't know.
 
 ### 5. What I changed
 1. node-exporter runs at `system-node-critical`, and Postgres at its own `ticketdrop-data` priority.
@@ -579,6 +585,7 @@ What this phase had to solve, and what would have gone wrong without it.
 3. The stack is in wave 3, with the NodePool, and YACE and the dashboards in wave 4.
 4. Prefix delegation, so pod slots stopped being the limit.
 5. Every pod has a memory request, sized from what it used, because requests are what the scheduler and Karpenter go by.
+6. Helm waits 20 minutes for `argocd-apps` to uninstall, not 10. That allows for a slow delete, it does not cure one.
 
 ### 6. At a different scale
 What I would do for a tenth of the load, and for a hundred times it, and what
