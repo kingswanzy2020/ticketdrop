@@ -594,4 +594,48 @@ signal would tell me it was time to change.
 
 ### Evidence
 Links to check runs in PROOF.md and files in `evidence/phase-N/`.
+
+## Phase 8: Drills
+
+Dates: January 1, 2027 to <end>. Steps 1 and 2 are done. Step 3 (the poison
+message, the bad release and the Postgres failover) is still to do.
+
+I wrote the FIS experiment and the network policy between the Postgres pods.
+The scripts' EKS target, the second Postgres instance's settings and the fix
+for its dead connections were written for me. I ran every drop and drill, and
+took the captures.
+
+### Notes
+- On 1st January: Everything in this phase runs on EKS, in one session. `make demo-drop` and `make drop-check` got `TARGET=eks`, so the same checks run against the public shop and the real SNS and SQS (DECISIONS 89).
+- On 1st January: Postgres on EKS got a second instance, because with one there is nothing to fail over to. I first made it a second `Cluster`, which would have been a separate, empty database. It is one `Cluster` with two instances, and a commit waits for the replica (DECISIONS 90).
+- On 1st January: The first drop of 50 said FAILED, but every order had settled. My laptop's connection to the cluster was reset during one query, and the script read the empty answer as a wrong number (TROUBLESHOOTING 38). Queries now retry.
+- On 1st January: 1,000 customers for 1,000 tickets: all 1,000 sold, nothing oversold, and it drained in 60 s. Karpenter added no node, as the pods fitted on the two Spot nodes already there. p95 was 18 to 45 ms inside the cluster, and 356 ms to buy from my laptop.
+- On 1st January: That was my second try. My SSO token expired during the first one.
+- On 1st January: The script said 0.00% of requests failed, but k6's own log said 1.19%. It was reading the number under the wrong name, so it always printed 0. They were all customers loading the drop's page, and no buy failed. I don't know why they timed out.
+- On 1st January: The queue-age alert didn't fire. The oldest message waited 24 s, so 120 s is a fair limit for a real drop, which DECISIONS 87 had left open.
+- On 1st January: I killed the Spot node that ran both orders pods in the middle of a drop, with no warning. No accepted order was lost and nothing was oversold, but 24 customers got an error or no answer. orders and inventory were whole again in 47 s, and the new node took 39 s.
+- On 1st January: Then the next drop wouldn't start, because no scheduler was leading. The dead node never closed its connections, so Postgres still held the old leader's lock, and 41 of its 79 connections belonged to dead pods. Kubernetes showed everything Ready. It lasted 19 minutes, until I closed them by hand (TROUBLESHOOTING 39).
+- On 1st January: The Spot interruption gave two minutes' notice and passed every check. Karpenter asked for a new node 2 s after the notice and moved the pods first. orders and inventory never went below 1 Ready pod, and no buy was refused.
+- On 2nd January: I did the node kill again with the fix in place. Another scheduler led after 66 s, by itself, and Postgres refused no connections. Four customers were refused a buy while the node died.
+
+### 2. What I built
+1. An AWS FIS experiment that interrupts one of Karpenter's Spot nodes.
+2. Scripts that run the same drop and the same checks against EKS.
+3. A second Postgres instance on EKS, with synchronous replication.
+
+### 4. What broke
+1. One reset connection failed a drop that was fine (TROUBLESHOOTING 38).
+2. The script always printed 0.00% failed requests.
+3. After a node died, no scheduler led for 19 minutes (TROUBLESHOOTING 39). The check on my laptop never showed this: it kills a container, and then the kernel closes the connections.
+
+### 5. What I changed
+1. On EKS, the scripts try a query up to three times.
+2. The failed requests are read from the right field.
+3. Postgres on EKS drops a silent connection after about a minute.
+
+### Evidence
+1. The two node kills, before and after the fix, and the Spot interruption are in [PROOF.md](PROOF.md#results).
+2. The full drop in [01-drop-numbers.txt](evidence/phase-8/01-drop-numbers.txt), and the dashboards in [01-dashboard-scaling.png](evidence/phase-8/01-dashboard-scaling.png), [01-dashboard-queues.png](evidence/phase-8/01-dashboard-queues.png) and [01-dashboard-services.png](evidence/phase-8/01-dashboard-services.png).
+3. The nodes in the first kill and the interruption in [02-dashboard-scaling.png](evidence/phase-8/02-dashboard-scaling.png).
+4. What failed: the two `fail-` files in [evidence/phase-8/](evidence/phase-8/).
 ```

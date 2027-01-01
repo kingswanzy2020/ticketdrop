@@ -1,0 +1,33 @@
+Fri Jan  1 11:59:32 PM KST 2027
+# Where the services run
+NAME                         READY   STATUS    RESTARTS   AGE     IP             NODE                           NOMINATED NODE   READINESS GATES
+catalog-858cfd8778-5lfsc     1/1     Running   0          29m     10.40.76.34    ip-10-40-69-60.ec2.internal    <none>           <none>
+catalog-858cfd8778-vdm85     1/1     Running   0          29m     10.40.82.145   ip-10-40-85-68.ec2.internal    <none>           <none>
+gateway-7f884f9457-cc7h8     1/1     Running   0          29m     10.40.76.33    ip-10-40-69-60.ec2.internal    <none>           <none>
+gateway-7f884f9457-lm7gp     1/1     Running   0          3h38m   10.40.86.144   ip-10-40-80-133.ec2.internal   <none>           <none>
+inventory-864b67bbc5-4vxnd   1/1     Running   0          29m     10.40.73.80    ip-10-40-85-68.ec2.internal    <none>           <none>
+inventory-864b67bbc5-88xdp   1/1     Running   0          29m     10.40.76.36    ip-10-40-69-60.ec2.internal    <none>           <none>
+orders-b97744869-dhjxp       1/1     Running   0          29m     10.40.76.35    ip-10-40-69-60.ec2.internal    <none>           <none>
+orders-b97744869-fwqhf       1/1     Running   0          29m     10.40.82.146   ip-10-40-85-68.ec2.internal    <none>           <none>
+scheduler-7758859596-mm7d8   1/1     Running   0          29m     10.40.82.147   ip-10-40-85-68.ec2.internal    <none>           <none>
+scheduler-7758859596-qplff   1/1     Running   0          29m     10.40.76.40    ip-10-40-69-60.ec2.internal    <none>           <none>
+web-5bbf9b574f-gngpn         1/1     Running   0          29m     10.40.76.32    ip-10-40-69-60.ec2.internal    <none>           <none>
+web-5bbf9b574f-zkrds         1/1     Running   0          3h38m   10.40.81.82    ip-10-40-80-133.ec2.internal   <none>           <none>
+# The Karpenter node that runs the leading scheduler
+leader 10.40.76.40 on ip-10-40-69-60.ec2.internal i-072b8c136efa890d2
+23:59:46 waiting for the drop's first orders
+00:00:17 terminating it, with no shutdown
+shutting-down
+# Until the node is gone, both services are whole, no order waits and another scheduler leads, for up to 10 minutes
+00:00:41 orders=1/2 inventory=1/2  shop=000 pending=394 leader=10.40.76.40 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:Ready 
+00:00:59 orders=2/2 inventory=2/2  shop=200 pending=381 leader=10.40.76.40 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:Ready ip-10-40-95-188.ec2.internal:NotReady 
+00:01:15 orders=2/2 inventory=2/2  shop=200 pending=23 leader=10.40.76.40 ip-10-40-85-68.ec2.internal:Ready ip-10-40-95-188.ec2.internal:Ready 
+00:01:40 orders=2/2 inventory=2/2  shop=000 pending=0 leader=10.40.81.86 ip-10-40-73-162.ec2.internal:Ready ip-10-40-85-68.ec2.internal:Ready ip-10-40-95-188.ec2.internal:Ready 
+# The schedulers, and when one became leader (UTC)
+NAME                         READY   STATUS        RESTARTS   AGE   IP             NODE                           NOMINATED NODE   READINESS GATES
+scheduler-7758859596-f95xd   1/1     Running       0          83s   10.40.81.86    ip-10-40-80-133.ec2.internal   <none>           <none>
+scheduler-7758859596-mm7d8   1/1     Running       0          31m   10.40.82.147   ip-10-40-85-68.ec2.internal    <none>           <none>
+scheduler-7758859596-qplff   1/1     Terminating   0          32m   10.40.76.40    ip-10-40-69-60.ec2.internal    <none>           <none>
+Error from server (NotFound): pods "ip-10-40-69-60.ec2.internal" not found
+[pod/scheduler-7758859596-f95xd/scheduler] {"time":"2027-01-01T15:01:23.10964528Z","level":"INFO","msg":"became leader","service":"scheduler","jobs":2}
+Sat Jan  2 12:01:45 AM KST 2027

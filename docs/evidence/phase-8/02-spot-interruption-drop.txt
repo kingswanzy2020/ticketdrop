@@ -1,0 +1,26 @@
+Fri Jan  1 11:28:07 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
++ make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000
+CUSTOMERS=1000 CAPACITY=1000 ARRIVE= TARGET=eks ./scripts/demo-drop.sh
+note: https://shop.kahmedt.com has an untrusted (staging) certificate, so it is not checked
+demo drop: 1000 customers for 1000 tickets in drop load-1798813687 (eks)
+
+  drop opens at 23:29:02; k6 log in loadtest/results/load-1798813687.log
+  the crowd was done 444s after it started arriving (k6 exit code 0)
+
+  buys:      397 accepted, 603 sold out, 0 refused otherwise, 0 unanswered
+  buy time:  median 234 ms, p95 349 ms, p99 895 ms, max 1070 ms
+  settle:    median 99.1 s, p95 108.4 s, max 110.0 s from the answer to the order's end
+  requests:  38951 in all, 88 a second on average, 0.36% failed
+
+  PASS  k6 thresholds (every customer answered, every order ended in view) (0)
+  PASS  demand exceeded capacity (603 customers told sold out)
+  PASS  orders in the database equal the buys k6 saw accepted (397)
+  PASS  orders still pending (0)
+  PASS  tickets issued within capacity (911 of 1000)
+  PASS  orders with the wrong number of tickets (0)
+  PASS  tickets gone from stock equals tickets issued (911)
+  PASS  holds released equals orders failed (ticketed 353, failed 44) (44)
+  PASS  messages dead-lettered during the run (0)
+
+demo drop passed

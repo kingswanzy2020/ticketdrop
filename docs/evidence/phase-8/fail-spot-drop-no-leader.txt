@@ -1,0 +1,6 @@
+Fri Jan  1 11:10:01 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
++ make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000
+CUSTOMERS=1000 CAPACITY=1000 ARRIVE= TARGET=eks ./scripts/demo-drop.sh
+Prometheus does not show one scheduler leader
+make: *** [Makefile:44: demo-drop] Error 2
