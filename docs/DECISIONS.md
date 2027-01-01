@@ -2642,3 +2642,46 @@ the EKS cluster.
   to us-east-1. The p95 on the dashboards does not.
 - `drop-check`'s poison message stays in the real dead-letter queue and fires
   `TicketDropDeadLetter` until the queue is purged.
+
+## 90. Postgres on EKS has a second instance, with synchronous replication
+
+**Decision.** Decided on 1 January 2027, before it has run on EKS (Phase 8).
+It changes entry 84, which had one instance. In ticketdrop-gitops:
+- `platform/postgres/eks/cluster.yaml`: `instances: 2`, one primary and one
+  replica, each on its own managed node (`podAntiAffinityType: required`).
+- Synchronous replication: a commit waits for the replica (`method: any`,
+  `number: 1`), with `dataDurability: preferred`.
+- `platform/eks/data.yaml`: the two pods may reach each other on 5432 and 8000.
+
+Docker Desktop keeps one instance.
+
+**Why.**
+- With one instance there is nothing to fail over to: deleting the pod is only
+  a restart. Phase 8's drill needs a replica.
+- It is one CloudNativePG `Cluster` with two pods, not a second `Cluster`. A
+  second `Cluster` would be a separate, empty database. Here the replica
+  copies the primary once, then follows it.
+- The services connect to `pg-rw`, which the operator points at whichever
+  instance is primary, so none of them changes.
+- Replication in CloudNativePG is asynchronous unless asked. Then a failover
+  could lose the last orders a customer was told were accepted.
+- `preferred`, not `required`: with two instances, `required` would stop every
+  write whenever the replica is down.
+- The anti-affinity is required because two instances on one node would be
+  lost together. Docker Desktop and CI's kind cluster have one node, so there
+  the second pod would never start.
+- `data` denies by default, so without the new rules the replica could not
+  copy the primary.
+
+**Checked** against the Kubernetes and CRD schemas, and in CI. Not yet run on
+EKS.
+
+**Cost.**
+- Another 250m CPU, 512Mi and 5Gi of gp3. The managed nodes were 97–99% full
+  by memory requests, so its priority class has to move other pods onto
+  Karpenter's nodes.
+- Every commit waits for a round trip to another zone.
+- While the replica is down, `preferred` lets writes carry on without it. A
+  primary lost in that time loses what only it had.
+- A replica is not a backup: a deleted row is deleted on both. There are still
+  no backups, and the data still goes at teardown.
