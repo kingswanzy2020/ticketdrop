@@ -972,3 +972,27 @@ app is waiting for, while its events are still there:
 left with no controller to remove it (entry 33) looks the same from Helm, but
 never clears by itself. Evidence:
 [`fail-argocd-apps-uninstall-timeout.txt`](evidence/phase-7/fail-argocd-apps-uninstall-timeout.txt).
+
+## 38. The demo drop failed on EKS with every order settled: one query lost its connection
+
+**Seen.** On 1 January 2027, the first `make demo-drop TARGET=eks` with 50
+customers ended `demo drop FAILED: 1 check(s)`. Every other check passed:
+
+```
+error: read tcp <laptop>-><cluster API>:443: read: connection reset by peer
+  FAIL  orders still pending: got , want 0
+```
+
+**Cause.** The checks read Postgres through `kubectl exec`, over the internet.
+That one connection was reset, so the query printed nothing, and the check
+compared an empty answer with 0. Why it was reset is not known. The same
+queries a few minutes later found 0 pending, 18 orders ticketed, 1 failed on a
+declined card, and 49 tickets for 49 gone from stock.
+
+**Fix.** With `TARGET=eks`, `sql` and `prom` in `scripts/lib.sh` try up to
+three times, two seconds apart, and print only the answer of the try that
+worked. A wrong number still fails the check. If all three tries fail, the
+check still says `got ,` with nothing after it, which means the question was
+never answered and says nothing about the drop. The workbook's blocks have
+their own `pg` and do not retry. The second run, before this change, passed
+all nine checks.
