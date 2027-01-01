@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs a drop against the local stack (`make up`), or with TARGET=cluster
-# against the Kubernetes cluster through its Gateway, and proves:
+# against the Kubernetes cluster through its Gateway, or with TARGET=eks against
+# the EKS cluster through the public shop, and proves:
 #
 #   1. a drop cannot be ordered before its opening time, and goes on sale
 #      without anyone touching it
@@ -17,8 +18,10 @@
 #   ORDERS    orders placed (default 600; each asks for 1 to 4 tickets)
 #   CAPACITY  tickets in the drop (default 1000)
 #   KILL      service killed mid-run: payments (default), inventory or fulfillment
-#   TARGET    compose (default) or cluster; in the cluster the kill deletes one
-#             of the service's pods with no grace period
+#   TARGET    compose (default), cluster or eks; in a cluster the kill deletes
+#             one of the service's pods with no grace period. On eks the poison
+#             message stays in the real payments-events-dlq and fires the
+#             dead-letter alert until the queue is purged
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -73,7 +76,7 @@ echo
 
 # --- the drop is announced, then opens on its own -----------------------------
 
-opens_at=$(($(date +%s) + 3))
+opens_at=$(($(date +%s) + 3 * WAIT_FACTOR))
 create_drop "$CAPACITY" "$opens_at"
 check "an order placed before the opening time is refused (HTTP status)" "$(place 1)" 404
 
@@ -92,13 +95,13 @@ fi
 # The shopfront is one more client of the public API. One order goes through
 # its form, sent the way a browser without JavaScript would send it.
 notified_before=$(notified)
-page=$(curl -fsS "$WEB/drops/$DROP" || true)
+page=$(web_curl -fsS "$WEB/drops/$DROP" || true)
 if grep -q "Check $DROP" <<<"$page" && grep -q '<form' <<<"$page"; then
   pass "the shopfront shows the drop and its order form"
 else
   fail "the shopfront does not show the drop and its order form"
 fi
-shop_order=$(curl -s -o /dev/null -w '%{redirect_url}' -X POST "$WEB/drops/$DROP/orders" \
+shop_order=$(web_curl -s -o /dev/null -w '%{redirect_url}' -X POST "$WEB/drops/$DROP/orders" \
   --data-urlencode "tier=$TIER" --data-urlencode "quantity=2" --data-urlencode "email=shopper@example.com")
 shop_order=${shop_order##*/}
 if [[ $shop_order =~ ^[0-9a-f-]{36}$ ]]; then
@@ -188,7 +191,7 @@ if [ "$shop_orders" = 1 ]; then
     failed) words="did not go through" ;;
     *) words="(the order never finished)" ;;
   esac
-  if curl -fsS "$WEB/orders/$shop_order" | grep -q "$words"; then
+  if web_curl -fsS "$WEB/orders/$shop_order" | grep -q "$words"; then
     pass "the shopfront shows its order as $outcome"
   else
     fail "the shopfront does not show its order as $outcome"
@@ -224,7 +227,7 @@ bus sqs send-message --queue-url "$QUEUES/payments-events" --message-body 'this 
 if wait_for 120 dead_letters_above payments "$dead_before"; then
   pass "poison message reached the dead-letter queue after $((SECONDS - started))s"
 else
-  fail "poison message did not reach the dead-letter queue within 120s"
+  fail "poison message did not reach the dead-letter queue within $((120 * WAIT_FACTOR))s"
 fi
 
 verdict "drop check"

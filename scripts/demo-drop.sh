@@ -12,7 +12,9 @@
 #   CUSTOMERS  customers in the crowd (default 1000)
 #   CAPACITY   tickets in the drop (default 1000; customers buy 1 to 4 each)
 #   ARRIVE     seconds over which the crowd arrives before the opening (default 15)
-#   TARGET     compose (default) or cluster, as for drop-check
+#   TARGET     compose (default), cluster or eks, as for drop-check. On eks the
+#              crowd comes from this machine over the internet, so the times
+#              include the distance to the cluster.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -35,23 +37,29 @@ k6_run() {
     return
   fi
   local base network=()
-  if [ "${TARGET:-compose}" = cluster ]; then
+  case ${TARGET:-compose} in
+    # The public address, the same from anywhere.
+    eks) base=$WEB ;;
     # Traefik's port on this machine, seen from inside a container.
-    base=http://host.docker.internal:8088
-  else
+    cluster) base=http://host.docker.internal:8088 ;;
     # Straight to web on the compose network.
-    base=http://web:8080
-    network=(--network ticketdrop_default)
-  fi
+    *)
+      base=http://web:8080
+      network=(--network ticketdrop_default)
+      ;;
+  esac
   docker run --rm -i "${network[@]}" -u "$(id -u):$(id -g)" \
     -v "$PWD/loadtest:/loadtest" -w / -e BASE="$base" \
-    -e DROP -e TIER -e CUSTOMERS -e ARRIVE \
+    -e DROP -e TIER -e CUSTOMERS -e ARRIVE -e K6_INSECURE_SKIP_TLS_VERIFY \
     "$K6_IMAGE" "$@"
 }
 
 # result <metric> <field>: one number from k6's summary of this run.
 result() { jq -r --arg m "$1" --arg f "$2" '.metrics[$m][$f] // .metrics[$m].values[$f] // 0' "$RESULTS/$DROP.json"; }
 
+# Before a drop is made, not after: it would open with nobody there.
+command -v k6 >/dev/null || docker info >/dev/null 2>&1 ||
+  { echo "k6 runs in Docker, and Docker is not running; start it or install k6" >&2; exit 2; }
 require_stack
 mkdir -p "$RESULTS"
 export DROP TIER CUSTOMERS ARRIVE
@@ -59,11 +67,12 @@ export DROP TIER CUSTOMERS ARRIVE
 echo "demo drop: $CUSTOMERS customers for $CAPACITY tickets in drop $DROP (${TARGET:-compose})"
 echo
 
+# Counted first: on EKS it takes seconds, which the crowd's arrival would lose.
+dead_before=$(dead_letters)
 # The drop opens a few seconds after the last customer has arrived, so the
 # whole crowd is waiting on the page when it does.
 opens_at=$(($(date +%s) + ${ARRIVE%.*} + 5))
 create_drop "$CAPACITY" "$opens_at"
-dead_before=$(dead_letters)
 echo "  drop opens at $(date -d "@$opens_at" +%T); k6 log in $RESULTS/$DROP.log"
 
 started=$SECONDS

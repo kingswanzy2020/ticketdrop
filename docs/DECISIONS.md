@@ -2608,3 +2608,37 @@ beside it:
 - A `traceparent` sent by a customer is accepted as it is, so an outside
   caller can choose their own trace ID or ask not to be traced. Nothing
   depends on it but the traces.
+
+## 89. The check scripts have a third target, `eks`, and read its metrics from Prometheus
+
+**Decision.** Decided on 1 January 2027 (Phase 8). `make demo-drop` and
+`make drop-check` take `TARGET=eks` beside `compose` and `cluster`
+(`scripts/lib.sh`). On EKS they use:
+- the public shop, and port-forwards to catalog and the gateway;
+- the real topic and queues, with the account number looked up at run time;
+- the Postgres primary, found by its label before every query;
+- Prometheus for the services' counters and the scheduler's leader;
+- waits five times longer than on a laptop.
+
+`TARGET=cluster` still means Docker Desktop.
+
+**Why.**
+- The services' NetworkPolicies admit only Prometheus to the admin port, and
+  KEDA removes payments, fulfillment and notifications when they are idle. A
+  removed pod's counters are gone from the pod but not from Prometheus.
+- After a failover the primary is a different pod, so its name can't be fixed.
+- The context is named in every call, so the scripts can't reach another
+  cluster by mistake.
+
+**Checked** with stand-ins for kubectl, aws and k6 only. Not yet run against
+the EKS cluster.
+
+**Cost.**
+- Prometheus scrapes every 30 seconds, so a counter can be that old. The
+  checks wait for it.
+- The Gateway's certificate is normally a staging one. The scripts then skip
+  checking it, for the shop only, and print a note.
+- The crowd comes from a laptop, so `demo-drop`'s times include the distance
+  to us-east-1. The p95 on the dashboards does not.
+- `drop-check`'s poison message stays in the real dead-letter queue and fires
+  `TicketDropDeadLetter` until the queue is purged.
