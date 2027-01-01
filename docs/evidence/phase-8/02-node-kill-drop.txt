@@ -1,0 +1,33 @@
+Fri Jan  1 10:56:11 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
++ make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000
+CUSTOMERS=1000 CAPACITY=1000 ARRIVE= TARGET=eks ./scripts/demo-drop.sh
+note: https://shop.kahmedt.com has an untrusted (staging) certificate, so it is not checked
+demo drop: 1000 customers for 1000 tickets in drop load-1798811771 (eks)
+
+  drop opens at 22:57:11; k6 log in loadtest/results/load-1798811771.log
+  the crowd was done 311s after it started arriving (k6 exit code 99)
+
+  buys:      448 accepted, 528 sold out, 21 refused otherwise, 3 unanswered
+  buy time:  median 231 ms, p95 968 ms, p99 5199 ms, max 30002 ms
+  settle:    median 78.8 s, p95 82.4 s, max 112.0 s from the answer to the order's end
+  requests:  27535 in all, 89 a second on average, 3.68% failed
+
+  FAIL  k6 thresholds (every customer answered, every order ended in view): got 99, want 0
+  PASS  demand exceeded capacity (528 customers told sold out)
+  PASS  orders in the database equal the buys k6 saw accepted (448)
+  PASS  orders still pending (0)
+  PASS  tickets issued within capacity (983 of 1000)
+  PASS  orders with the wrong number of tickets (0)
+  FAIL  tickets gone from stock equals tickets issued: got 990, want 983
+  PASS  holds released equals orders failed (ticketed 409, failed 39) (39)
+  PASS  messages dead-lettered during the run (0)
+
+demo drop FAILED: 2 check(s)
+make: *** [Makefile:44: demo-drop] Error 1
+
+# Note, 1 January: the 990 against 983 is two holds, 4 and 3 tickets, granted
+# at 22:57:44 as the node died, with no order behind them. They were due back
+# ten and a half minutes later, but no scheduler was leading (see
+# fail-no-scheduler-leader.txt). They went back at 23:16:41, when one led
+# again, and stock has since read 17 available: 983 gone, 983 issued.

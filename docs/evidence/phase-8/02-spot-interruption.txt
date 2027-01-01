@@ -1,0 +1,59 @@
+Fri Jan  1 11:28:14 PM KST 2027
++ export AWS_PROFILE=ticketdrop AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ kt get nodes -l karpenter.sh/capacity-type=spot
++ command kubectl --context ticketdrop-eks get nodes -l karpenter.sh/capacity-type=spot
+NAME                          STATUS   ROLES    AGE    VERSION
+ip-10-40-91-28.ec2.internal   Ready    <none>   3h6m   v1.36.5-eks-9adbfea
+++ kt get nodes -l karpenter.sh/nodepool -o 'jsonpath={.items[*].metadata.name}'
+++ command kubectl --context ticketdrop-eks get nodes -l karpenter.sh/nodepool -o 'jsonpath={.items[*].metadata.name}'
++ before=ip-10-40-91-28.ec2.internal
++ kt get pods -n ticketdrop -o wide
++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -o wide
+NAME                         READY   STATUS    RESTARTS   AGE    IP             NODE                           NOMINATED NODE   READINESS GATES
+catalog-858cfd8778-hnt28     1/1     Running   0          30m    10.40.77.130   ip-10-40-91-28.ec2.internal    <none>           <none>
+catalog-858cfd8778-v2nb9     1/1     Running   0          30m    10.40.77.128   ip-10-40-91-28.ec2.internal    <none>           <none>
+gateway-7f884f9457-lm7gp     1/1     Running   0          3h7m   10.40.86.144   ip-10-40-80-133.ec2.internal   <none>           <none>
+gateway-7f884f9457-prj2t     1/1     Running   0          30m    10.40.87.146   ip-10-40-91-28.ec2.internal    <none>           <none>
+inventory-864b67bbc5-kxssd   1/1     Running   0          3h7m   10.40.87.144   ip-10-40-91-28.ec2.internal    <none>           <none>
+inventory-864b67bbc5-x96fm   1/1     Running   0          30m    10.40.87.149   ip-10-40-91-28.ec2.internal    <none>           <none>
+orders-b97744869-gq5q2       1/1     Running   0          30m    10.40.77.129   ip-10-40-91-28.ec2.internal    <none>           <none>
+orders-b97744869-xchbs       1/1     Running   0          30m    10.40.87.151   ip-10-40-91-28.ec2.internal    <none>           <none>
+scheduler-7758859596-qmqbt   1/1     Running   0          30m    10.40.87.152   ip-10-40-91-28.ec2.internal    <none>           <none>
+scheduler-7758859596-wx2tv   1/1     Running   0          30m    10.40.87.147   ip-10-40-91-28.ec2.internal    <none>           <none>
+web-5bbf9b574f-zkrds         1/1     Running   0          3h7m   10.40.81.82    ip-10-40-80-133.ec2.internal   <none>           <none>
+web-5bbf9b574f-zx2mc         1/1     Running   0          30m    10.40.87.148   ip-10-40-91-28.ec2.internal    <none>           <none>
+++ aws fis list-experiment-templates --region us-east-1 --query 'experimentTemplates[?tags.Name=='\''ticketdrop-spot-interruption'\''].id | [0]' --output text
++ T=EXT43h61HFg1B1ALG
++ echo EXT43h61HFg1B1ALG
+EXT43h61HFg1B1ALG
+23:28:23 waiting for the drop's first orders
++ date +%T
+23:29:06
+++ aws fis start-experiment --region us-east-1 --experiment-template-id EXT43h61HFg1B1ALG --query experiment.id --output text
++ E=EXPLsVZPW62BvYDFEi
++ echo EXPLsVZPW62BvYDFEi
+EXPLsVZPW62BvYDFEi
+23:29:21 orders=2/2 inventory=2/2  shop=200 pending=385 ip-10-40-91-28.ec2.internal:Ready 
+23:29:40 orders=2/2 inventory=2/2  shop=200 pending=385 ip-10-40-91-28.ec2.internal:Ready 
+23:30:00 orders=1/2 inventory=1/2  shop=200 pending=385 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:NotReady ip-10-40-91-28.ec2.internal:Ready 
+23:30:14 orders=1/2 inventory=1/2  shop=200 pending=385 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:NotReady ip-10-40-91-28.ec2.internal:Ready 
+23:30:30 orders=1/2 inventory=1/2  shop=200 pending=342 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:Ready ip-10-40-91-28.ec2.internal:NotReady 
+23:30:45 orders=2/2 inventory=2/2  shop=200 pending=222 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:Ready ip-10-40-91-28.ec2.internal:NotReady 
+23:30:59 orders=2/2 inventory=2/2  shop=200 pending=0 ip-10-40-69-60.ec2.internal:Ready ip-10-40-85-68.ec2.internal:Ready 
++ aws fis get-experiment --region us-east-1 --id EXPLsVZPW62BvYDFEi --query experiment.state
+{
+    "status": "completed",
+    "reason": "Experiment completed."
+}
++ kt logs -n kube-system -l app.kubernetes.io/name=karpenter --since=15m --tail=-1
++ command kubectl --context ticketdrop-eks logs -n kube-system -l app.kubernetes.io/name=karpenter --since=15m --tail=-1
++ grep --color=auto -i interruption
+{"level":"INFO","time":"2027-01-01T14:29:34.268Z","logger":"controller","message":"initiating delete from interruption message","commit":"8c91894","controller":"interruption","namespace":"","name":"","reconcileID":"3f9e3c40-a12d-45a5-997c-7857cfd1459b","queue":"ticketdrop-karpenter","messageKind":"spot_interrupted","NodeClaim":{"name":"default-sphp2"},"action":"CordonAndDrain","Node":{"name":"ip-10-40-91-28.ec2.internal"}}
++ kt get nodeclaims -o json
++ command kubectl --context ticketdrop-eks get nodeclaims -o json
++ jq -r '.items[] | (.metadata.creationTimestamp) as $a | ([.status.conditions[]? | select(.type == "Initialized" and .status == "True") | .lastTransitionTime] | first) as $b | [.metadata.name, .metadata.labels["karpenter.sh/capacity-type"], .metadata.labels["node.kubernetes.io/instance-type"], $a, ($b // "starting"), (if $b then ($b | fromdate) - ($a | fromdate) else "-" end)] | @tsv'
++ column -t
+default-8k25m  spot  c6gn.medium  2027-01-01T14:29:36Z  2027-01-01T14:30:16Z  40
+default-rpzff  spot  c6g.medium   2027-01-01T14:29:18Z  2027-01-01T14:30:01Z  43

@@ -1,0 +1,62 @@
+Fri Jan  1 10:57:11 PM KST 2027
++ export AWS_PROFILE=ticketdrop AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ kt get pdb -n ticketdrop
++ command kubectl --context ticketdrop-eks get pdb -n ticketdrop
+NAME        MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+catalog     N/A             1                 1                     156m
+gateway     N/A             1                 1                     156m
+inventory   N/A             1                 1                     156m
+orders      N/A             1                 1                     156m
+scheduler   N/A             1                 1                     156m
+web         N/A             1                 1                     156m
++ kt get pods -n ticketdrop -o wide
++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -o wide
+NAME                         READY   STATUS    RESTARTS   AGE    IP             NODE                           NOMINATED NODE   READINESS GATES
+catalog-858cfd8778-929ms     1/1     Running   0          156m   10.40.85.117   ip-10-40-70-97.ec2.internal    <none>           <none>
+catalog-858cfd8778-vs7v5     1/1     Running   0          156m   10.40.85.116   ip-10-40-70-97.ec2.internal    <none>           <none>
+gateway-7f884f9457-lm7gp     1/1     Running   0          156m   10.40.86.144   ip-10-40-80-133.ec2.internal   <none>           <none>
+gateway-7f884f9457-pr5hh     1/1     Running   0          156m   10.40.85.114   ip-10-40-70-97.ec2.internal    <none>           <none>
+inventory-864b67bbc5-7mdgt   1/1     Running   0          156m   10.40.85.122   ip-10-40-70-97.ec2.internal    <none>           <none>
+inventory-864b67bbc5-kxssd   1/1     Running   0          156m   10.40.87.144   ip-10-40-91-28.ec2.internal    <none>           <none>
+orders-b97744869-f84kx       1/1     Running   0          156m   10.40.85.123   ip-10-40-70-97.ec2.internal    <none>           <none>
+orders-b97744869-l872g       1/1     Running   0          156m   10.40.85.124   ip-10-40-70-97.ec2.internal    <none>           <none>
+scheduler-7758859596-n6lpw   1/1     Running   0          156m   10.40.85.120   ip-10-40-70-97.ec2.internal    <none>           <none>
+scheduler-7758859596-xht54   1/1     Running   0          156m   10.40.85.118   ip-10-40-70-97.ec2.internal    <none>           <none>
+web-5bbf9b574f-tt48v         1/1     Running   0          156m   10.40.85.115   ip-10-40-70-97.ec2.internal    <none>           <none>
+web-5bbf9b574f-zkrds         1/1     Running   0          156m   10.40.81.82    ip-10-40-80-133.ec2.internal   <none>           <none>
+++ kt get nodes -l karpenter.sh/nodepool -o 'jsonpath={.items[*].metadata.name}'
+++ command kubectl --context ticketdrop-eks get nodes -l karpenter.sh/nodepool -o 'jsonpath={.items[*].metadata.name}'
++ before='ip-10-40-70-97.ec2.internal ip-10-40-91-28.ec2.internal'
+++ head -n1
+++ grep --color=auto -Fx -f /dev/fd/63
++++ tr ' ' '\n'
+++ kt get pods -n ticketdrop -l app.kubernetes.io/name=orders -o 'jsonpath={range .items[*]}{.spec.nodeName}{"\n"}{end}'
+++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -l app.kubernetes.io/name=orders -o 'jsonpath={range .items[*]}{.spec.nodeName}{"\n"}{end}'
++ NODE=ip-10-40-70-97.ec2.internal
++ NODE=ip-10-40-70-97.ec2.internal
+++ kt get node ip-10-40-70-97.ec2.internal -o 'jsonpath={.spec.providerID}'
+++ command kubectl --context ticketdrop-eks get node ip-10-40-70-97.ec2.internal -o 'jsonpath={.spec.providerID}'
++ ID=aws:///us-east-1c/i-0af90520846adab42
++ ID=i-0af90520846adab42
++ echo 'ip-10-40-70-97.ec2.internal i-0af90520846adab42'
+ip-10-40-70-97.ec2.internal i-0af90520846adab42
+22:57:22 waiting for the drop's first orders
++ date +%T
+22:57:27
++ aws ec2 terminate-instances --region us-east-1 --instance-ids i-0af90520846adab42 --skip-os-shutdown --query 'TerminatingInstances[].CurrentState.Name' --output text
+shutting-down
+22:57:46 orders=1/2 inventory=1/2  shop=000 pending=406 ip-10-40-70-97.ec2.internal:Ready ip-10-40-91-28.ec2.internal:Ready 
+22:57:59 orders=1/2 inventory=2/2  shop=200 pending=394 ip-10-40-70-97.ec2.internal:Ready ip-10-40-86-34.ec2.internal:NotReady ip-10-40-91-28.ec2.internal:Ready 
+22:58:14 orders=2/2 inventory=2/2  shop=200 pending=394 ip-10-40-70-97.ec2.internal:Ready ip-10-40-86-34.ec2.internal:Ready ip-10-40-91-28.ec2.internal:Ready 
+22:58:29 orders=2/2 inventory=2/2  shop=200 pending=374 ip-10-40-86-34.ec2.internal:Ready ip-10-40-91-28.ec2.internal:Ready 
+22:58:43 orders=2/2 inventory=2/2  shop=200 pending=13 ip-10-40-86-34.ec2.internal:Ready ip-10-40-91-28.ec2.internal:Ready 
+22:58:57 orders=2/2 inventory=2/2  shop=200 pending=13 ip-10-40-86-34.ec2.internal:Ready ip-10-40-91-28.ec2.internal:Ready 
+22:59:13 orders=2/2 inventory=2/2  shop=200 pending=0 ip-10-40-86-34.ec2.internal:Ready ip-10-40-91-28.ec2.internal:Ready 
++ kt get nodeclaims -o json
++ command kubectl --context ticketdrop-eks get nodeclaims -o json
++ jq -r '.items[] | (.metadata.creationTimestamp) as $a | ([.status.conditions[]? | select(.type == "Initialized" and .status == "True") | .lastTransitionTime] | first) as $b | [.metadata.name, .metadata.labels["karpenter.sh/capacity-type"], .metadata.labels["node.kubernetes.io/instance-type"], $a, ($b // "starting"), (if $b then ($b | fromdate) - ($a | fromdate) else "-" end)] | @tsv'
++ column -t
+default-29wvf  spot  c6g.medium  2027-01-01T13:57:32Z  2027-01-01T13:58:11Z  39
+default-sphp2  spot  c6g.medium  2027-01-01T11:21:03Z  2027-01-01T11:21:48Z  45

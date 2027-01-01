@@ -996,3 +996,50 @@ check still says `got ,` with nothing after it, which means the question was
 never answered and says nothing about the drop. The workbook's blocks have
 their own `pg` and do not retry. The second run, before this change, passed
 all nine checks.
+
+## 39. After a node died, no scheduler led for 19 minutes: Postgres still held the dead leader's lock
+
+**Seen.** On 1 January 2027, Phase 8's node kill terminated the Spot node that
+ran both scheduler pods, with `--skip-os-shutdown`. Every pod was running again
+within a minute and the drop's orders settled, but:
+- The next drop would not start: `Prometheus does not show one scheduler leader`.
+  Both new scheduler pods were Ready and reported `scheduler_leader` 0.
+- Two holds from the killed drop, 7 tickets, stayed out of stock after they
+  had expired.
+- From 13:58:30 to 13:59:29 UTC Postgres refused connections to the scheduler,
+  fulfillment and orders: `remaining connection slots are reserved`.
+
+Kubernetes showed nothing wrong: no pod was unready, and no alert covers it.
+
+**Cause.** The leader holds a Postgres advisory lock for as long as its
+connection lasts. A process that is killed has its connections closed by the
+kernel, which is why `outage-check` sees a standby take over in seconds. A
+machine that dies closes nothing. Postgres asks a silent client whether it is
+still there only after the system's keepalive time, two hours on Linux, and
+nothing here set a shorter one. Nineteen minutes later 41 of its 79 client
+connections still belonged to pods on the dead node, the leader's among them.
+With no leader, no drop opens and no hold expires. The same 41 had used up the
+spare connections while the new pods were filling their pools (DECISIONS 57
+counts only live pods).
+
+**Fix.** On the day, the 41 were closed with `pg_terminate_backend`, chosen by
+the dead pods' addresses. A scheduler led at 14:16:41 UTC, 19 minutes after
+the kill, and the 7 tickets went back in the same second.
+
+For next time, Postgres on EKS asks a silent client after 30 seconds and gives
+up after a minute: `tcp_keepalives_idle`, `_interval` and `_count`, and
+`tcp_user_timeout` for a client that died with an answer on its way
+(`platform/postgres/eks/cluster.yaml` in ticketdrop-gitops). Tested on the
+laptop with two Postgres 18.6 containers, each with a client that took a lock
+and then lost its network: with the settings the lock was free after 62
+seconds; without them it was still held after 85, when the test stopped.
+
+Then on EKS, an hour after the first kill: the node with the leading scheduler
+was terminated the same way at 15:00:17 UTC, and another scheduler led at
+15:01:23, 66 seconds later, with nobody touching it. Postgres refused no
+connection, and minutes later none was left from the dead node. For that
+minute after a node dies there is still no leader, and the dead connections
+still count against the limit.
+Evidence: [`fail-no-scheduler-leader.txt`](evidence/phase-8/fail-no-scheduler-leader.txt),
+[`fail-spot-drop-no-leader.txt`](evidence/phase-8/fail-spot-drop-no-leader.txt),
+[`02-node-kill-2.txt`](evidence/phase-8/02-node-kill-2.txt).

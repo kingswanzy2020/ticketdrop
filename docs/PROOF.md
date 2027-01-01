@@ -84,6 +84,76 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 2 January 2027: Phase 8, the node kill again, after the fix
+
+The same crowd and the same kill as the first node kill below, an hour later,
+with Postgres closing dead connections after a minute (GitOps `9cb6706`,
+TROUBLESHOOTING 39). The node was the one with the leading scheduler, and it had
+one of the two pods of orders, inventory and catalog. Before, both orders pods
+were on the node that died; here they were on two, so the customers' numbers
+can't be put down to the fix. Terminated at 00:00:17 Korean time.
+
+| Check | Expected | Before the fix | After | Evidence |
+|---|---|---|---|---|
+| A scheduler leads again | By itself, in about a minute | 19 minutes, by hand | 66 s, by itself | [`02-node-kill-2.txt`](evidence/phase-8/02-node-kill-2.txt) |
+| Connections refused by Postgres | 0 | 113 in the minute after | 0 | Postgres's log, not captured |
+| Every accepted order ends | 0 pending | 0 of 448 | 0 of 420 (393 ticketed, 27 failed) | [`02-node-kill-2-drop.txt`](evidence/phase-8/02-node-kill-2-drop.txt) |
+| Nothing oversold | At most 1,000 tickets | 983 | 1,000 | Same |
+| Tickets gone from stock equal tickets issued | Equal | 990 against 983 | 1,000 and 1,000 | Same |
+| Buys refused or unanswered | Some, while the node dies | 21 and 3 | 4 and 0, so k6's thresholds **failed** | Same |
+| orders and inventory 2/2 again | They recover | 47 s | 42 s | [`02-node-kill-2.txt`](evidence/phase-8/02-node-kill-2.txt) |
+
+The shop missed two of the capture's four checks: one 24 s after the kill, and
+one at 83 s, when every pod was Ready again. The cause of the second is not known.
+**Verdict: passed.** The system recovered from losing a node with no warning,
+with nobody touching it. A few customers still see an error while it happens.
+
+### 1 January 2027: Phase 8, a Spot interruption during a drop on EKS
+
+Same scripts, GitOps commit and crowd as the node kill below, half an hour
+later. There was one Spot node, with both pods of orders, inventory, catalog
+and scheduler on it. Once orders were waiting, AWS FIS interrupted it
+(`terraform/live/cluster/fis.tf`), which gives two minutes' notice. Karpenter
+got the notice at 23:29:34 Korean time.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| The drop's checks | All pass | 9 of 9: 397 accepted (353 ticketed, 44 failed), 0 pending, 911 tickets issued and 911 gone from stock | [`02-spot-interruption-drop.txt`](evidence/phase-8/02-spot-interruption-drop.txt) |
+| Every customer answered | No buy refused or unanswered | 0 and 0; 0.36% of requests failed, all for the drop's page | Same |
+| orders and inventory keep a Ready pod | Never 0 | Never below 1 of 2, and 2/2 again 71 s after the notice; the shop answered every check | [`02-spot-interruption.txt`](evidence/phase-8/02-spot-interruption.txt) |
+| Karpenter acts on the notice | Drains the node and replaces it | `CordonAndDrain` at the notice, a new node asked for 2 s later and ready in 40 s, the old one gone 85 s after the notice | Same, [`02-dashboard-scaling.png`](evidence/phase-8/02-dashboard-scaling.png) |
+| A scheduler leads again | By itself | Yes, 50 s after the notice. No connections from the old node's pods were left in Postgres | The pod's log, not captured |
+
+The drop had already asked for a node of its own, 16 s before the notice: with
+one Spot node there was no room for the pods KEDA added. Orders took longer to
+end than on two nodes, 99 s at the median against 44 s in the drop with no
+fault.
+**Verdict: passed.** With notice nothing was lost and nobody was refused. The
+same loss without notice, below, refused 21 buys and left no scheduler leading.
+
+### 1 January 2027: Phase 8, a node killed during a drop on EKS
+
+From the laptop, with the scripts at `7e5ffc2` and GitOps `main` at `9372a58`.
+1,000 customers for 1,000 tickets, `TARGET=eks`. Once orders were waiting, the
+Spot node that ran both orders pods, both scheduler pods, both catalog pods and
+one each of inventory, gateway and web was terminated with `--skip-os-shutdown`,
+at 22:57:27 Korean time.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| Every accepted order ends | 0 pending | 448 accepted: 409 ticketed, 39 failed, 0 pending | [`02-node-kill-drop.txt`](evidence/phase-8/02-node-kill-drop.txt) |
+| Nothing oversold | At most 1,000 tickets, the right number for each order | 983 issued, no order with the wrong number | Same |
+| Tickets gone from stock equal tickets issued | Equal | **Failed at the time**, 990 against 983: two holds with no order. Equal once they were released, 19 minutes after the kill | Same, and its note |
+| Dead letters | 0 | 0 | Same |
+| Every customer answered | Not expected to hold, with both orders pods on the node | **Failed**: 21 buys refused and 3 unanswered, of 1,000; 3.68% of requests failed | Same |
+| orders and inventory 2/2 again | They recover | 47 s after the kill; the shop did not answer one check, at 19 s | [`02-node-kill.txt`](evidence/phase-8/02-node-kill.txt) |
+| Karpenter replaces the node | A new node | Asked for 5 s after the kill, ready for pods 39 s later, Spot | Same |
+| A scheduler leads again | In seconds | **Failed**: none led for 19 minutes, until dead connections were closed by hand (TROUBLESHOOTING 39) | [`fail-no-scheduler-leader.txt`](evidence/phase-8/fail-no-scheduler-leader.txt) |
+
+**Verdict: no order lost and nothing oversold, but the system did not recover
+by itself.** With no scheduler leading, drops stop opening and holds stop
+expiring. The same kill after the fix is above.
+
 ### 19 December 2026: Phase 6 exit check, a merge to live pods
 
 From the laptop, on `main` at `77a0e52` (app, after the merge) and `e74b4d2`

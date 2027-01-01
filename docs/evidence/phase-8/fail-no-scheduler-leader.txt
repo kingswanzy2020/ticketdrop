@@ -1,0 +1,26 @@
+Fri Jan  1 11:16:30 PM KST 2027
+# Dead pods' connections, by database
+  datname  | count |    idle_for     
+-----------+-------+-----------------
+ catalog   |    15 | 00:19:21.365503
+ inventory |     8 | 00:19:21.689546
+ orders    |    15 | 00:19:19.763594
+ scheduler |     3 | 00:19:04.988459
+(4 rows)
+
+# Close them
+ closed 
+--------
+     41
+(1 row)
+
+# One scheduler should now be 1
+scheduler_leader{container="scheduler", endpoint="admin", instance="10.40.87.152:9090", job="scheduler", namespace="ticketdrop", pod="scheduler-7758859596-qmqbt", service="scheduler"} => 0 @[1798813062.599]
+scheduler_leader{container="scheduler", endpoint="admin", instance="10.40.87.147:9090", job="scheduler", namespace="ticketdrop", pod="scheduler-7758859596-wx2tv", service="scheduler"} => 1 @[1798813062.599]
+# The 7 tickets: 17 should be available
+ capacity | available 
+----------+-----------
+     1000 |        17
+(1 row)
+
+Fri Jan  1 11:17:46 PM KST 2027
