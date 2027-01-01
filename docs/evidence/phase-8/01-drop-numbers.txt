@@ -1,0 +1,92 @@
+Fri Jan  1 09:43:23 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
++ make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000
+CUSTOMERS=1000 CAPACITY=1000 ARRIVE= TARGET=eks ./scripts/demo-drop.sh
+note: https://shop.kahmedt.com has an untrusted (staging) certificate, so it is not checked
+demo drop: 1000 customers for 1000 tickets in drop load-1798807403 (eks)
+
+  drop opens at 21:44:25; k6 log in loadtest/results/load-1798807403.log
+  the crowd was done 369s after it started arriving (k6 exit code 0)
+
+  buys:      458 accepted, 542 sold out, 0 refused otherwise, 0 unanswered
+  buy time:  median 230 ms, p95 356 ms, p99 583 ms, max 987 ms
+  settle:    median 44.1 s, p95 56.7 s, max 59.1 s from the answer to the order's end
+  requests:  23475 in all, 64 a second on average, 0.00% failed
+
+  PASS  k6 thresholds (every customer answered, every order ended in view) (0)
+  PASS  demand exceeded capacity (542 customers told sold out)
+  PASS  orders in the database equal the buys k6 saw accepted (458)
+  PASS  orders still pending (0)
+  PASS  tickets issued within capacity (1000 of 1000)
+  PASS  orders with the wrong number of tickets (0)
+  PASS  tickets gone from stock equals tickets issued (1000)
+  PASS  holds released equals orders failed (ticketed 413, failed 45) (45)
+  PASS  messages dead-lettered during the run (0)
+
+demo drop passed
+++ pg 'SELECT drop_id FROM orders WHERE drop_id LIKE '\''load-%'\'' ORDER BY created_at DESC LIMIT 1'
++++ kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o 'jsonpath={.items[0].metadata.name}'
++++ command kubectl --context ticketdrop-eks get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o 'jsonpath={.items[0].metadata.name}'
+++ kt exec -n data pg-1 -c postgres -- psql -U postgres -d orders -AtX -c 'SELECT drop_id FROM orders WHERE drop_id LIKE '\''load-%'\'' ORDER BY created_at DESC LIMIT 1'
+++ command kubectl --context ticketdrop-eks exec -n data pg-1 -c postgres -- psql -U postgres -d orders -AtX -c 'SELECT drop_id FROM orders WHERE drop_id LIKE '\''load-%'\'' ORDER BY created_at DESC LIMIT 1'
++ DROP=load-1798807403
++ pg 'SELECT min(created_at), max(updated_at), max(updated_at) - min(created_at) FROM orders WHERE drop_id = '\''load-1798807403'\'''
+++ kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o 'jsonpath={.items[0].metadata.name}'
+++ command kubectl --context ticketdrop-eks get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o 'jsonpath={.items[0].metadata.name}'
++ kt exec -n data pg-1 -c postgres -- psql -U postgres -d orders -AtX -c 'SELECT min(created_at), max(updated_at), max(updated_at) - min(created_at) FROM orders WHERE drop_id = '\''load-1798807403'\'''
++ command kubectl --context ticketdrop-eks exec -n data pg-1 -c postgres -- psql -U postgres -d orders -AtX -c 'SELECT min(created_at), max(updated_at), max(updated_at) - min(created_at) FROM orders WHERE drop_id = '\''load-1798807403'\'''
+2027-01-01 12:44:27.208883+00|2027-01-01 12:45:27.210231+00|00:01:00.001348
++ kt get nodeclaims -o json
++ command kubectl --context ticketdrop-eks get nodeclaims -o json
++ jq -r '.items[] | (.metadata.creationTimestamp) as $a | ([.status.conditions[]? | select(.type == "Initialized" and .status == "True") | .lastTransitionTime] | first) as $b | [.metadata.name, .metadata.labels["karpenter.sh/capacity-type"], .metadata.labels["node.kubernetes.io/instance-type"], $a, ($b // "starting"), (if $b then ($b | fromdate) - ($a | fromdate) else "-" end)] | @tsv'
++ column -t
+default-sphp2  spot  c6g.medium  2027-01-01T11:21:03Z  2027-01-01T11:21:48Z  45
+default-zqz2x  spot  c6g.medium  2027-01-01T11:15:01Z  2027-01-01T11:15:43Z  42
++ kt get nodes -o json
++ command kubectl --context ticketdrop-eks get nodes -o json
++ jq -r '.items[] | (.metadata.labels["karpenter.sh/capacity-type"] // "managed")'
++ sort
++ uniq -c
+      2 managed
+      2 spot
++ prom 'histogram_quantile(0.95, sum by (service, le) (rate(http_server_request_duration_seconds_bucket{namespace="ticketdrop"}[10m])))'
++ kt exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'histogram_quantile(0.95, sum by (service, le) (rate(http_server_request_duration_seconds_bucket{namespace="ticketdrop"}[10m])))'
++ command kubectl --context ticketdrop-eks exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'histogram_quantile(0.95, sum by (service, le) (rate(http_server_request_duration_seconds_bucket{namespace="ticketdrop"}[10m])))'
+{service="inventory"} => 0.040518181818181814 @[1798807892.759]
+{service="catalog"} => 0.028474864130434763 @[1798807892.759]
+{service="web"} => 0.04527490726020137 @[1798807892.759]
+{service="gateway"} => 0.03356884057971006 @[1798807892.759]
+{service="orders"} => 0.0183965517241379 @[1798807892.759]
++ sleep 180
++ prom 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
++ kt exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
++ command kubectl --context ticketdrop-eks exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
+{dimension_QueueName="fulfillment-events"} => 210 @[1798808077.291]
+{dimension_QueueName="inventory-events"} => 0 @[1798808077.291]
+{dimension_QueueName="notifications-events"} => 12 @[1798808077.291]
+{dimension_QueueName="orders-events"} => 0 @[1798808077.291]
+{dimension_QueueName="payments-events"} => 402 @[1798808077.291]
+{dimension_QueueName="ticketdrop-karpenter"} => 0 @[1798808077.291]
++ prom 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
++ kt exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
++ command kubectl --context ticketdrop-eks exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
+{dimension_QueueName="fulfillment-events"} => 9 @[1798808080.199]
+{dimension_QueueName="inventory-events"} => 0 @[1798808080.199]
+{dimension_QueueName="notifications-events"} => 15 @[1798808080.199]
+{dimension_QueueName="orders-events"} => 0 @[1798808080.199]
+{dimension_QueueName="payments-events"} => 10 @[1798808080.199]
+{dimension_QueueName="ticketdrop-karpenter"} => 0 @[1798808080.199]
+
+# Note, 1 January: "0.00% failed" above is wrong. demo-drop.sh read the number
+# under a name k6 does not use, so it always printed 0. k6's own log for this
+# drop says 1.19%: 280 of 23,475 requests, all of them customers asking for the
+# drop's page (271 timeouts, 9 connection resets). No buy failed.
+
+# Note, 1 January: this is the second drop with 1,000 customers. The dashboards
+# also show the first, load-1798806570, at about 21:31. It was run again because
+# the AWS SSO session expired during it, and its output was not kept. From k6's
+# log and the databases: 431 orders, none left pending (386 ticketed, 45
+# failed), 976 tickets issued and 24 back in stock. k6 missed two thresholds: one
+# buy had its connection reset and left no order, and one customer's page timed
+# out until they stopped watching, though the order did finish. k6 does not use
+# the AWS session, so that did not cause these two. The cause is not known.

@@ -101,7 +101,7 @@ printf '  buy time:  median %.0f ms, p95 %.0f ms, p99 %.0f ms, max %.0f ms\n' \
 printf '  settle:    median %.1f s, p95 %.1f s, max %.1f s from the answer to the order'"'"'s end\n' \
   "$(jq -n "$(result settle_time med)/1000")" "$(jq -n "$(result settle_time 'p(95)')/1000")" "$(jq -n "$(result settle_time max)/1000")"
 printf '  requests:  %d in all, %.0f a second on average, %.2f%% failed\n' \
-  "$(result http_reqs count)" "$(result http_reqs rate)" "$(jq -n "$(result http_req_failed rate)*100")"
+  "$(result http_reqs count)" "$(result http_reqs rate)" "$(jq -n "$(result http_req_failed value)*100")"
 echo
 
 check "k6 thresholds (every customer answered, every order ended in view)" "$k6_status" 0
