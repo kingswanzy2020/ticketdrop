@@ -347,12 +347,29 @@ if [ "${TARGET:-compose}" = eks ]; then
   # --profile, because keys in the environment would win over AWS_PROFILE.
   bus() { AWS_PAGER="" aws --profile "${AWS_PROFILE:-ticketdrop}" --region us-east-1 --output json "$@"; }
 
+  # again <command...>: runs it up to three times, two seconds apart, and prints
+  # only the output of the run that succeeded. One connection reset between here
+  # and the cluster otherwise reads as an empty answer, and fails a check. Only
+  # for commands that read.
+  again() {
+    local out attempt
+    for attempt in 1 2 3; do
+      if out=$("$@"); then
+        [ -z "$out" ] || printf '%s\n' "$out"
+        return 0
+      fi
+      [ "$attempt" -eq 3 ] || sleep 2
+    done
+    return 1
+  }
+
   # The primary is looked up every time: after a failover it is another pod.
   primary() {
     "${KUBECTL[@]}" get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary \
       -o jsonpath='{.items[0].metadata.name}'
   }
-  sql() {
+  sql() { again sql_once "$@"; }
+  sql_once() {
     local pod
     pod=$(primary) || return
     "${KUBECTL[@]}" exec -n data "$pod" -c postgres -- psql -U postgres -d "$1" -AtX -v ON_ERROR_STOP=1 -c "$2"
@@ -362,7 +379,8 @@ if [ "${TARGET:-compose}" = eks ]; then
   # services' metrics come from Prometheus here. Their NetworkPolicies admit
   # nobody else to the admin port, and KEDA removes pods, whose counts
   # Prometheus still has. It scrapes every 30 seconds, so a count can be that old.
-  prom() {
+  prom() { again prom_once "$@"; }
+  prom_once() {
     "${KUBECTL[@]}" exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- \
       promtool query instant http://localhost:9090 "$1" | sed -n 's/.*=> \([^ ]*\) @.*/\1/p'
   }
