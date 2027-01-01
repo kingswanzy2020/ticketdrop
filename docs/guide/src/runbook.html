@@ -2977,7 +2977,7 @@ for i in $(seq 1 30); do curl -sk -o /dev/null -w &#x27;%{http_code} &#x27; -X P
 </ul>
 <h2 id="phase-8">Phase 8: Drills</h2>
 <p>Break the system on purpose, on EKS, and measure what happens. The whole phase is one session: <code>make aws-up</code>, the drills in order, <code>make aws-down</code>. <code>rebuild.sh</code> and Docker Desktop's Kubernetes are not used. Docker Desktop only has to be open, because k6 runs in a container on your machine.</p>
-<p>The commands were checked with stand-ins on 1 January 2027 and have not yet been run on EKS.</p>
+<p>8.1 and 8.2 ran on EKS on 1 and 2 January 2027. 8.3 has only been checked with stand-ins.</p>
 <p><strong>Helpers the blocks share.</strong> <code>kt</code> is kubectl with the EKS context named, so a command can't reach another cluster. <code>pg</code> runs one query on the orders database, on whichever Postgres pod is primary at that moment. <code>{ set +x; } 2&gt;/dev/null</code> turns off the tracing that Copy + save adds, so a loop prints its results and not every command in it; <code>set -x</code> turns it on again.</p>
 <h3 id="p8-s1">8.1 A full drop on EKS</h3>
 <p>Workbook: <a href="workbook.html#p8-s1">Phase 8, step 1</a></p>
@@ -3063,6 +3063,68 @@ p95 per service; then, after 3 minutes, the queues&#x27; highest values</code></
 <li><code>uniq -c</code> on the capacity type: how many nodes are Spot, on-demand or managed.</li>
 <li><code>histogram_quantile</code>: p95 as the services measured it inside the cluster, without the internet in between.</li>
 <li><code>sleep 180</code>: CloudWatch's queue numbers arrive up to three minutes late.</li>
+</ul>
+<p><strong>How to read the k6 result.</strong> k6 plays the customers. Each one waits for the drop to open, buys once, then watches their order until it ends. So there are two questions: did the customer get an order, and how did that order end? The numbers here are from the drop on 1 January with 1,000 customers.</p>
+<p>First, what happened when they pressed Buy. Every customer is in exactly one of these, so they add up to 1,000:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Line</th>
+<th>What it means</th>
+<th>1 January</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>accepted</td>
+<td>The shop took the order and is holding its tickets. Nothing is paid yet, and the order is <code>pending</code>.</td>
+<td>458</td>
+</tr>
+<tr>
+<td>sold out</td>
+<td>No tickets were left to hold, so no order was made.</td>
+<td>542</td>
+</tr>
+<tr>
+<td>refused otherwise</td>
+<td>The shop answered, but with neither an order nor &quot;sold out&quot;.</td>
+<td>0</td>
+</tr>
+<tr>
+<td>unanswered</td>
+<td>An error, or no answer within 30 seconds.</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Then, how each accepted order ended. These two add up to the accepted orders, 458:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Status</th>
+<th>What it means</th>
+<th>1 January</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ticketed</td>
+<td>The payment went through and the tickets were issued.</td>
+<td>413</td>
+</tr>
+<tr>
+<td>failed</td>
+<td>The card was declined, which the pretend payment provider does to about 1 in 10, or the hold ran out. The tickets go back to stock.</td>
+<td>45</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Orders are not tickets:</strong> each customer buys 1 to 4, so 413 ticketed orders used all 1,000 tickets.</li>
+<li><strong>Buy time</strong> is from pressing Buy to the shop's answer. <strong>Settle</strong> is from that answer to the order's end.</li>
+<li><strong>The k6 exit code</strong> is about the customers: 0 means nobody was refused otherwise or unanswered, the drop opened for everyone, and every order ended while its customer watched. 99 means at least one of those was missed.</li>
+<li><strong>The other lines</strong> are about the orders and tickets, read from the databases. In a drill, k6 may say <code>FAIL</code>, but these must pass.</li>
+<li><strong>Tickets can be left over</strong> although customers were told &quot;sold out&quot;: a failed order gives its tickets back after the crowd has gone.</li>
 </ul>
 <p>The dashboards, for the screenshots. Take them before 8.2: Prometheus has no volume, so if it is on the node you kill, its history goes too:</p>
 <p>Run from <code>another terminal</code>:</p>
