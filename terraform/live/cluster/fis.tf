@@ -112,8 +112,8 @@ resource "aws_fis_experiment_template" "ticketdrop_spot_interruption" {
 
   role_arn = aws_iam_role.ticketdrop_fis_spot.arn
 
-  # Select exactly one running Spot instance belonging to
-  # the designated EKS managed node group's Auto Scaling Group.
+  # Select exactly one running Spot instance that Karpenter launched
+  # from its "default" NodePool.
   target {
     name           = "ticketdrop-spot-node"
     resource_type  = "aws:ec2:spot-instance"
