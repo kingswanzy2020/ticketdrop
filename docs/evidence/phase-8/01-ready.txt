@@ -1,0 +1,49 @@
+Fri Jan  1 08:56:30 PM KST 2027
++ export AWS_PROFILE=ticketdrop AWS_PAGER=
++ AWS_PROFILE=ticketdrop
++ AWS_PAGER=
++ kt get pods -n data -o wide -L cnpg.io/instanceRole
++ command kubectl --context ticketdrop-eks get pods -n data -o wide -L cnpg.io/instanceRole
+NAME   READY   STATUS    RESTARTS   AGE   IP             NODE                           NOMINATED NODE   READINESS GATES   INSTANCEROLE
+pg-1   1/1     Running   0          42m   10.40.43.160   ip-10-40-42-72.ec2.internal    <none>           <none>            primary
+pg-2   1/1     Running   0          36m   10.40.81.81    ip-10-40-80-133.ec2.internal   <none>           <none>            replica
+++ kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o 'jsonpath={.items[0].metadata.name}'
+++ command kubectl --context ticketdrop-eks get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o 'jsonpath={.items[0].metadata.name}'
++ kt exec -n data pg-1 -c postgres -- psql -U postgres -xc 'SELECT application_name, state, sync_state FROM pg_stat_replication'
++ command kubectl --context ticketdrop-eks exec -n data pg-1 -c postgres -- psql -U postgres -xc 'SELECT application_name, state, sync_state FROM pg_stat_replication'
+-[ RECORD 1 ]----+----------
+application_name | pg-2
+state            | streaming
+sync_state       | quorum
+
++ kt get nodes -L karpenter.sh/capacity-type,node.kubernetes.io/instance-type,topology.kubernetes.io/zone
++ command kubectl --context ticketdrop-eks get nodes -L karpenter.sh/capacity-type,node.kubernetes.io/instance-type,topology.kubernetes.io/zone
+NAME                           STATUS   ROLES    AGE   VERSION               CAPACITY-TYPE   INSTANCE-TYPE   ZONE
+ip-10-40-42-72.ec2.internal    Ready    <none>   55m   v1.36.5-eks-9adbfea                   t4g.medium      us-east-1b
+ip-10-40-70-97.ec2.internal    Ready    <none>   41m   v1.36.5-eks-9adbfea   spot            c6g.medium      us-east-1c
+ip-10-40-80-133.ec2.internal   Ready    <none>   55m   v1.36.5-eks-9adbfea                   t4g.medium      us-east-1c
+ip-10-40-91-28.ec2.internal    Ready    <none>   35m   v1.36.5-eks-9adbfea   spot            c6g.medium      us-east-1c
++ kt get pods -n ticketdrop -o wide
++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -o wide
+NAME                         READY   STATUS    RESTARTS   AGE   IP             NODE                           NOMINATED NODE   READINESS GATES
+catalog-858cfd8778-929ms     1/1     Running   0          35m   10.40.85.117   ip-10-40-70-97.ec2.internal    <none>           <none>
+catalog-858cfd8778-vs7v5     1/1     Running   0          35m   10.40.85.116   ip-10-40-70-97.ec2.internal    <none>           <none>
+gateway-7f884f9457-lm7gp     1/1     Running   0          35m   10.40.86.144   ip-10-40-80-133.ec2.internal   <none>           <none>
+gateway-7f884f9457-pr5hh     1/1     Running   0          35m   10.40.85.114   ip-10-40-70-97.ec2.internal    <none>           <none>
+inventory-864b67bbc5-7mdgt   1/1     Running   0          35m   10.40.85.122   ip-10-40-70-97.ec2.internal    <none>           <none>
+inventory-864b67bbc5-kxssd   1/1     Running   0          35m   10.40.87.144   ip-10-40-91-28.ec2.internal    <none>           <none>
+orders-b97744869-f84kx       1/1     Running   0          35m   10.40.85.123   ip-10-40-70-97.ec2.internal    <none>           <none>
+orders-b97744869-l872g       1/1     Running   0          35m   10.40.85.124   ip-10-40-70-97.ec2.internal    <none>           <none>
+scheduler-7758859596-n6lpw   1/1     Running   0          35m   10.40.85.120   ip-10-40-70-97.ec2.internal    <none>           <none>
+scheduler-7758859596-xht54   1/1     Running   0          35m   10.40.85.118   ip-10-40-70-97.ec2.internal    <none>           <none>
+web-5bbf9b574f-tt48v         1/1     Running   0          35m   10.40.85.115   ip-10-40-70-97.ec2.internal    <none>           <none>
+web-5bbf9b574f-zkrds         1/1     Running   0          35m   10.40.81.82    ip-10-40-80-133.ec2.internal   <none>           <none>
++ kt get pod -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -o wide
++ command kubectl --context ticketdrop-eks get pod -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -o wide
+NAME                                            READY   STATUS    RESTARTS   AGE   IP            NODE                          NOMINATED NODE   READINESS GATES
+prometheus-kube-prometheus-stack-prometheus-0   2/2     Running   0          47m   10.40.62.94   ip-10-40-42-72.ec2.internal   <none>           <none>
++ aws fis list-experiment-templates --region us-east-1 --query 'experimentTemplates[].[id,description]' --output text
+EXT43h61HFg1B1ALG	Interrupt one TicketDrop EKS Spot worker to test workload recovery
++ kt get applications -n argocd --no-headers
++ command kubectl --context ticketdrop-eks get applications -n argocd --no-headers
++ grep --color=auto -v 'Synced *Healthy'
