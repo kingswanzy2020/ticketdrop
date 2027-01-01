@@ -4,8 +4,9 @@
 #
 # TARGET=compose (the default) talks to the stack from `make up`. TARGET=cluster
 # talks to the Kubernetes cluster instead: the public API through the Gateway on
-# localhost:8088, and catalog and goaws through port-forwards. The cluster
-# versions of the helpers are at the end of this file.
+# localhost:8088, and catalog and goaws through port-forwards. TARGET=eks talks
+# to the EKS cluster: the public shop, and the real SNS and SQS. The cluster and
+# EKS versions of the helpers are at the end of this file.
 
 WEB=http://localhost:8092
 GATEWAY=http://localhost:8090
@@ -14,6 +15,11 @@ BUS=http://localhost:4100
 QUEUES=$BUS/000000000000
 TOPIC=arn:aws:sns:us-east-1:000000000000:ticketdrop-events
 CONSUMERS="payments inventory fulfillment orders notifications"
+
+# How many times longer than on a laptop to wait for anything.
+WAIT_FACTOR=1
+# Extra curl options for the shopfront.
+WEB_CURL=()
 
 # admin_port <service>: where that service serves /readyz and /metrics.
 admin_port() {
@@ -61,9 +67,10 @@ verdict() {
   echo "$1 passed"
 }
 
-# wait_for <seconds> <command...>: retries once a second until the command succeeds.
+# wait_for <seconds> <command...>: retries once a second until the command
+# succeeds, for that many seconds times WAIT_FACTOR.
 wait_for() {
-  local deadline=$((SECONDS + $1))
+  local deadline=$((SECONDS + $1 * WAIT_FACTOR))
   shift
   until "$@"; do
     [ "$SECONDS" -lt "$deadline" ] || return 1
@@ -73,6 +80,9 @@ wait_for() {
 
 # ready <service>: whether that service answers its readiness probe.
 ready() { curl -fsS -o /dev/null --max-time 3 "http://localhost:$(admin_port "$1")/readyz"; }
+
+# web_curl <args...>: curl, for an address on the shopfront.
+web_curl() { curl "${WEB_CURL[@]}" "$@"; }
 
 # require_stack: stops the script unless the tools and the whole stack are there.
 require_stack() {
@@ -198,7 +208,7 @@ publish_again() {
     if wait_for 30 duplicates_above "$consumer" "$type" "${before[$consumer]}"; then
       pass "replayed $type recognised as a duplicate by $consumer"
     else
-      fail "replayed $type was not counted as a duplicate by $consumer within 30s"
+      fail "replayed $type was not counted as a duplicate by $consumer within $((30 * WAIT_FACTOR))s"
     fi
   done
 }
@@ -224,10 +234,18 @@ redrive() {
   echo "$moved"
 }
 
-# --- TARGET=cluster ----------------------------------------------------------------
+# --- TARGET=cluster, and what TARGET=eks shares with it ----------------------------
 
-if [ "${TARGET:-compose}" = cluster ]; then
+case ${TARGET:-compose} in
+  compose | cluster | eks) ;;
+  *) echo "TARGET must be compose, cluster or eks" >&2; exit 2 ;;
+esac
+
+if [ "${TARGET:-compose}" != compose ]; then
   NS=ticketdrop
+  # An array, not a function: a function put in the background runs in a
+  # subshell, and killing that leaves kubectl running (TROUBLESHOOTING 36).
+  KUBECTL=(kubectl)
   # Traefik's public port: / goes to web, /v1 to the gateway.
   WEB=http://localhost:8088
   GATEWAY=http://localhost:8088
@@ -243,17 +261,17 @@ if [ "${TARGET:-compose}" = cluster ]; then
   # forward <namespace> <service> <local url> <port>: a port-forward for this run.
   forward() {
     local port=${3##*:}
-    kubectl port-forward -n "$1" "svc/$2" "$port:$4" >/dev/null 2>&1 &
+    "${KUBECTL[@]}" port-forward -n "$1" "svc/$2" "$port:$4" >/dev/null 2>&1 &
     forwards+=($!)
     wait_for 10 curl -s -o /dev/null --max-time 1 "$3/" ||
       { echo "the port-forward to $2 on $port did not come up" >&2; exit 2; }
   }
 
-  sql() { kubectl exec -n data pg-1 -c postgres -- psql -U postgres -d "$1" -AtX -v ON_ERROR_STOP=1 -c "$2"; }
+  sql() { "${KUBECTL[@]}" exec -n data pg-1 -c postgres -- psql -U postgres -d "$1" -AtX -v ON_ERROR_STOP=1 -c "$2"; }
 
   # pods <service>: its running pods.
   pods() {
-    kubectl get pods -n "$NS" -l "app.kubernetes.io/name=$1" --field-selector=status.phase=Running \
+    "${KUBECTL[@]}" get pods -n "$NS" -l "app.kubernetes.io/name=$1" --field-selector=status.phase=Running \
       -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
   }
 
@@ -262,7 +280,7 @@ if [ "${TARGET:-compose}" = cluster ]; then
   metrics() {
     local pod
     for pod in $(pods "$1"); do
-      kubectl get --raw "/api/v1/namespaces/$NS/pods/$pod:9090/proxy/metrics" 2>/dev/null || true
+      "${KUBECTL[@]}" get --raw "/api/v1/namespaces/$NS/pods/$pod:9090/proxy/metrics" 2>/dev/null || true
     done
   }
 
@@ -274,11 +292,11 @@ if [ "${TARGET:-compose}" = cluster ]; then
   }
 
   # ready <service>: whether at least one of its pods is Ready.
-  ready() { [ "$(kubectl get deploy -n "$NS" "$1" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" -ge 1 ] 2>/dev/null; }
+  ready() { [ "$("${KUBECTL[@]}" get deploy -n "$NS" "$1" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" -ge 1 ] 2>/dev/null; }
 
   schedulers() { pods scheduler; }
   leads() {
-    [ "$(kubectl get --raw "/api/v1/namespaces/$NS/pods/$1:9090/proxy/metrics" 2>/dev/null | awk '$1 == "scheduler_leader" { print $2 }')" = 1 ]
+    [ "$("${KUBECTL[@]}" get --raw "/api/v1/namespaces/$NS/pods/$1:9090/proxy/metrics" 2>/dev/null | awk '$1 == "scheduler_leader" { print $2 }')" = 1 ]
   }
 
   # fulfillment is not required to be Ready: KEDA keeps it at 0 pods while its
@@ -291,7 +309,7 @@ if [ "${TARGET:-compose}" = cluster ]; then
     for service in web gateway catalog orders inventory payments notifications; do
       ready "$service" || { echo "$service has no Ready pod in $NS" >&2; exit 2; }
     done
-    kubectl get deploy -n "$NS" fulfillment >/dev/null || exit 2
+    "${KUBECTL[@]}" get deploy -n "$NS" fulfillment >/dev/null || exit 2
     [ "$(leaders | wc -l)" -eq 1 ] || { echo "the scheduler has no leader" >&2; exit 2; }
     curl -s -o /dev/null --max-time 3 "$GATEWAY/" || { echo "nothing answers on $GATEWAY" >&2; exit 2; }
     forward "$NS" catalog "$CATALOG" 8080
@@ -307,8 +325,92 @@ if [ "${TARGET:-compose}" = cluster ]; then
       fail "there was no running $1 pod to delete"
       return
     fi
-    echo "  $(date -Is) \$ kubectl delete pod -n $NS $pod --grace-period=0 --force"
-    kubectl delete pod -n "$NS" "$pod" --grace-period=0 --force >/dev/null 2>&1
+    echo "  $(date -Is) \$ ${KUBECTL[*]} delete pod -n $NS $pod --grace-period=0 --force"
+    "${KUBECTL[@]}" delete pod -n "$NS" "$pod" --grace-period=0 --force >/dev/null 2>&1
   }
   restart_service() { :; }
+fi
+
+# --- TARGET=eks --------------------------------------------------------------------
+
+# The real account: this publishes to the real topic and sends to the real
+# queues. Nothing here names the account; its number is looked up.
+if [ "${TARGET:-compose}" = eks ]; then
+  KUBECTL=(kubectl --context ticketdrop-eks)
+  WEB=https://shop.kahmedt.com
+  # Only the shop is public on EKS, so the gateway needs a port-forward too.
+  GATEWAY=http://localhost:${GATEWAY_PORT:-18090}
+  # payments, fulfillment and notifications start from 0 pods, perhaps on a
+  # node that does not exist yet, and every command here crosses the internet.
+  WAIT_FACTOR=5
+
+  # --profile, because keys in the environment would win over AWS_PROFILE.
+  bus() { AWS_PAGER="" aws --profile "${AWS_PROFILE:-ticketdrop}" --region us-east-1 --output json "$@"; }
+
+  # The primary is looked up every time: after a failover it is another pod.
+  primary() {
+    "${KUBECTL[@]}" get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary \
+      -o jsonpath='{.items[0].metadata.name}'
+  }
+  sql() {
+    local pod
+    pod=$(primary) || return
+    "${KUBECTL[@]}" exec -n data "$pod" -c postgres -- psql -U postgres -d "$1" -AtX -v ON_ERROR_STOP=1 -c "$2"
+  }
+
+  # prom <query>: the value of each series in the answer, one a line. The
+  # services' metrics come from Prometheus here. Their NetworkPolicies admit
+  # nobody else to the admin port, and KEDA removes pods, whose counts
+  # Prometheus still has. It scrapes every 30 seconds, so a count can be that old.
+  prom() {
+    "${KUBECTL[@]}" exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- \
+      promtool query instant http://localhost:9090 "$1" | sed -n 's/.*=> \([^ ]*\) @.*/\1/p'
+  }
+
+  # Each pod's highest count in the last day, pods that are gone included.
+  notified() {
+    prom "sum(max_over_time(notifications_sent_total{namespace=\"$NS\"}[1d]))" | awk '{ n = $1 } END { print n + 0 }'
+  }
+  duplicates() {
+    prom "sum(max_over_time(events_consumed_total{namespace=\"$NS\",pod=~\"$1-.+\",event_type=\"$2\",result=\"duplicate\"}[1d]))" |
+      awk '{ n = $1 } END { print n + 0 }'
+  }
+  leaders() { prom "scheduler_leader{namespace=\"$NS\"} == 1"; }
+
+  # trust_shop: the Gateway normally has a staging certificate, which nothing
+  # trusts. Only then, and only for the shop, stop checking it, and say so.
+  trust_shop() {
+    local status=0
+    curl -fsS -o /dev/null --max-time 15 "$WEB/" 2>/dev/null || status=$?
+    if [ "$status" -eq 60 ]; then
+      WEB_CURL=(--insecure)
+      export K6_INSECURE_SKIP_TLS_VERIFY=true
+      echo "note: $WEB has an untrusted (staging) certificate, so it is not checked"
+      status=0
+      web_curl -fsS -o /dev/null --max-time 15 "$WEB/" || status=$?
+    fi
+    [ "$status" -eq 0 ] || { echo "$WEB does not answer (curl exit code $status)" >&2; exit 2; }
+  }
+
+  # The three consumers that KEDA keeps at 0 pods must exist, not be Ready.
+  require_stack() {
+    local tool service account
+    for tool in kubectl curl jq aws; do
+      command -v "$tool" >/dev/null || { echo "$tool is required" >&2; exit 2; }
+    done
+    account=$(bus sts get-caller-identity --query Account --output text) ||
+      { echo "no AWS session; run: aws sso login --profile ${AWS_PROFILE:-ticketdrop}" >&2; exit 2; }
+    TOPIC=arn:aws:sns:us-east-1:$account:ticketdrop-events
+    QUEUES=https://sqs.us-east-1.amazonaws.com/$account
+    "${KUBECTL[@]}" get namespace "$NS" >/dev/null ||
+      { echo "the EKS cluster does not answer; is it up (make aws-up)?" >&2; exit 2; }
+    for service in web gateway catalog orders inventory; do
+      ready "$service" || { echo "$service has no Ready pod in $NS" >&2; exit 2; }
+    done
+    "${KUBECTL[@]}" get deploy -n "$NS" payments fulfillment notifications >/dev/null || exit 2
+    [ "$(leaders | wc -l)" -eq 1 ] || { echo "Prometheus does not show one scheduler leader" >&2; exit 2; }
+    trust_shop
+    forward "$NS" catalog "$CATALOG" 8080
+    forward "$NS" gateway "$GATEWAY" 8080
+  }
 fi
