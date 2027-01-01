@@ -175,7 +175,7 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
 <div class="wrap">
 
 <header class="top">
-  <span class="eyebrow">TicketDrop workbook · your part · updated 31 December 2026</span>
+  <span class="eyebrow">TicketDrop workbook · your part · updated 1 January 2027</span>
   <h1>From a laptop to EKS, one phase at a time</h1>
   <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2 to 7 are finished and folded away. Phase 8 is open.</p>
   <ul class="facts">
@@ -4696,83 +4696,355 @@ gateway, inventory, notifications, orders, payments, web: no fulfillment, becaus
 <details class="phase" id="phase-8" open>
 <summary><span class="eyebrow">Phase 8 · Drills · both</span><h2>Break it on EKS and measure what happens</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
-  <div class="note prose"><p>Every drill here can be captured only while it runs. Start the watches (<code>kubectl get pods,nodes -w</code>, the dashboards) before each one.</p><p>Claude owes this phase an EKS target for <code>drop-check</code> and <code>demo-drop</code>. Today <code>TARGET=cluster</code> means Docker Desktop: the Gateway on <code>localhost:8088</code> and goaws through a port-forward. The commands below write it as <code>TARGET=&lt;eks target&gt;</code>.</p></div>
+  <div class="note prose"><p><b>Everything here runs on EKS</b>, in one session: <code>make aws-up</code>, the drills in order, <code>make aws-down</code>. <code>rebuild.sh</code> and Docker Desktop's Kubernetes aren't used. Docker Desktop only has to be open, because k6 runs in a container on your machine.</p><p>The drills can be captured only while they run. Each command block sets its own <code>kt</code> and AWS profile. The blocks were checked with stand-ins on 1 January 2027 and have not yet been run on EKS.</p></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s1"><h3>1. A full drop on EKS</h3></label></div><dl>
-    <dt>Do</dt><dd><code>make demo-drop TARGET=cluster</code> against the public address, sized past what the system nodes hold.</dd>
-    <dt>Done when</dt><dd>You have five numbers: the time to drain the queue, the time from pending pod to node Ready, p95 latency, the Spot share of nodes, and zero oversold.</dd>
-    <dt>Run</dt><dd class="run">
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">watch terminals · any folder</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Watch every pod in ticketdrop, each line timed</span>
-kubectl get pods -n ticketdrop -w | while read -r l; do echo "$(date +%T) $l"; done
-<span class="cm"># Watch the nodes, Spot or on-demand, each line timed</span>
-kubectl get nodes -L karpenter.sh/capacity-type -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/01-drop-numbers.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-drop-numbers.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
-cd "$TD"
-<span class="cm"># Send a crowd of 1,000 at a drop on EKS, then check nothing was oversold</span>
-make demo-drop TARGET=&lt;eks target&gt; CUSTOMERS=1000 CAPACITY=1000
-<span class="cm"># Count the nodes by capacity type: the Spot share</span>
-kubectl get nodes -L karpenter.sh/capacity-type --no-headers | awk '{print $NF}' | sort | uniq -c</code></pre></div>
+    <dt>Do</dt><dd>
+      <p>Bring the cluster up, check it is ready for the drills, then send 1,000 customers at a drop through <code>shop.kahmedt.com</code>. A drop of 50 first, as the EKS target has not been run on EKS before.</p>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-drop-numbers.txt</code> plus dashboard screenshots.</li></ul></dd>
-    <dt>Runbook</dt><dd><a href="runbook.html#p8-s1">This step in the runbook</a>, with each command explained.</dd>
+    <dt>Done when</dt><dd>The drop check passes with nothing oversold, and you have five numbers: the time to drain the drop, the time from asking for a node to having it, p95 latency, the Spot share of nodes, and tickets sold against capacity.</dd>
+    <dt>Run</dt><dd class="run">
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Both repos on the latest main: Terraform runs from your folder, Argo CD reads GitOps main</span>
+cd "$TDG" &amp;&amp; git switch main &amp;&amp; git pull --ff-only
+cd "$TD" &amp;&amp; git switch main &amp;&amp; git pull --ff-only
+<span class="cm"># Create the cluster, then Argo CD and everything in it</span>
+make aws-up</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-8/01-ready.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-ready.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+export AWS_PROFILE=ticketdrop AWS_PAGER=""
+<span class="cm"># Two Postgres pods, one primary and one replica, on different nodes</span>
+kt get pods -n data -o wide -L cnpg.io/instanceRole
+<span class="cm"># The replica, as the primary sees it: streaming, and synchronous</span>
+kt exec -n data "$(kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')" -c postgres -- psql -U postgres -xc 'SELECT application_name, state, sync_state FROM pg_stat_replication'
+<span class="cm"># The nodes, Spot or on-demand (blank: a managed node)</span>
+kt get nodes -L karpenter.sh/capacity-type,node.kubernetes.io/instance-type,topology.kubernetes.io/zone
+<span class="cm"># Which node each service runs on, and Prometheus</span>
+kt get pods -n ticketdrop -o wide
+kt get pod -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -o wide
+<span class="cm"># The Spot interruption experiment</span>
+aws fis list-experiment-templates --region us-east-1 --query 'experimentTemplates[].[id,description]' --output text
+<span class="cm"># Any app that is not Synced and Healthy (none)</span>
+kt get applications -n argocd --no-headers | grep -v 'Synced *Healthy'</code></pre></div>
+      <div class="expect"><b>Expect</b>pg-1 and pg-2 Running on two different nodes, one primary and one replica
+state streaming, sync_state quorum
+two managed nodes and at least one Spot node
+one experiment template; no app listed at the end</div>
+      <p>A small drop, to check the scripts. Docker Desktop has to be open: k6 runs in a container.</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><button type="button" data-copy>Copy</button></div><pre><code>cd "$TD" &amp;&amp; make demo-drop TARGET=eks CUSTOMERS=50 CAPACITY=50</code></pre></div>
+      <div class="expect"><b>Expect</b>a note that the certificate is a staging one
+every line PASS, then "demo drop passed"</div>
+      <p>Then the real one. Start these two watches first, each in its own terminal:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">watch terminal 1</span><button type="button" data-copy>Copy</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Every pod in ticketdrop, each line timed</span>
+kt get pods -n ticketdrop -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">watch terminal 2</span><button type="button" data-copy>Copy</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># The nodes, Spot or on-demand, each line timed</span>
+kt get nodes -L karpenter.sh/capacity-type -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-8/01-drop-numbers.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-drop-numbers.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># A query on the orders database, asked on whichever Postgres pod is primary</span>
+pg() { kt exec -n data "$(kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')" -c postgres -- psql -U postgres -d orders -AtX -c "$1"; }
+prom() { kt exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 "$1"; }
+cd "$TD"
+<span class="cm"># 1,000 customers for 1,000 tickets, then the checks for overselling</span>
+make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000
+<span class="cm"># That drop: the first order, the last one settled, and the time between: how long it took to drain</span>
+DROP=$(pg "SELECT drop_id FROM orders WHERE drop_id LIKE 'load-%' ORDER BY created_at DESC LIMIT 1")
+pg "SELECT min(created_at), max(updated_at), max(updated_at) - min(created_at) FROM orders WHERE drop_id = '$DROP'"
+<span class="cm"># Karpenter's nodes: how each was bought, when it was asked for, when it was ready for pods, and the seconds between</span>
+kt get nodeclaims -o json | jq -r '.items[] | (.metadata.creationTimestamp) as $a | ([.status.conditions[]? | select(.type == "Initialized" and .status == "True") | .lastTransitionTime] | first) as $b | [.metadata.name, .metadata.labels["karpenter.sh/capacity-type"], .metadata.labels["node.kubernetes.io/instance-type"], $a, ($b // "starting"), (if $b then ($b | fromdate) - ($a | fromdate) else "-" end)] | @tsv' | column -t
+<span class="cm"># The nodes by how they were bought (managed: none)</span>
+kt get nodes -o json | jq -r '.items[] | (.metadata.labels["karpenter.sh/capacity-type"] // "managed")' | sort | uniq -c
+<span class="cm"># p95 of each service's answers over the last 10 minutes, in seconds, measured in the cluster</span>
+prom 'histogram_quantile(0.95, sum by (service, le) (rate(http_server_request_duration_seconds_bucket{namespace="ticketdrop"}[10m])))'
+<span class="cm"># The most messages each queue held, and its oldest message in seconds, over the last 20 minutes</span>
+sleep 180
+prom 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_number_of_messages_visible_maximum{dimension_QueueName!~".*-dlq"}[20m]))'
+prom 'max by (dimension_QueueName) (max_over_time(aws_sqs_approximate_age_of_oldest_message_maximum{dimension_QueueName!~".*-dlq"}[20m]))'</code></pre></div>
+      <div class="expect"><b>Expect</b>"demo drop passed", with buy time and settle time above it
+the drain time as hours:minutes:seconds
+a line per Karpenter node, with its seconds from request to ready
+p95 per service; then, after 3 minutes, the queues' highest values</div>
+      <p>The dashboards, for the screenshots. Choose the last 30 minutes:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">another terminal</span><button type="button" data-copy>Copy</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># Grafana's admin password</span>
+kt get secret kube-prometheus-stack-grafana -n monitoring -o jsonpath='{.data.admin-password}' | base64 -d; echo
+<span class="cm"># Open http://localhost:3000, user admin, folder TicketDrop (Ctrl-C here to stop)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80</code></pre></div>
+    </dd>
+    <dt>Watch for</dt><dd><ul>
+      <li><code>pg-2</code> Pending: no room on the second managed node. Its priority should push smaller pods onto Karpenter's nodes. <code>kt describe pod -n data pg-2</code> says what it is waiting for; don't start the drills without it.</li>
+      <li>No new node during the drop means the pods fitted on the nodes you have. That is a result too. Step 2 replaces a node twice, and gives the time to get one.</li>
+      <li>The drop's own buy times include the distance from your laptop to us-east-1. The p95 from Prometheus doesn't. Record both, and say which is which.</li>
+      <li>The queue-age alert may fire during the drop. If it does, 120 seconds is too low for a real drop: decision 87 left that to be settled by this run.</li>
+      <li>Prometheus has no volume. If it is on the Spot node, step 2 deletes its history, so take this step's screenshots before going on.</li>
+    </ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><p>All in <code>docs/evidence/phase-8/</code>, in <code>ticketdrop</code>.</p><ul>
+      <li><code>01-ready.txt</code>: both Postgres pods, the nodes and the experiment template, before anything is broken.</li>
+      <li><span class="once">Only now</span> <code>01-drop-numbers.txt</code>: the drop check and the five numbers.</li>
+      <li><span class="once">Only now</span> <code>01-dashboard-scaling.png</code>: pods and nodes going up and back down.</li>
+      <li><span class="once">Only now</span> <code>01-dashboard-queues.png</code>: the queues filling and draining.</li>
+      <li><span class="once">Only now</span> <code>01-dashboard-services.png</code>: request rate and p95 during the drop.</li>
+    </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p8-s1">This step in the runbook</a>, still a draft: its commands are older than these.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s2"><h3>2. Kill a node, and simulate a Spot interruption</h3></label></div><dl>
-    <dt>Do</dt><dd>Terminate one worker mid-drop. Then send a Spot interruption, for example with AWS FIS, and watch Karpenter drain and replace the node.</dd>
-    <dt>Done when</dt><dd>No order is lost, and the disruption budgets hold.</dd>
-    <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-8/02-node-kill.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-node-kill.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The disruption budgets: how many pods each service may lose at once</span>
-kubectl get pdb -n ticketdrop
-<span class="cm"># A node Karpenter launched</span>
-NODE=$(kubectl get nodes -l karpenter.sh/nodepool -o jsonpath='{.items[0].metadata.name}')
-<span class="cm"># Its EC2 instance id</span>
-ID=$(kubectl get node "$NODE" -o jsonpath='{.spec.providerID}' | cut -d/ -f5)
-<span class="cm"># Terminate it, as if the machine had failed</span>
-aws ec2 terminate-instances --instance-ids "$ID"</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/02-spot-interruption.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-spot-interruption.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Your FIS experiment templates</span>
-aws fis list-experiment-templates --query 'experimentTemplates[].[id,description]' --output text
-<span class="cm"># Start the Spot interruption experiment</span>
-aws fis start-experiment --experiment-template-id &lt;id&gt;
-<span class="cm"># Its state: running, then completed</span>
-aws fis get-experiment --id &lt;experiment id&gt; --query experiment.state</code></pre></div>
+    <dt>Do</dt><dd>
+      <p>Do both in the middle of a drop. First kill the Spot node that runs orders, with no warning. Then have AWS FIS send a real Spot interruption, which gives two minutes' notice, and compare the two.</p>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>02-node-kill.txt</code>, <code>02-spot-interruption.txt</code>.</li></ul></dd>
-    <dt>Runbook</dt><dd><a href="runbook.html#p8-s2">This step in the runbook</a>, with each command explained.</dd>
+    <dt>Done when</dt><dd>Every accepted order still ends <code>ticketed</code> or <code>failed</code> and nothing is oversold, both times. Karpenter replaces the node. In the Spot drill at least one pod of orders and of inventory stays Ready.</dd>
+    <dt>Run</dt><dd class="run">
+      <p><b>A. The node kill.</b> The drop first, in terminal 1:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/02-node-kill-drop.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-node-kill-drop.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The drop for this drill. Start it first, then the next block in another terminal</span>
+cd "$TD" &amp;&amp; make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000</code></pre></div>
+      <p>Then at once in terminal 2. It waits for the first orders before it kills anything:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/02-node-kill.txt"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-node-kill.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># A query on the orders database, asked on whichever Postgres pod is primary</span>
+pg() { kt exec -n data "$(kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')" -c postgres -- psql -U postgres -d orders -AtX -c "$1"; }
+export AWS_PROFILE=ticketdrop AWS_PAGER=""
+<span class="cm"># The disruption budgets, and where the services run</span>
+kt get pdb -n ticketdrop
+kt get pods -n ticketdrop -o wide
+<span class="cm"># The Karpenter node that runs orders, or any Karpenter node if none does</span>
+before=$(kt get nodes -l karpenter.sh/nodepool -o jsonpath='{.items[*].metadata.name}')
+NODE=$(kt get pods -n ticketdrop -l app.kubernetes.io/name=orders -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | grep -Fx -f &lt;(tr ' ' '\n' &lt;&lt;&lt;"$before") | head -n1)
+NODE=${NODE:-${before%% *}}
+ID=$(kt get node "$NODE" -o jsonpath='{.spec.providerID}'); ID=${ID##*/}
+echo "$NODE $ID"
+<span class="cm"># Until the drop in the other terminal has orders waiting. Untraced: one query a second</span>
+{ set +x; } 2&gt;/dev/null
+echo "$(date +%T) waiting for the drop's first orders"
+until [ "$(pg "SELECT count(*) FROM orders WHERE drop_id LIKE 'load-%' AND status = 'pending'" 2&gt;/dev/null || echo 0)" -gt 0 ]; do sleep 1; done
+set -x
+<span class="cm"># Terminate it with no shutdown, as when a machine fails</span>
+date +%T
+aws ec2 terminate-instances --region us-east-1 --instance-ids "$ID" --skip-os-shutdown --query 'TerminatingInstances[].CurrentState.Name' --output text
+<span class="cm"># Every few seconds until the node is gone, both services are whole again and no order waits, for up to 10 minutes: orders and inventory Ready, the shop's answer, orders still pending, Karpenter's nodes</span>
+{ set +x; } 2&gt;/dev/null
+for i in $(seq 1 120); do
+  ready=$(kt get deploy orders inventory -n ticketdrop -o jsonpath='{range .items[*]}{.metadata.name}={.status.readyReplicas}/{.spec.replicas} {end}')
+  shop=$(curl -sk -o /dev/null -m 5 -w '%{http_code}' https://shop.kahmedt.com/)
+  left=$(pg "SELECT count(*) FROM orders WHERE status = 'pending'" 2&gt;/dev/null)
+  nodes=$(kt get nodes -l karpenter.sh/nodepool --no-headers | awk '{print $1 ":" $2}' | tr '\n' ' ')
+  echo "$(date +%T) $ready shop=$shop pending=$left $nodes"
+  gone=no; for n in $before; do case $nodes in *"$n"*) ;; *) gone=yes ;; esac; done
+  [ $gone = yes ] &amp;&amp; [ "$left" = 0 ] &amp;&amp; [[ $ready == *orders=2/2* &amp;&amp; $ready == *inventory=2/2* ]] &amp;&amp; break
+  sleep 4
+done
+set -x
+<span class="cm"># Karpenter's nodes: how each was bought, when it was asked for, when it was ready for pods, and the seconds between</span>
+kt get nodeclaims -o json | jq -r '.items[] | (.metadata.creationTimestamp) as $a | ([.status.conditions[]? | select(.type == "Initialized" and .status == "True") | .lastTransitionTime] | first) as $b | [.metadata.name, .metadata.labels["karpenter.sh/capacity-type"], .metadata.labels["node.kubernetes.io/instance-type"], $a, ($b // "starting"), (if $b then ($b | fromdate) - ($a | fromdate) else "-" end)] | @tsv' | column -t</code></pre></div>
+      <div class="expect"><b>Expect</b>shutting-down, then orders and inventory below 2/2 once Kubernetes notices
+a new Karpenter node, then 2/2 for both and pending=0
+in terminal 1: every check on the database PASS</div>
+      <p><b>B. The Spot interruption.</b> Start it once A has finished and both services are 2/2. Terminal 1 again:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/02-spot-interruption-drop.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-spot-interruption-drop.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The drop for this drill. Start it first, then the next block in another terminal</span>
+cd "$TD" &amp;&amp; make demo-drop TARGET=eks CUSTOMERS=1000 CAPACITY=1000</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-8/02-spot-interruption.txt"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 02-spot-interruption.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># A query on the orders database, asked on whichever Postgres pod is primary</span>
+pg() { kt exec -n data "$(kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')" -c postgres -- psql -U postgres -d orders -AtX -c "$1"; }
+export AWS_PROFILE=ticketdrop AWS_PAGER=""
+<span class="cm"># At least one Spot node has to be here, or FIS has nothing to interrupt</span>
+kt get nodes -l karpenter.sh/capacity-type=spot
+before=$(kt get nodes -l karpenter.sh/nodepool -o jsonpath='{.items[*].metadata.name}')
+kt get pods -n ticketdrop -o wide
+<span class="cm"># The experiment template from fis.tf</span>
+T=$(aws fis list-experiment-templates --region us-east-1 --query "experimentTemplates[?tags.Name=='ticketdrop-spot-interruption'].id | [0]" --output text); echo "$T"
+<span class="cm"># Until the drop in the other terminal has orders waiting. Untraced: one query a second</span>
+{ set +x; } 2&gt;/dev/null
+echo "$(date +%T) waiting for the drop's first orders"
+until [ "$(pg "SELECT count(*) FROM orders WHERE drop_id LIKE 'load-%' AND status = 'pending'" 2&gt;/dev/null || echo 0)" -gt 0 ]; do sleep 1; done
+set -x
+<span class="cm"># Start it: one Spot node gets its two minutes' notice</span>
+date +%T
+E=$(aws fis start-experiment --region us-east-1 --experiment-template-id "$T" --query experiment.id --output text); echo "$E"
+<span class="cm"># Every few seconds until the node is gone, both services are whole again and no order waits, for up to 10 minutes: orders and inventory Ready, the shop's answer, orders still pending, Karpenter's nodes</span>
+{ set +x; } 2&gt;/dev/null
+for i in $(seq 1 120); do
+  ready=$(kt get deploy orders inventory -n ticketdrop -o jsonpath='{range .items[*]}{.metadata.name}={.status.readyReplicas}/{.spec.replicas} {end}')
+  shop=$(curl -sk -o /dev/null -m 5 -w '%{http_code}' https://shop.kahmedt.com/)
+  left=$(pg "SELECT count(*) FROM orders WHERE status = 'pending'" 2&gt;/dev/null)
+  nodes=$(kt get nodes -l karpenter.sh/nodepool --no-headers | awk '{print $1 ":" $2}' | tr '\n' ' ')
+  echo "$(date +%T) $ready shop=$shop pending=$left $nodes"
+  gone=no; for n in $before; do case $nodes in *"$n"*) ;; *) gone=yes ;; esac; done
+  [ $gone = yes ] &amp;&amp; [ "$left" = 0 ] &amp;&amp; [[ $ready == *orders=2/2* &amp;&amp; $ready == *inventory=2/2* ]] &amp;&amp; break
+  sleep 4
+done
+set -x
+<span class="cm"># How the experiment ended</span>
+aws fis get-experiment --region us-east-1 --id "$E" --query experiment.state
+<span class="cm"># What Karpenter did with the notice</span>
+kt logs -n kube-system -l app.kubernetes.io/name=karpenter --since=15m --tail=-1 | grep -i interruption
+<span class="cm"># Karpenter's nodes: how each was bought, when it was asked for, when it was ready for pods, and the seconds between</span>
+kt get nodeclaims -o json | jq -r '.items[] | (.metadata.creationTimestamp) as $a | ([.status.conditions[]? | select(.type == "Initialized" and .status == "True") | .lastTransitionTime] | first) as $b | [.metadata.name, .metadata.labels["karpenter.sh/capacity-type"], .metadata.labels["node.kubernetes.io/instance-type"], $a, ($b // "starting"), (if $b then ($b | fromdate) - ($a | fromdate) else "-" end)] | @tsv' | column -t</code></pre></div>
+      <div class="expect"><b>Expect</b>an experiment ID
+the node leaves within about two minutes, and a new one comes
+orders and inventory never at 0 ready
+experiment state completed; Karpenter's log names the interruption</div>
+    </dd>
+    <dt>Watch for</dt><dd><ul>
+      <li><b>A may take the shop's buying down.</b> If both pods of orders or inventory are on that node, nobody can buy until they run elsewhere. The disruption budgets don't help: they limit drains, not failures. Terminal 1 can then say <code>FAIL</code> on the k6 thresholds. Keep it. The lines about the database must still pass.</li>
+      <li>A Ready count stays at 2/2 for up to a minute after the kill, until Kubernetes notices the node is gone. The loop waits for that.</li>
+      <li>An empty count, <code>orders=/2</code>, means none is Ready.</li>
+      <li>If both replicas were on one node, decide whether to spread them more strictly, and run A again. The two results side by side are better evidence than either alone.</li>
+      <li>FIS picks any one Spot node. If <code>before</code> shows two, it may take the one without orders on it.</li>
+      <li>An experiment that ends <code>failed</code> with no targets found no running Spot instance with Karpenter's tag.</li>
+    </ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><p>All in <code>docs/evidence/phase-8/</code>, in <code>ticketdrop</code>.</p><ul>
+      <li><span class="once">Only now</span> <code>02-node-kill.txt</code> and <code>02-node-kill-drop.txt</code>: the kill and the recovery, and the drop it happened in.</li>
+      <li><span class="once">Only now</span> <code>02-spot-interruption.txt</code> and <code>02-spot-interruption-drop.txt</code>: the same for the interruption.</li>
+      <li><span class="once">Only now</span> <code>02-dashboard-scaling.png</code>: one node going and another coming, for either drill.</li>
+    </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p8-s2">This step in the runbook</a>, still a draft: its commands are older than these.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s3"><h3>3. Poison message, bad release, Postgres failover</h3></label></div><dl>
     <dt>Do</dt><dd>
       <ul>
-        <li>Send a poison message and watch it reach the DLQ and fire the alert.</li>
-        <li>Ship a release that fails readiness, then roll back with <code>git revert</code> in the gitops repo.</li>
-        <li>With CNPG running two or more instances on EKS, delete the primary.</li>
-      </ul></dd>
+        <li><b>A.</b> Send a message no consumer can read while a drop runs. The orders carry on, and the message ends in the dead-letter queue and fires the alert.</li>
+        <li><b>B.</b> Ship a release that can't start, and roll it back with <code>git revert</code>. The fault is web's <code>API_URL</code> without its <code>http://</code>: web refuses it and exits. CI lets it through, as it only checks that the setting is there.</li>
+        <li><b>C.</b> Delete the Postgres primary during a drop, and let the replica take over.</li>
+      </ul>
+    </dd>
     <dt>Done when</dt><dd>Each one recovers with nothing lost, and you have its recovery time.</dd>
     <dt>Run</dt><dd class="run">
-      <div class="cmd" data-save="docs/evidence/phase-8/03-poison.txt"><div class="cmd-bar"><span class="cmd-where">any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-poison.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># payments' queue URL</span>
-u=$(aws sqs get-queue-url --queue-name payments-events --query QueueUrl --output text)
-<span class="cm"># payments' dead-letter queue URL</span>
-d=$(aws sqs get-queue-url --queue-name payments-events-dlq --query QueueUrl --output text)
-<span class="cm"># Note the time, then send a message no consumer can read</span>
-date +%T; aws sqs send-message --queue-url "$u" --message-body 'this is not an event'
-<span class="cm"># Show the dead-letter queue's message count every 5 s until it reaches 1 (Ctrl-C)</span>
-watch -n 5 aws sqs get-queue-attributes --queue-url "$d" --attribute-names ApproximateNumberOfMessages</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/03-bad-release-rollback.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-bad-release-rollback.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop-gitops repo (chart, platform manifests, scripts)</span>
-cd "$TDG"
-<span class="cm"># A branch from the latest main</span>
-git switch -c revert-bad-release origin/main
-<span class="cm"># Undo the bad release's commit with a new commit</span>
-git revert --no-edit &lt;bad commit&gt;
-<span class="cm"># Push it, open a PR, and let it merge itself once ci-ok passes</span>
-git push -u origin revert-bad-release &amp;&amp; gh pr create --fill &amp;&amp; gh pr merge --auto --merge
-<span class="cm"># Watch Argo CD sync the new tag; Ctrl-C once Synced</span>
-kubectl get applications -n argocd -w</code></pre></div>
-      <div class="cmd" data-save="docs/evidence/phase-8/03-pg-failover.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · any folder</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-pg-failover.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Watch the Postgres pods and which one is primary, each line timed</span>
-kubectl get pods -n data -L cnpg.io/instanceRole -w | while read -r l; do echo "$(date +%T) $l"; done</code></pre></div>
-      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Delete the primary: the operator promotes a replica in its place</span>
-kubectl delete pod -n data -l cnpg.io/instanceRole=primary --wait=false
-<span class="cm"># Show the Postgres cluster's status and which pod is primary</span>
-kubectl get cluster pg -n data</code></pre></div>
+      <p><b>A. The poison message.</b> A small drop in terminal 1:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/03-poison-drop.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-poison-drop.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The drop for this drill. Start it first, then the next block in another terminal</span>
+cd "$TD" &amp;&amp; make demo-drop TARGET=eks CUSTOMERS=200 CAPACITY=200</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-8/03-poison.txt"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-poison.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>export AWS_PROFILE=ticketdrop AWS_PAGER=""
+<span class="cm"># Prometheus through a port-forward. kubectl itself, not kt: then $! is kubectl, which kill stops (troubleshooting 36)</span>
+command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090:9090 &gt;/dev/null 2&gt;&amp;1 &amp; ppf=$!
+until curl -s -o /dev/null localhost:9090/-/ready; do sleep 1; done
+u=$(aws sqs get-queue-url --region us-east-1 --queue-name payments-events --query QueueUrl --output text); d=$u-dlq
+<span class="cm"># Prints the dead-letter queue's count and the alert's state every 10 seconds until both are as given, for up to 20 minutes. Untraced</span>
+{ set +x; } 2&gt;/dev/null
+wait_dlq() {
+  for i in $(seq 1 120); do
+    n=$(aws sqs get-queue-attributes --region us-east-1 --queue-url "$d" --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text)
+    s=$(curl -s localhost:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname == "TicketDropDeadLetter") | .state] | first // "inactive"')
+    echo "$(date +%T) dead letters $n, TicketDropDeadLetter $s"; [ "$n" = "$1" ] &amp;&amp; [ "$s" = "$2" ] &amp;&amp; return 0; sleep 10
+  done; echo "not there after 20 minutes"; return 1
+}
+set -x
+<span class="cm"># A message no consumer can read, into payments' queue</span>
+date +%T
+aws sqs send-message --region us-east-1 --queue-url "$u" --message-body 'this is not an event' --query MessageId --output text
+<span class="cm"># About 2 minutes to the dead-letter queue, 1 to 3 more for the alert</span>
+wait_dlq 1 firing
+<span class="cm"># Recovery: empty the dead-letter queue. Not a redrive, the message would only come back</span>
+aws sqs purge-queue --region us-east-1 --queue-url "$d"
+wait_dlq 0 inactive
+kill $ppf</code></pre></div>
+      <div class="expect"><b>Expect</b>a message ID
+dead letters 0 and inactive, then 1 and firing after about 5 minutes
+after the purge, 0 and inactive within a few minutes</div>
+      <p><b>B. The bad release.</b> Ship it. CI on the GitOps repo takes about 4 minutes before it merges:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/03-bad-release.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-bad-release.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+cd "$TDG" &amp;&amp; git switch main &amp;&amp; git pull --ff-only
+git switch -c drill-bad-release
+<span class="cm"># web's API address without its http://</span>
+sed -i 's|^env:$|env:\n  API_URL: gateway:8080|' charts/service/values/eks/values-web.yaml
+git diff
+git commit -qam "Drill: web gets an API_URL without http://"
+git push -q -u origin drill-bad-release
+gh pr create --fill
+<span class="cm"># It merges by itself once ci-ok passes</span>
+gh pr merge --auto --merge
+{ set +x; } 2&gt;/dev/null
+until [ "$(gh pr view drill-bad-release --json state -q .state)" = MERGED ]; do sleep 10; done
+set -x
+date +%T
+<span class="cm"># Argo CD looks at Git every few minutes; ask it to look now</span>
+kt annotate application web -n argocd argocd.argoproj.io/refresh=normal --overwrite
+<span class="cm"># For about 2 minutes: the shop's answer, and web's pods. Untraced</span>
+{ set +x; } 2&gt;/dev/null
+for i in $(seq 1 24); do
+  echo "$(date +%T) shop=$(curl -sk -o /dev/null -m 5 -w '%{http_code}' https://shop.kahmedt.com/) $(kt get pods -n ticketdrop -l app.kubernetes.io/name=web --no-headers | awk '{print $1 ":" $2 ":" $3}' | tr '\n' ' ')"
+  sleep 4
+done
+set -x
+<span class="cm"># Why the new pod won't start</span>
+kt logs -n ticketdrop -l app.kubernetes.io/name=web --tail=-1 --since=3m | grep API_URL | tail -n1
+kt get application web -n argocd</code></pre></div>
+      <div class="expect"><b>Expect</b>the PR merges after about 4 minutes
+one new web pod in Error or CrashLoopBackOff, 0/1
+the two old web pods stay 1/1, and shop=200 on every line
+"gateway:8080" is not an absolute URL; the app is Synced, not Healthy</div>
+      <p>Roll it back the same way, through Git. Run this as soon as the block above ends:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/03-bad-release-rollback.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop-gitops/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-bad-release-rollback.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+cd "$TDG" &amp;&amp; git switch main &amp;&amp; git pull --ff-only
+bad=$(git log -1 --no-merges --grep='^Drill: web gets' --format=%h); echo "$bad"
+git switch -c revert-bad-release
+date +%T
+git revert --no-edit "$bad"
+git push -q -u origin revert-bad-release
+gh pr create --fill
+gh pr merge --auto --merge
+{ set +x; } 2&gt;/dev/null
+until [ "$(gh pr view revert-bad-release --json state -q .state)" = MERGED ]; do sleep 10; done
+set -x
+date +%T
+kt annotate application web -n argocd argocd.argoproj.io/refresh=normal --overwrite
+<span class="cm"># Until web is whole again: the time from here to Healthy is the rollback itself</span>
+kt wait application/web -n argocd --for=jsonpath='{.status.sync.revision}'="$(git ls-remote origin main | cut -f1)" --timeout=5m
+kt wait application/web -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=5m
+date +%T
+kt get pods -n ticketdrop -l app.kubernetes.io/name=web
+curl -sk -o /dev/null -w '%{http_code}\n' https://shop.kahmedt.com/
+git switch main &amp;&amp; git pull --ff-only</code></pre></div>
+      <div class="expect"><b>Expect</b>the revert merges after about 4 minutes
+web Healthy soon after, two pods 1/1, and 200</div>
+      <p><b>C. The Postgres failover.</b> Last, as it touches every service. Terminal 1:</p>
+      <div class="cmd" data-save="docs/evidence/phase-8/03-pg-failover-drop.txt"><div class="cmd-bar"><span class="cmd-where">terminal 1 · ticketdrop/</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-pg-failover-drop.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># The drop for this drill. Start it first, then the next block in another terminal</span>
+cd "$TD" &amp;&amp; make demo-drop TARGET=eks CUSTOMERS=200 CAPACITY=200</code></pre></div>
+      <div class="cmd" data-save="docs/evidence/phase-8/03-pg-failover.txt"><div class="cmd-bar"><span class="cmd-where">terminal 2 · any folder</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 03-pg-failover.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code>kt() { command kubectl --context ticketdrop-eks "$@"; }
+<span class="cm"># A query on the orders database, asked on whichever Postgres pod is primary</span>
+pg() { kt exec -n data "$(kt get pods -n data -l cnpg.io/cluster=pg,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')" -c postgres -- psql -U postgres -d orders -AtX -c "$1"; }
+kt get pods -n data -o wide -L cnpg.io/instanceRole
+old=$(kt get cluster pg -n data -o jsonpath='{.status.currentPrimary}'); echo "$old"
+<span class="cm"># Until the drop in the other terminal has orders waiting. Untraced: one query a second</span>
+{ set +x; } 2&gt;/dev/null
+echo "$(date +%T) waiting for the drop's first orders"
+until [ "$(pg "SELECT count(*) FROM orders WHERE drop_id LIKE 'load-%' AND status = 'pending'" 2&gt;/dev/null || echo 0)" -gt 0 ]; do sleep 1; done
+set -x
+<span class="cm"># Delete the primary with no time to shut down</span>
+date +%T
+kt delete pod "$old" -n data --grace-period=1 --wait=false
+<span class="cm"># Every second or two until the other pod is primary and both are ready, for up to 10 minutes: the primary, ready instances, the operator's status, whether a query is answered. Untraced</span>
+{ set +x; } 2&gt;/dev/null
+for i in $(seq 1 300); do
+  now=$(kt get cluster pg -n data -o jsonpath='{.status.currentPrimary} {.status.readyInstances}')
+  phase=$(kt get cluster pg -n data -o jsonpath='{.status.phase}')
+  db=down; [ "$(pg 'SELECT 1' 2&gt;/dev/null)" = 1 ] &amp;&amp; db=up
+  echo "$(date +%T) primary=${now% *} ready=${now#* } db=$db $phase"
+  [ "${now% *}" != "$old" ] &amp;&amp; [ "${now#* }" = 2 ] &amp;&amp; [ $db = up ] &amp;&amp; break
+  sleep 1
+done
+set -x
+kt get pods -n data -o wide -L cnpg.io/instanceRole
+<span class="cm"># The old primary is now the replica</span>
+kt exec -n data "$(kt get cluster pg -n data -o jsonpath='{.status.currentPrimary}')" -c postgres -- psql -U postgres -xc 'SELECT application_name, state, sync_state FROM pg_stat_replication'
+<span class="cm"># Every service is still Ready, or back</span>
+kt get deploy -n ticketdrop</code></pre></div>
+      <div class="expect"><b>Expect</b>db=down for some seconds, then the other pod as primary and db=up
+ready=2 once the old primary has come back as the replica
+in terminal 1: every check on the database PASS</div>
+      <p>When all three are done and saved, this is the end of the session:</p>
+      <div class="cmd"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button></div><pre><code><span class="cm"># Take everything down, then list anything that still bills</span>
+cd "$TD" &amp;&amp; make aws-down</code></pre></div>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> one file per drill: <code>03-poison.txt</code>, <code>03-bad-release-rollback.txt</code>, <code>03-pg-failover.txt</code>.</li></ul></dd>
-    <dt>Runbook</dt><dd><a href="runbook.html#p8-s3">This step in the runbook</a>, with each command explained.</dd>
+    <dt>Watch for</dt><dd><ul>
+      <li>A's drop may end with <code>FAIL</code> on "messages dead-lettered during the run: got 1, want 0". That one is the poison message, not an order.</li>
+      <li>SQS allows one purge a minute on a queue.</li>
+      <li>In B, if the old web pods go down too, stop and revert: the rollout is meant to keep them until the new one is Ready.</li>
+      <li>Don't leave the bad release on GitOps <code>main</code>. A new session would start with a web that never runs.</li>
+      <li>C's down time is from the delete to the first <code>db=up</code> on the new primary. Orders placed in those seconds are refused, which the k6 line may count. An accepted order must not be lost.</li>
+      <li>If the same pod comes back as primary with no change, Kubernetes restarted it before the operator moved over. Nothing is lost, but it isn't a failover: run C again.</li>
+    </ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><p>All in <code>docs/evidence/phase-8/</code>, in <code>ticketdrop</code>.</p><ul>
+      <li><span class="once">Only now</span> <code>03-poison.txt</code> and <code>03-poison-drop.txt</code>: into the dead-letter queue, the alert, the purge, and the drop that carried on.</li>
+      <li><span class="once">Only now</span> <code>03-bad-release.txt</code>: the shop answering 200 while the new pod fails.</li>
+      <li><code>03-bad-release-rollback.txt</code>: the revert, timed.</li>
+      <li><span class="once">Only now</span> <code>03-pg-failover.txt</code> and <code>03-pg-failover-drop.txt</code>: the promotion, timed, and the drop it happened in.</li>
+      <li><span class="once">Only now</span> <code>03-bad-release-argocd.png</code>: Argo CD showing web not Healthy, or its pods in the terminal.</li>
+    </ul></dd>
+    <dt>Runbook</dt><dd><a href="runbook.html#p8-s3">This step in the runbook</a>, still a draft: its commands are older than these.</dd>
   </dl></div>
   <div class="prose"><p><strong>Exit:</strong> numbers and screenshots for each drill.</p></div>
 </section>
@@ -4808,7 +5080,7 @@ aws eks update-kubeconfig --name "$CLUSTER" --alias ticketdrop-eks
 <span class="cm"># Wait until every Argo CD app is Healthy, timed</span>
 time kubectl wait applications --all -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=45m
 <span class="cm"># The drop check through the public address, timed</span>
-time make drop-check TARGET=&lt;eks target&gt;
+time make drop-check TARGET=eks
 <span class="cm"># The time, in UTC</span>
 date -u</code></pre></div>
     </dd>
