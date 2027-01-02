@@ -523,7 +523,7 @@ December 19, 2026: The exit run's teardown took 21m21s and left nothing billing,
 
 ## Phase 7: Observability
 
-Dates: 20th December to 31st December. Exit check: when a drop can be tracked across the entire application
+Dates: 20th December to 31st December. Exit check: each alert fired once on purpose and seen firing. Passed.
 
 ### Notes
 - On 20th December: I chose to deploy the kube-prometheus stack in a monitoring namespace with 'privileged' pod security, which relaxes the pod security rules there, as the node-exporter uses the host's network and PID namespace (host-level access). It doesn't open any traffic: the NetworkPolicies still apply.
