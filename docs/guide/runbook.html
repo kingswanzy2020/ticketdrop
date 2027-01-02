@@ -3497,25 +3497,23 @@ in terminal 1: every check on the database PASS</code></pre>
 <pre class="bash"><code># Take everything down, then list anything that still bills
 cd &quot;$TD&quot; &amp;&amp; make aws-down</code></pre>
 <h2 id="phase-9">Phase 9: Rebuild proof and write-up (draft)</h2>
-<p>Draft phase: destroy everything, rebuild it from Git alone, time it, and write it up.</p>
+<p>Draft phase: rebuild everything from Git alone, starting from nothing, time it, take it down again, and write it up.</p>
 <h3 id="p9-s1">9.1 The timed rebuild</h3>
 <p>Workbook: <a href="workbook.html#p9-s1">Phase 9, step 1</a></p>
-<p><strong>What you do.</strong> Run these in order, timing each one:</p>
+<p><strong>What you do.</strong> Start with the cluster down. Run these in order, timing each one:</p>
 <ol type="1">
-<li>make aws-down</li>
-<li>the orphan check, which should be empty</li>
+<li>the orphan check, which should be empty: the rebuild starts from nothing</li>
 <li>make aws-up</li>
 <li>Argo CD Healthy</li>
 <li>a drop check through the public address</li>
+<li>make aws-down, in a block of its own, then the orphan check again</li>
 </ol>
-<p>Run from <code>ticketdrop/</code> (bills: starts something AWS charges for, do it at this moment):</p>
+<p><strong>A. The rebuild.</strong> Run from <code>ticketdrop/</code> (bills: starts something AWS charges for, do it at this moment):</p>
 <pre class="bash"><code># Go to the ticketdrop repo (app code and Terraform)
 cd &quot;$TD&quot;
 # The time, in UTC
 date -u
-# Destroy the cluster layer, and time it
-time make aws-down
-# The orphan check, timed: it should find nothing
+# The orphan check, timed: nothing is there before the rebuild
 time make orphan-check
 # Create the cluster layer from nothing, and time it
 time make aws-up
@@ -3527,7 +3525,19 @@ time kubectl wait applications --all -n argocd --for=jsonpath=&#39;{.status.heal
 time make drop-check TARGET=eks
 # The time, in UTC
 date -u</code></pre>
-<p><strong>Check it worked.</strong> The rebuilt stack passes the same drop check, and the total time is recorded.</p>
+<p><strong>B. The teardown.</strong> Run it whenever you are ready. First take anything that still needs a running cluster, such as the Argo CD screenshot missing from Phase 8 step 3. In the workbook, this block's <strong>Copy + add</strong> puts its output at the end of the rebuild's file, so both are in <code>01-rebuild-timed.txt</code>.</p>
+<p>Run from <code>ticketdrop/</code> (deletes things, do it at this moment):</p>
+<pre class="bash"><code># Go to the ticketdrop repo (app code and Terraform)
+cd &quot;$TD&quot;
+# The time, in UTC
+date -u
+# Destroy the cluster layer, and time it
+time make aws-down
+# The orphan check, timed: it should find nothing
+time make orphan-check
+# The time, in UTC
+date -u</code></pre>
+<p><strong>Check it worked.</strong> The rebuilt stack passes the same drop check, the teardown leaves nothing billing, and both are timed in one file.</p>
 <h3 id="p9-s2">9.2 The write-up</h3>
 <p>Workbook: <a href="workbook.html#p9-s2">Phase 9, step 2</a></p>
 <p><strong>What you do.</strong> Yours, written at the end from DECISIONS, TROUBLESHOOTING, PROOF and your journal.</p>

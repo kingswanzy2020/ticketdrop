@@ -219,7 +219,7 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
     <p>Each step has a <b>Run</b> row: its commands in order, with the folder to run them from in the bar above them. Run them yourself, or ask Claude to run some for you.</p>
     <ul>
       <li><b>Copy</b> copies the block as it is. Each block starts with the <code>cd</code> it needs, so it works from any terminal set up as below.</li>
-      <li><b>Copy + save</b> appears on a block whose output is a capture still to take. It copies the same commands, wrapped so that the output goes into the file named beside it, with <code>date</code> first, each command shown above its output, and the account ID, AWS role IDs, the SSO role's suffix and your address (<code>$MY_IP</code>) masked. It refuses to overwrite a file that already has output in it, and says <code>NOT SAVED</code> when it does; an empty file is written over.</li>
+      <li><b>Copy + save</b> appears on a block whose output is a capture still to take. It copies the same commands, wrapped so that the output goes into the file named beside it, with <code>date</code> first, each command shown above its output, and the account ID, AWS role IDs, the SSO role's suffix and your address (<code>$MY_IP</code>) masked. It refuses to overwrite a file that already has output in it, and says <code>NOT SAVED</code> when it does; an empty file is written over. <b>Copy + add</b> is the same, but adds to the end of a file an earlier block has saved.</li>
       <li>Tags: <span class="tag bill">bills</span> starts something AWS charges for by the hour, <span class="tag kill">deletes</span> removes something, <span class="once">Only now</span> is a capture that can't be taken later.</li>
       <li>The <code>#</code> line above each command says what it does and, where it matters, what it should print. Comments are ignored when pasted, so a block runs as it is. A loop has one comment, on its <code>for</code> line, for the whole loop.</li>
       <li>Text in <code>&lt;angle brackets&gt;</code> is yours to fill in.</li>
@@ -5055,24 +5055,23 @@ cd "$TD" &amp;&amp; make aws-down</code></pre></div>
 <summary><span class="eyebrow">Phase 9 · Rebuild proof and write-up · both</span><h2>Destroy it, rebuild it from Git, time it</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="step"><div class="head"><label><input type="checkbox" id="p9-s1"><h3>1. The timed rebuild</h3></label></div><dl>
-    <dt>Do</dt><dd>Run these in order:
+    <dt>Do</dt><dd>Start with the cluster down. Run these in order:
       <ol>
-        <li><code>make aws-down</code></li>
-        <li>the orphan check, which should be empty</li>
+        <li>the orphan check, which should be empty: the rebuild starts from nothing</li>
         <li><code>make aws-up</code></li>
         <li>Argo CD Healthy</li>
         <li>a drop check through the public address</li>
+        <li><code>make aws-down</code>, in a block of its own, then the orphan check again</li>
       </ol>
-      Time each one.</dd>
-    <dt>Done when</dt><dd>The rebuilt stack passes the same drop check, and the total time is recorded.</dd>
+      Time each one. Both blocks save to the same file.</dd>
+    <dt>Done when</dt><dd>The rebuilt stack passes the same drop check, the teardown leaves nothing billing, and both are timed in one file.</dd>
     <dt>Run</dt><dd class="run">
+      <p><b>A. The rebuild.</b></p>
       <div class="cmd" data-save="docs/evidence/phase-9/01-rebuild-timed.txt"><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="tag bill">bills</span><span class="once">Only now</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ 01-rebuild-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is saved to this file">Copy + save</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
 cd "$TD"
 <span class="cm"># The time, in UTC</span>
 date -u
-<span class="cm"># Destroy the cluster layer, and time it</span>
-time make aws-down
-<span class="cm"># The orphan check, timed: it should find nothing</span>
+<span class="cm"># The orphan check, timed: nothing is there before the rebuild</span>
 time make orphan-check
 <span class="cm"># Create the cluster layer from nothing, and time it</span>
 time make aws-up
@@ -5084,8 +5083,19 @@ time kubectl wait applications --all -n argocd --for=jsonpath='{.status.health.s
 time make drop-check TARGET=eks
 <span class="cm"># The time, in UTC</span>
 date -u</code></pre></div>
+      <p><b>B. The teardown.</b> Whenever you are ready. First take anything that still needs a running cluster, such as the Argo CD screenshot missing from Phase 8 step 3. <b>Copy + add</b> puts this output at the end of the same file:</p>
+      <div class="cmd" data-save="docs/evidence/phase-9/01-rebuild-timed.txt" data-append><div class="cmd-bar"><span class="cmd-where">ticketdrop/</span><span class="once">Only now</span><span class="tag kill">deletes</span><button type="button" data-copy>Copy</button><span class="cmd-file">→ end of 01-rebuild-timed.txt</span><button type="button" data-copy-save title="Copies the block wrapped so its output is added to the end of this file">Copy + add</button></div><pre><code><span class="cm"># Go to the ticketdrop repo (app code and Terraform)</span>
+cd "$TD"
+<span class="cm"># The time, in UTC</span>
+date -u
+<span class="cm"># Destroy the cluster layer, and time it</span>
+time make aws-down
+<span class="cm"># The orphan check, timed: it should find nothing</span>
+time make orphan-check
+<span class="cm"># The time, in UTC</span>
+date -u</code></pre></div>
     </dd>
-    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-rebuild-timed.txt</code>.</li></ul></dd>
+    <dt class="cap">Capture</dt><dd class="cap"><ul><li><span class="once">Only now</span> <code>01-rebuild-timed.txt</code>: the rebuild, then the teardown added at the end.</li></ul></dd>
     <dt>Runbook</dt><dd><a href="runbook.html#p9-s1">This step in the runbook</a>, with each command explained.</dd>
   </dl></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p9-s2"><h3>2. The write-up</h3></label></div><dl>
@@ -5158,14 +5168,16 @@ for f in docs/evidence/phase-*/*; do grep -rqF "$(basename "$f")" docs/*.md || e
   }
   // The block, run with its output saved: date first, each command traced
   // above its output, account IDs masked, and never over an existing file.
-  function saving(code, file) {
+  // With add, it goes at the end of a file an earlier block has saved.
+  function saving(code, file, add) {
     return 'f="$TD/' + file + '"\n' +
       'if [ ! -f "$TD/go.mod" ]; then echo "NOT SAVED: TD is \'$TD\', not the ticketdrop folder. Run: export TD=~/Desktop/Personal-Lab/DevOps/ticketdrop"\n' +
-      'elif [ -s "$f" ]; then echo "NOT SAVED: $f already has output in it. Rename it to keep both, or delete it to retake."\n' +
+      (add ? 'elif [ ! -s "$f" ]; then echo "NOT SAVED: $f has no output yet. Run the block before this one first."\n'
+           : 'elif [ -s "$f" ]; then echo "NOT SAVED: $f already has output in it. Rename it to keep both, or delete it to retake."\n') +
       'else mkdir -p "$(dirname "$f")"; ip="${MY_IP:-a^}"; ip="${ip//./\\\\.}"\n' +
       '{ date; set -x\n' + code + '\n{ set +x; } 2>/dev/null; } 2>&1 \\\n' +
       '  | sed -uE -e \'s/\\b[0-9]{12}\\b/<account-id>/g\' -e \'s/\\b(AROA|AIDA|AKIA|ASIA)[A-Z0-9]{12,}/<role-id>/g\' \\\n' +
-      '      -e \'s/(AWSReservedSSO_[A-Za-z]+_)[0-9a-f]{16}/\\1<suffix>/g\' -e "s/$ip/<my-ip>/g" | tee -i "$f"\nfi\n';
+      '      -e \'s/(AWSReservedSSO_[A-Za-z]+_)[0-9a-f]{16}/\\1<suffix>/g\' -e "s/$ip/<my-ip>/g" | tee -i' + (add ? 'a' : '') + ' "$f"\nfi\n';
   }
   Array.prototype.slice.call(document.querySelectorAll('.cmd')).forEach(function (block) {
     var code = block.querySelector('pre code');
@@ -5174,7 +5186,7 @@ for f in docs/evidence/phase-*/*; do grep -rqF "$(basename "$f")" docs/*.md || e
     var c = block.querySelector('[data-copy]');
     if (c) c.addEventListener('click', function () { copy(text + '\n', c); });
     var s = block.querySelector('[data-copy-save]');
-    if (s) s.addEventListener('click', function () { copy(saving(text, block.getAttribute('data-save')), s); });
+    if (s) s.addEventListener('click', function () { copy(saving(text, block.getAttribute('data-save'), block.hasAttribute('data-append')), s); });
   });
   Array.prototype.slice.call(document.querySelectorAll('.step .head')).forEach(function (head) {
     var h = head.querySelector('h3');
