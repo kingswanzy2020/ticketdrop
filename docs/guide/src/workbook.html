@@ -1833,8 +1833,25 @@ payments-events: order.created
 fulfillment-events: order.confirmed
 notifications-events: order.failed order.ticketed</div>
     </dd>
+    <dt id="outbox-relay">The outbox relay and the queue</dt><dd style="display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem">
+      <p><b>Why the relay exists.</b> When someone orders, two things must happen: the order is saved in Postgres, and the event <code>order.created</code> goes out. If orders saved the order and crashed before sending, nobody would ever be charged for it. So the service doesn't send anything itself. It writes the event into an <code>outbox</code> table, in the same transaction as the order, so both are saved or neither is. The relay is a loop inside the same service that reads that table and sends what is waiting.</p>
+      <p><b>How it reaches the queue.</b> The relay never writes to a queue. It publishes to the SNS topic, and SNS puts a copy in each queue whose filter matches:</p>
+      <p><code>outbox table → relay → SNS topic → each matching SQS queue → consumer</code></p>
+      <p>They cover the two halves of the trip. The outbox keeps the event safe until SNS has it; the queue keeps it safe until the consumer has dealt with it.</p>
+      <div class="table"><table>
+        <thead><tr><th></th><th>Outbox and relay</th><th>SQS queue</th></tr></thead>
+        <tbody>
+          <tr><td>Belongs to</td><td>The service that sends: catalog, orders, inventory, payments, fulfillment</td><td>The service that receives: orders, inventory, payments, fulfillment, notifications</td></tr>
+          <tr><td>Lives in</td><td>That service's own Postgres database</td><td>AWS (goaws on the laptop)</td></tr>
+          <tr><td>Protects against</td><td>The sender crashing, or SNS being unreachable: the rows wait</td><td>The receiver being down or busy: the messages wait</td></tr>
+          <tr><td>When it fails</td><td>The relay tries again on its next pass, with no limit</td><td>After three failed tries the message goes to the dead-letter queue</td></tr>
+          <tr><td>Done when</td><td>SNS accepts the event and the row is marked <code>published_at</code></td><td>The consumer deletes the message</td></tr>
+        </tbody>
+      </table></div>
+      <p><b>What it costs.</b> The relay looks every 250 ms, so an event can leave that much later. And if it dies after publishing but before marking the row, the event is sent twice. That is why consumers record each event ID they have handled and skip a repeat (<code>events.Once</code>). Notifications doesn't, on purpose, so a customer could be told twice. The code is in <code>pkg/platform/events/outbox.go</code>; the reasons are in DECISIONS 5, 6 and 23.</p>
+    </dd>
     <dt>What it proves</dt><dd>
-      <p>The services never call each other directly; they talk through events. One service writes an event, say <code>order.created</code>, and its relay publishes it to the one SNS topic, <code>ticketdrop-events</code>. Each consuming service has its own SQS queue subscribed to that topic, and each subscription filters on the event's <code>event_type</code>. Payments' says "only <code>order.created</code>".</p>
+      <p>Behind the gateway, the services talk through events, with two exceptions over HTTP: orders calls inventory to hold the tickets, and the scheduler calls catalog and inventory on a timer. One service writes an event, say <code>order.created</code>, and its relay publishes it to the one SNS topic, <code>ticketdrop-events</code>. Each consuming service has its own SQS queue subscribed to that topic, and each subscription filters on the event's <code>event_type</code>. Payments' says "only <code>order.created</code>".</p>
       <p>The filters must be right. If payments missed <code>order.created</code>, nobody would be charged. If fulfillment got events it doesn't handle, it would waste work or dead-letter them. Locally the filters were in <code>goaws.yaml</code>; on AWS they are <code>local.subscriptions</code> in <code>messaging.tf</code>.</p>
       <p>The test:</p>
       <ol>
@@ -3597,7 +3614,7 @@ command kubectl --context ticketdrop-eks port-forward -n monitoring svc/kube-pro
         <li><b>Requests, 5xx share and p50/p95/p99 per service</b>: the overview's call chain over time. <b>By route and status</b> says which endpoint was called and how it answered; the flat line at 1 a second is catalog's <code>open-due</code>, from the scheduler.</li>
         <li><b>Events published and consumed / s</b>: about 1.3–1.6 a second for each event type, consumed as fast as published, so nothing piles up between services.</li>
         <li><b>Time to handle one event, p95</b>: payments and fulfillment about 243 ms, on purpose (<code>PAYMENT_LATENCY</code> and <code>SIMULATED_RENDER_TIME</code>).</li>
-        <li><b>Outbox</b>: at most 4 events waiting, back to 0, and the oldest at most about 220 ms: the relay sends events within a quarter of a second.</li>
+        <li><b>Outbox</b>: at most 4 events waiting, back to 0, and the oldest at most about 220 ms: the relay sends events within a quarter of a second. <a href="#outbox-relay">What the relay does</a>.</li>
         <li><b>Hold batch size, p50 0.5 and p95 1</b>: at this rate a batch is almost always one request; the 0.5 is Prometheus estimating inside the 0–1 bucket. Batching matters only under a crowd (decision 56).</li>
         <li><b>Scheduler leader</b> 1: one replica holds the lock. <b>Job runs</b>: <code>open-due-drops</code> once a second, <code>expire</code> every five, 0 errors. <b>Version running</b>: every service on the same commit; the number is its pods.</li>
       </ul>
