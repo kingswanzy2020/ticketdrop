@@ -1043,3 +1043,46 @@ still count against the limit.
 Evidence: [`fail-no-scheduler-leader.txt`](evidence/phase-8/fail-no-scheduler-leader.txt),
 [`fail-spot-drop-no-leader.txt`](evidence/phase-8/fail-spot-drop-no-leader.txt),
 [`02-node-kill-2.txt`](evidence/phase-8/02-node-kill-2.txt).
+
+## 40. drop-check failed twice on EKS with nothing wrong: the services start from zero
+
+**Seen.** On 2 January 2027, after Phase 9's timed rebuild, `make drop-check
+TARGET=eks` failed one check, and a second run with `KILL=fulfillment` failed
+two:
+
+```
+  FAIL  payments had no work left when it was killed; rerun with more orders
+
+  FAIL  there was no running fulfillment pod to delete
+  FAIL  customers told how their order ended, once each: got 233, want 401
+```
+
+Every order had ended, nothing was oversold, and stock, holds and tickets
+agreed in both runs.
+
+**Cause.** KEDA keeps payments, fulfillment and notifications at 0 pods, and the
+script was written for services that are already running.
+- **The kill.** It came once all the orders were placed and 10% of them had
+  ended. Most orders can't end before fulfillment has started, and by then
+  payments had been finished for 18 seconds. In the second run 42 of 401
+  payments were declined. Those orders end without fulfillment, so 10% was
+  reached before it had a pod, and the script still printed `PASS fulfillment
+  was killed mid-run`.
+- **The count.** It added up each notifications pod's counter in Prometheus,
+  which reads it every 30 seconds. KEDA removed one of the two pods 29 seconds
+  after it started. Prometheus had last read 25 from it, and the other 168
+  notices were in no metric. SQS counted 401 messages sent to the queue, 401
+  received and 401 deleted.
+
+**Fix.** In `scripts/drop-check.sh` and `scripts/lib.sh`:
+- Payments or fulfillment is killed as soon as it has handled some orders
+  itself, while more are still being placed. Inventory is still killed after the
+  last order, because without it an order is refused.
+- On EKS the default is 1,500 orders for 2,500 tickets, so orders keep coming
+  in until after the kill.
+- If nothing was killed, the run fails and says so.
+- On EKS the customers told are counted from SQS's `NumberOfMessagesReceived`
+  for the notifications queue. For the two runs above it gives 441 and 401, the
+  number of accepted orders in each.
+
+Evidence: [`01-rebuild-timed.txt`](evidence/phase-9/01-rebuild-timed.txt).

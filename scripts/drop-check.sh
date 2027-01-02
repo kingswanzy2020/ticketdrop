@@ -15,8 +15,9 @@
 #   8. a message that can never be handled reaches the dead-letter queue
 #
 # Settings, as environment variables:
-#   ORDERS    orders placed (default 600; each asks for 1 to 4 tickets)
-#   CAPACITY  tickets in the drop (default 1000)
+#   ORDERS    orders placed (default 600, on eks 1500; each asks for 1 to 4
+#             tickets)
+#   CAPACITY  tickets in the drop (default 1000, on eks 2500)
 #   KILL      service killed mid-run: payments (default), inventory or fulfillment
 #   TARGET    compose (default), cluster or eks; in a cluster the kill deletes
 #             one of the service's pods with no grace period. On eks the poison
@@ -27,6 +28,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib.sh
 
+# On eks payments and fulfillment start from 0 pods, which takes about 20
+# seconds each. More orders keep them coming in until after the kill.
+if [ "${TARGET:-compose}" = eks ]; then
+  ORDERS=${ORDERS:-1500}
+  CAPACITY=${CAPACITY:-2500}
+fi
 ORDERS=${ORDERS:-600}
 CAPACITY=${CAPACITY:-1000}
 KILL=${KILL:-payments}
@@ -45,6 +52,8 @@ handled() {
     fulfillment) sql fulfillment "SELECT count(DISTINCT order_id) FROM tickets WHERE drop_id = '$DROP'" ;;
   esac
 }
+
+handled_at_least() { [ "$(handled "$1")" -ge "$2" ]; }
 
 # replay <publisher> <event type> <order status> <consumer...>: publishes again
 # an event the publisher has already sent, for one of this drop's orders in
@@ -94,7 +103,7 @@ fi
 
 # The shopfront is one more client of the public API. One order goes through
 # its form, sent the way a browser without JavaScript would send it.
-notified_before=$(notified)
+start_telling
 page=$(web_curl -fsS "$WEB/drops/$DROP" || true)
 if grep -q "Check $DROP" <<<"$page" && grep -q '<form' <<<"$page"; then
   pass "the shopfront shows the drop and its order form"
@@ -116,24 +125,40 @@ fi
 
 dead_before=$(dead_letters)
 started=$SECONDS
-statuses=$(seq "$ORDERS" | xargs -P 16 -I{} bash -c 'place {}' | sort | uniq -c)
-burst=$(awk '$2 == 201 { n = $1 } END { print n + 0 }' <<<"$statuses")
-sold_out=$(awk '$2 == 409 { n = $1 } END { print n + 0 }' <<<"$statuses")
-accepted=$((burst + shop_orders))
 echo
-echo "  placed $ORDERS orders in $((SECONDS - started))s: $burst accepted, $sold_out refused as sold out"
+# The orders are placed in the background, so that the kill can land among them.
+exec 3< <(
+  seq "$ORDERS" | xargs -P 16 -I{} bash -c 'place {}' | sort | uniq -c
+  echo "$((SECONDS - started)) seconds"
+)
+# all_placed: waits for the last order, and counts the answers.
+all_placed() {
+  local statuses
+  statuses=$(cat <&3)
+  burst=$(awk '$2 == 201 { n = $1 } END { print n + 0 }' <<<"$statuses")
+  sold_out=$(awk '$2 == 409 { n = $1 } END { print n + 0 }' <<<"$statuses")
+  accepted=$((burst + shop_orders))
+  echo "  placed $ORDERS orders in $(awk '$2 == "seconds" { print $1 }' <<<"$statuses")s: $burst accepted, $sold_out refused as sold out"
+}
+# An order needs inventory to be accepted, so inventory is killed only after the
+# last one. The others are killed as soon as they have handled a few, while more
+# are on their way. What ends first is not a sign that the service has started:
+# a declined order ends without fulfillment (TROUBLESHOOTING 40).
+[ "$KILL" != inventory ] || all_placed
 
 # SIGKILL, not SIGTERM: no graceful shutdown, as when a node disappears. The
 # messages the service was holding come back when their visibility timeout
 # expires.
-wait_for 60 finished_at_least $((accepted / 10)) || true
-kill_service "$KILL"
+wait_for 60 handled_at_least "$KILL" $((ORDERS / 20 + 1)) || true
+killed=no
+if kill_service "$KILL"; then killed=yes; fi
 at_kill=$(handled "$KILL")
 echo "  killed $KILL after it had handled $at_kill orders"
 sleep 2
 
 restart_service "$KILL"
 restarted=$SECONDS
+[ "$KILL" = inventory ] || all_placed
 if wait_for 240 finished_at_least "$accepted"; then
   echo "  $KILL is back; every order finished $((SECONDS - restarted))s later"
 else
@@ -152,7 +177,9 @@ else
   fail "nothing sold out, so overselling was never at risk; lower CAPACITY or raise ORDERS"
 fi
 in_the_end=$(handled "$KILL")
-if [ "$at_kill" -lt "$in_the_end" ]; then
+if [ "$killed" = no ]; then
+  fail "$KILL was not killed, so this run proves nothing about losing it"
+elif [ "$at_kill" -lt "$in_the_end" ]; then
   pass "$KILL was killed mid-run ($at_kill of $in_the_end orders handled)"
 else
   fail "$KILL had no work left when it was killed; rerun with more orders"
@@ -181,8 +208,9 @@ check "holds released equals orders failed" "$(holds_in released)" "$failed"
 check "messages dead-lettered during the run" "$(($(dead_letters) - dead_before))" 0
 
 # One notice for each order that ended, whichever way it ended.
-wait_for 30 notified_at_least $((notified_before + accepted)) || true
-check "customers told how their order ended, once each" "$(($(notified) - notified_before))" "$accepted"
+wait_for 60 told_at_least "$accepted" || true
+sleep "$TOLD_SETTLE"
+check "customers told how their order ended, once each" "$(told)" "$accepted"
 
 if [ "$shop_orders" = 1 ]; then
   outcome=$(sql orders "SELECT status FROM orders WHERE id = '$shop_order'")
