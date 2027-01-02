@@ -4696,10 +4696,10 @@ gateway, inventory, notifications, orders, payments, web: no fulfillment, becaus
 <details class="phase" id="phase-8" open>
 <summary><span class="eyebrow">Phase 8 · Drills · both</span><h2>Break it on EKS and measure what happens</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
-  <div class="note prose"><p><b>Everything here runs on EKS</b>, in one session: <code>make aws-up</code>, the drills in order, <code>make aws-down</code>. <code>rebuild.sh</code> and Docker Desktop's Kubernetes aren't used. Docker Desktop only has to be open, because k6 runs in a container on your machine.</p><p>The drills can be captured only while they run. Each command block sets its own <code>kt</code> and AWS profile. The blocks were checked with stand-ins on 1 January 2027 and have not yet been run on EKS.</p></div>
+  <div class="note prose"><p><b>Everything here runs on EKS</b>, in one session: <code>make aws-up</code>, the drills in order, <code>make aws-down</code>. <code>rebuild.sh</code> and Docker Desktop's Kubernetes aren't used. Docker Desktop only has to be open, because k6 runs in a container on your machine.</p><p>The drills can be captured only while they run. Each command block sets its own <code>kt</code> and AWS profile. All three steps ran on EKS on 1 and 2 January 2027.</p></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s1"><h3>1. A full drop on EKS</h3></label></div><dl>
     <dt>Do</dt><dd>
-      <p>Bring the cluster up, check it is ready for the drills, then send 1,000 customers at a drop through <code>shop.kahmedt.com</code>. A drop of 50 first, as the EKS target has not been run on EKS before.</p>
+      <p>Bring the cluster up, check it is ready for the drills, then send 1,000 customers at a drop through <code>shop.kahmedt.com</code>. A drop of 50 first, to see that everything works before the full one.</p>
     </dd>
     <dt>Done when</dt><dd>The drop check passes with nothing oversold, and you have five numbers: the time to drain the drop, the time from asking for a node to having it, p95 latency, the Spot share of nodes, and tickets sold against capacity.</dd>
     <dt>Run</dt><dd class="run">
