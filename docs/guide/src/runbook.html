@@ -1154,6 +1154,47 @@ inventory-events: drop.opened payment.failed payment.succeeded
 payments-events: order.created
 fulfillment-events: order.confirmed
 notifications-events: order.failed order.ticketed</code></pre>
+<p><strong>The outbox relay and the queue.</strong> When someone orders, two things must happen: the order is saved in Postgres, and the event <code>order.created</code> goes out. If orders saved the order and crashed before sending, nobody would ever be charged for it. So the service doesn't send anything itself. It writes the event into an <code>outbox</code> table, in the same transaction as the order, so both are saved or neither is. The relay is a loop inside the same service that reads that table and sends what is waiting.</p>
+<p>The relay never writes to a queue. It publishes to the SNS topic, and SNS puts a copy in each queue whose filter matches:</p>
+<p><code>outbox table → relay → SNS topic → each matching SQS queue → consumer</code></p>
+<p>They cover the two halves of the trip. The outbox keeps the event safe until SNS has it; the queue keeps it safe until the consumer has dealt with it.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Outbox and relay</th>
+<th>SQS queue</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Belongs to</td>
+<td>The service that sends: catalog, orders, inventory, payments, fulfillment</td>
+<td>The service that receives: orders, inventory, payments, fulfillment, notifications</td>
+</tr>
+<tr>
+<td>Lives in</td>
+<td>That service's own Postgres database</td>
+<td>AWS (goaws on the laptop)</td>
+</tr>
+<tr>
+<td>Protects against</td>
+<td>The sender crashing, or SNS being unreachable: the rows wait</td>
+<td>The receiver being down or busy: the messages wait</td>
+</tr>
+<tr>
+<td>When it fails</td>
+<td>The relay tries again on its next pass, with no limit</td>
+<td>After three failed tries the message goes to the dead-letter queue</td>
+</tr>
+<tr>
+<td>Done when</td>
+<td>SNS accepts the event and the row is marked <code>published_at</code></td>
+<td>The consumer deletes the message</td>
+</tr>
+</tbody>
+</table>
+<p>The relay looks every 250 ms, so an event can leave that much later. And if it dies after publishing but before marking the row, the event is sent twice. That is why consumers record each event ID they have handled and skip a repeat (<code>events.Once</code>). Notifications doesn't, on purpose, so a customer could be told twice. The code is in <code>pkg/platform/events/outbox.go</code>; the reasons are in DECISIONS 5, 6 and 23.</p>
 <p><strong>What it proves.</strong> Behind the gateway, the services talk through events, with two exceptions over HTTP: orders calls inventory to hold the tickets, and the scheduler calls catalog and inventory on a timer. One service writes an event, say order.created, and its relay publishes it to the one SNS topic, ticketdrop-events. Each consuming service has its own SQS queue subscribed to that topic, and each subscription filters on the event's event_type. Payments' says "only order.created".</p>
 <p>The filters must be right. If payments missed order.created, nobody would be charged. If fulfillment got events it doesn't handle, it would waste work or dead-letter them. Locally the filters were in goaws.yaml; on AWS they are local.subscriptions in messaging.tf.</p>
 <p>The test publishes one fake message for each of the nine event types, labelled with its event_type, as a real service would. No services run yet, so nothing consumes them and they wait in the queues. It then reads each queue empty, prints which types landed there, and deletes them.</p>
