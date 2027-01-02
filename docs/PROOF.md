@@ -84,6 +84,62 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 2 January 2027: Phase 8, the Postgres primary deleted during a drop on EKS
+
+200 customers for 200 tickets, `TARGET=eks`, GitOps `main` at `7ad8477`. The
+primary, `pg-1`, was deleted with a one-second grace period at 15:53:16 Korean
+time, about a second after the drop opened and once orders were waiting.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| The replica takes over | `pg-2` becomes primary by itself | Yes, and first seen answering 31 s after the delete | [`03-pg-failover.txt`](evidence/phase-8/03-pg-failover.txt) |
+| The old primary comes back as the replica | 2 ready, replicating | 52 s after the delete, streaming, `sync_state` `quorum` | Same |
+| Every accepted order ends | 0 pending | 77 accepted: 74 ticketed, 3 failed, 0 pending | [`03-pg-failover-drop.txt`](evidence/phase-8/03-pg-failover-drop.txt) |
+| Nothing oversold, and stock agrees | At most 200 tickets; gone from stock equals issued | 191 and 191 | Same |
+| The drop's checks | All pass | 9 of 9. 3.46% of requests failed, none of them a buy | Same |
+
+Orders took 101 s to end at the median, against 62 s in the poison message's
+drop below, which was the same size.
+**Verdict: passed.** An accepted order survives losing the primary. This run
+does not show what a customer buying during the 31 s sees: no buy was refused,
+so the buys were probably over before the database went down.
+
+### 2 January 2027: Phase 8, a bad release and its rollback on EKS
+
+`web`'s `API_URL` lost its `http://` in a merged GitOps PR (#36). CI lets it
+through, because the file is still valid. Argo CD was asked to sync at 15:21:34
+Korean time. The rollback was a `git revert` through a second PR (#37).
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| The new pod does not start | It exits, and the reason is in its log | `CrashLoopBackOff`, `"gateway:8080" is not an absolute URL` | [`03-bad-release.txt`](evidence/phase-8/03-bad-release.txt) |
+| Customers don't notice | The two old pods stay, and the shop answers 200 | 24 of 24 checks over 3 minutes, both old pods 1/1 | Same |
+| Argo CD shows it | Synced, not Healthy | `Synced`, `Progressing` | Same |
+| The rollback, from the revert to Healthy | About 4 minutes, most of it CI | 4 min 8 s: 4 min for the PR, then 8 s in the cluster | [`03-bad-release-rollback.txt`](evidence/phase-8/03-bad-release-rollback.txt) |
+
+The bad release was live for 14 minutes, because the revert was started 7
+minutes after the capture ended. The shop was not checked in between. There is
+no Argo CD screenshot.
+**Verdict: passed.** A release that can't start never replaces the one that
+works, and Git alone takes it back.
+
+### 2 January 2027: Phase 8, a poison message during a drop on EKS
+
+200 customers for 200 tickets, `TARGET=eks`, GitOps `main` at `9cb6706`. A
+message no consumer can read went into `payments-events` at 14:59:13 Korean
+time, half a minute before the drop opened. Times are when the capture first saw
+each state; it looked every 10 to 15 seconds.
+
+| Check | Expected | Result | Evidence |
+|---|---|---|---|
+| The message leaves the queue | In the dead-letter queue after 3 tries | 2 min 44 s after it was sent | [`03-poison.txt`](evidence/phase-8/03-poison.txt) |
+| The alert fires | `TicketDropDeadLetter` | 3 min 45 s after it was sent | Same |
+| The alert clears after the purge | Within a few minutes | 2 min | Same |
+| Other orders carry on | The drop's checks pass | 9 of 9: 85 accepted (75 ticketed, 10 failed), 0 pending, 176 tickets issued and 176 gone from stock, no request failed | [`03-poison-drop.txt`](evidence/phase-8/03-poison-drop.txt) and its note |
+
+**Verdict: passed.** One message that can't be handled does not hold up the
+others, and somebody is told.
+
 ### 2 January 2027: Phase 8, the node kill again, after the fix
 
 The same crowd and the same kill as the first node kill below, an hour later,

@@ -597,8 +597,8 @@ Links to check runs in PROOF.md and files in `evidence/phase-N/`.
 
 ## Phase 8: Drills
 
-Dates: January 1, 2027 to <end>. Steps 1 and 2 are done. Step 3 (the poison
-message, the bad release and the Postgres failover) is still to do.
+Dates: January 1 to January 2, 2027. All three steps are done. One screenshot is
+missing, and I will take it in Phase 9.
 
 I wrote the FIS experiment and the network policy between the Postgres pods.
 The scripts' EKS target, the second Postgres instance's settings and the fix
@@ -617,6 +617,12 @@ took the captures.
 - On 1st January: Then the next drop wouldn't start, because no scheduler was leading. The dead node never closed its connections, so Postgres still held the old leader's lock, and 41 of its 79 connections belonged to dead pods. Kubernetes showed everything Ready. It lasted 19 minutes, until I closed them by hand (TROUBLESHOOTING 39).
 - On 1st January: The Spot interruption gave two minutes' notice and passed every check. Karpenter asked for a new node 2 s after the notice and moved the pods first. orders and inventory never went below 1 Ready pod, and no buy was refused.
 - On 2nd January: I did the node kill again with the fix in place. Another scheduler led after 66 s, by itself, and Postgres refused no connections. Four customers were refused a buy while the node died.
+- On 2nd January: I brought the cluster up again for step 3, which is three smaller drills.
+- On 2nd January: I put a message nobody can read into payments' queue during a drop of 200. All the orders still finished. The message went to the dead-letter queue in under 3 minutes, the alert fired a minute later, and it cleared 2 minutes after I purged the queue.
+- On 2nd January: I shipped a release of web that can't start, through a normal PR. CI let it through, because it only checks that the setting is there. The new pod kept crashing, but Kubernetes kept the two old ones, so the shop answered every check.
+- On 2nd January: I took it back with `git revert` and another PR. It took 4 min 8 s, and 4 minutes of that was the PR and its CI.
+- On 2nd January: I deleted the Postgres primary just after a drop opened. The replica was answering as the new primary 31 s later, and the old one came back as the replica. No accepted order was lost. No buy was refused either, so the buys were probably already done, and I still don't know what a customer buying in those 31 s would see.
+- On 2nd January: I took the cluster down before taking the Argo CD screenshot of the bad release. The same thing is there as text, and I will take the picture in Phase 9.
 
 ### 2. What I built
 1. An AWS FIS experiment that interrupts one of Karpenter's Spot nodes.
@@ -634,7 +640,7 @@ took the captures.
 3. Postgres on EKS drops a silent connection after about a minute.
 
 ### Evidence
-1. The two node kills, before and after the fix, and the Spot interruption are in [PROOF.md](PROOF.md#results).
+1. The two node kills, before and after the fix, the Spot interruption, the poison message, the bad release and the Postgres failover are in [PROOF.md](PROOF.md#results).
 2. The full drop in [01-drop-numbers.txt](evidence/phase-8/01-drop-numbers.txt), and the dashboards in [01-dashboard-scaling.png](evidence/phase-8/01-dashboard-scaling.png), [01-dashboard-queues.png](evidence/phase-8/01-dashboard-queues.png) and [01-dashboard-services.png](evidence/phase-8/01-dashboard-services.png).
 3. The nodes in the first kill and the interruption in [02-dashboard-scaling.png](evidence/phase-8/02-dashboard-scaling.png).
 4. What failed: the two `fail-` files in [evidence/phase-8/](evidence/phase-8/).
