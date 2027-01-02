@@ -51,9 +51,9 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
 <div class="wrap">
 
 <header class="top">
-  <span class="eyebrow">TicketDrop workbook · your part · updated 1 January 2027</span>
+  <span class="eyebrow">TicketDrop workbook · your part · updated 2 January 2027</span>
   <h1>From a laptop to EKS, one phase at a time</h1>
-  <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2 to 7 are finished and folded away. Phase 8 is open.</p>
+  <p class="lede">Each phase lists the steps you do yourself, in order: what to do, why, what to watch for, how to check it, the commands to run, and the evidence to save. Phases 2 to 8 are finished and folded away. Phase 9 is open.</p>
   <ul class="facts">
     <li>Repos: <b>ticketdrop/</b> and <b>ticketdrop-gitops/</b></li>
     <li>Commands: <b>each step's Run row</b>, and <a href="#commands">everyday ones here</a></li>
@@ -64,7 +64,8 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
     <li><span class="pill done">Phase 5 finished 6 December</span></li>
     <li><span class="pill done">Phase 6 finished 19 December</span></li>
     <li><span class="pill done">Phase 7 finished 31 December</span></li>
-    <li><span class="pill now">Phase 8 now</span></li>
+    <li><span class="pill done">Phase 8 finished 2 January</span></li>
+    <li><span class="pill now">Phase 9 now</span></li>
   </ul>
 </header>
 
@@ -80,8 +81,8 @@ details.phase > summary .progress { font: 600 0.8rem var(--mono); color: var(--m
       <tr><td><a href="#phase-5">5. GitOps platform</a></td><td><span class="pill done">Done</span></td><td>Everything is Synced and Healthy with no hand applies, a route gets DNS and a certificate, and Karpenter adds and removes a node.</td></tr>
       <tr><td><a href="#phase-6">6. CD and going live</a></td><td><span class="pill done">Done</span></td><td>A one-line change reaches EKS without <code>kubectl</code>, the app is on HTTPS, and there are no static keys.</td></tr>
       <tr><td><a href="#phase-7">7. Observability</a></td><td><span class="pill done">Done</span></td><td>Each alert is fired once on purpose and seen firing.</td></tr>
-      <tr><td><a href="#phase-8">8. Drills</a></td><td><span class="pill now">Now</span></td><td>Numbers and screenshots for each drill.</td></tr>
-      <tr><td><a href="#phase-9">9. Rebuild proof and write-up</a></td><td><span class="pill">Draft</span></td><td>A timed rebuild from Git that passes the drop check.</td></tr>
+      <tr><td><a href="#phase-8">8. Drills</a></td><td><span class="pill done">Done</span></td><td>Numbers and screenshots for each drill.</td></tr>
+      <tr><td><a href="#phase-9">9. Rebuild proof and write-up</a></td><td><span class="pill now">Now</span></td><td>A timed rebuild from Git that passes the drop check.</td></tr>
     </tbody>
   </table></div>
   <p class="muted prose">Tick a step when its "done when" check passes and its capture is saved. Ticks are remembered in this browser only. Phase 2's steps start ticked.</p>
@@ -4062,8 +4063,8 @@ gateway, inventory, notifications, orders, payments, web: no fulfillment, becaus
 </section>
 </details>
 
-<details class="phase" id="phase-8" open>
-<summary><span class="eyebrow">Phase 8 · Drills · both</span><h2>Break it on EKS and measure what happens</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
+<details class="phase" id="phase-8">
+<summary><span class="eyebrow">Phase 8 · Drills · both</span><h2>Break it on EKS and measure what happens</h2><span class="pill done">Finished 2 January 2027</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="note prose"><p><b>Everything here runs on EKS</b>, in one session: <code>make aws-up</code>, the drills in order, <code>make aws-down</code>. <code>rebuild.sh</code> and Docker Desktop's Kubernetes aren't used. Docker Desktop only has to be open, because k6 runs in a container on your machine.</p><p>The drills can be captured only while they run. Each command block sets its own <code>kt</code> and AWS profile. All three steps ran on EKS on 1 and 2 January 2027.</p></div>
   <div class="step"><div class="head"><label><input type="checkbox" id="p8-s1"><h3>1. A full drop on EKS</h3></label></div><dl>
@@ -4419,8 +4420,8 @@ cd "$TD" &amp;&amp; make aws-down</code></pre></div>
 </section>
 </details>
 
-<details class="phase" id="phase-9">
-<summary><span class="eyebrow">Phase 9 · Rebuild proof and write-up · both</span><h2>Destroy it, rebuild it from Git, time it</h2><span class="pill">Not started</span><span class="progress" data-progress></span></summary>
+<details class="phase" id="phase-9" open>
+<summary><span class="eyebrow">Phase 9 · Rebuild proof and write-up · both</span><h2>Destroy it, rebuild it from Git, time it</h2><span class="pill now">Now</span><span class="progress" data-progress></span></summary>
 <section>
   <div class="step"><div class="head"><label><input type="checkbox" id="p9-s1"><h3>1. The timed rebuild</h3></label></div><dl>
     <dt>Do</dt><dd>Run these in order:
