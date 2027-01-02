@@ -180,7 +180,7 @@ def phase2_cluster():
 
 
 # --------------------------------------------------------------------------
-# 3. Where this is heading: the platform on AWS
+# 3. The platform on AWS, as built
 # --------------------------------------------------------------------------
 def aws_target():
     d = Diagram.house()
@@ -191,45 +191,54 @@ def aws_target():
     r53 = d.card(330, 120, "Route 53", "records written by external-dns", icon="amazonroute53", color="violet", width=330)
     d.card(760, 120, "Let's Encrypt", "certificates, proven by DNS-01", icon="letsencrypt", color="gray", width=330)
 
-    d.zone(20, 230, 1880, 770, "", "black", fill=False)
+    d.zone(20, 230, 1880, 985, "", "black", fill=False)
     d.icon(40, 244, "amazonwebservices", size=34)
     d.text(86, 248, "AWS Cloud   -   us-east-1", size=18)
 
-    d.zone(50, 300, 1280, 680, "VPC   -   public and private subnets across 3 availability zones", "violet", fill=False)
+    d.zone(50, 300, 1280, 895, "VPC   -   public and private subnets across 3 availability zones", "violet", fill=False)
     nlb = d.card(80, 345, "Network Load Balancer", "public subnets", color="cyan", width=300)
     d.card(430, 345, "NAT gateway", "one, to save cost", color="cyan", width=250)
 
-    d.zone(80, 445, 1220, 510, "", "orange", fill=False)
+    d.zone(80, 445, 1220, 730, "", "orange", fill=False)
     d.icon(100, 458, "amazoneks", size=32)
     d.text(142, 462, "Amazon EKS cluster   -   private subnets   -   system nodes on-demand, workload nodes Spot", size=16, color="orange")
 
     d.zone(110, 505, 290, 150, "namespace:  traefik", "cyan")
     traefik = d.card(125, 550, "Traefik", "TLS + Gateway API", icon="traefikproxy", color="cyan", width=260)
     d.zone(420, 505, 430, 150, "namespace:  ticketdrop", "blue")
-    svc = d.card(435, 550, "9 Go services", "HPA on HTTP, KEDA on consumers", icon="go", color="blue", width=400)
+    svc = d.card(435, 550, "9 Go services", "KEDA scales the queue consumers", icon="go", color="blue", width=400)
+    metrics = d.badge(770, 631, ":9090")
     d.zone(870, 505, 400, 150, "namespace:  data", "green")
-    pg = d.card(885, 550, "PostgreSQL", "CloudNativePG, EBS volumes", icon="postgresql", color="green", width=370)
+    pg = d.card(885, 550, "PostgreSQL", "CloudNativePG, 2 instances, EBS volumes", icon="postgresql", color="green", width=370)
 
-    d.zone(110, 680, 1160, 250, "Platform controllers   -   every one installed by Argo CD from the GitOps repo", "violet")
-    d.card(125, 725, "external-dns", "writes DNS records", color="violet", width=270)
-    d.card(410, 725, "Karpenter", "adds and removes Spot nodes", color="violet", width=270)
-    d.card(695, 725, "KEDA", "scales on SQS queue depth", color="violet", width=270)
-    d.card(980, 725, "cert-manager", "TLS certificates", color="violet", width=270)
-    argo = d.card(125, 825, "Argo CD", "cluster matches Git", icon="argo", color="violet", width=270)
-    d.card(410, 825, "Secrets Store CSI", "mounts AWS secrets", color="violet", width=270)
-    d.card(695, 825, "Prometheus", "metrics and alerts", icon="prometheus", color="violet", width=270, port=":9090")
-    d.card(980, 825, "Grafana", "dashboards", icon="grafana", color="violet", width=270, port=":3000")
+    d.zone(110, 715, 1160, 170, "namespace:  monitoring", "gray")
+    grafana = d.card(125, 770, "Grafana", "dashboards, traces", icon="grafana", color="gray", width=206)
+    tempo = d.card(360, 770, "Tempo", "keeps the traces", color="gray", width=180)
+    otel = d.card(590, 770, "OTel Collector", "takes in traces", icon="opentelemetry", color="gray", width=210)
+    prom = d.card(830, 770, "Prometheus", "metrics, alerts", icon="prometheus", color="gray", width=206)
+    yace = d.card(1085, 770, "YACE", "CloudWatch numbers", color="gray", width=170)
+
+    d.zone(110, 905, 1160, 250, "Platform controllers   -   every one installed from the GitOps repo by Argo CD, which Terraform installs", "violet")
+    d.card(125, 950, "external-dns", "writes DNS records", color="violet", width=270)
+    d.card(410, 950, "Karpenter", "adds and removes Spot nodes", color="violet", width=270)
+    d.card(695, 950, "KEDA", "scales on SQS queue depth", color="violet", width=270)
+    d.card(980, 950, "cert-manager", "TLS certificates", color="violet", width=270)
+    argo = d.card(125, 1050, "Argo CD", "cluster matches Git", icon="argo", color="violet", width=270)
+    d.card(410, 1050, "External Secrets", "copies secrets from AWS", color="violet", width=270)
+    d.card(695, 1050, "AWS load balancer controller", "makes the NLB", color="violet", width=270)
+    d.card(980, 1050, "EBS CSI driver", "makes Postgres's volumes", color="violet", width=270)
 
     bus = d.card(1380, 330, "SNS topic + SQS queues", "one queue per consumer,\neach with a dead-letter queue", icon="amazonsqs", color="orange", width=490, height=96)
-    d.card(1380, 460, "Secrets Manager", "database credentials", icon="awssecretsmanager", color="red", width=490)
-    d.card(1380, 570, "ECR", "signed images, tagged by commit SHA", color="orange", width=490)
-    d.card(1380, 680, "IAM + EKS Pod Identity", "one role per service account, no stored keys", color="red", width=490)
+    d.card(1380, 455, "Secrets Manager", "database credentials", icon="awssecretsmanager", color="red", width=490)
+    d.card(1380, 560, "ECR", "signed images, tagged by commit SHA", color="orange", width=490)
+    d.card(1380, 665, "IAM + EKS Pod Identity", "one role per service account, no stored keys", color="red", width=490)
+    cw = d.card(1380, 770, "CloudWatch", "queue depth and age, from SQS", color="orange", width=490)
 
-    gitops = d.card(60, 1040, "GitOps repo", "charts + values", icon="github", color="teal", width=300)
-    gha = d.card(480, 1040, "GitHub Actions", "test, scan, build, sign, push to ECR", icon="githubactions", color="teal", width=380)
-    repo = d.card(990, 1040, "App repo", "services + Terraform", icon="github", color="teal", width=300)
-    you = d.card(1400, 1040, "You", color="gray", width=140)
-    d.card(1610, 1040, "Terraform", "provisions all of AWS", icon="terraform", color="gray", width=290)
+    gitops = d.card(60, 1255, "GitOps repo", "charts + values", icon="github", color="teal", width=300)
+    gha = d.card(500, 1255, "GitHub Actions", "test, scan, build, sign, push to ECR", icon="githubactions", color="teal", width=380)
+    repo = d.card(990, 1255, "App repo", "services + Terraform", icon="github", color="teal", width=300)
+    you = d.card(1400, 1255, "You", color="gray", width=140)
+    d.card(1610, 1255, "Terraform", "provisions all of AWS", icon="terraform", color="gray", width=290)
 
     d.flow(customer, r53, "HTTPS", "black", step=1, from_side="right", to_side="left")
     d.flow(r53, nlb, "alias", "black", step=2, from_side="bottom", to_side="top")
@@ -237,14 +246,22 @@ def aws_target():
     d.flow(traefik, svc, color="black", step=4, from_side="right", to_side="left")
     d.flow(svc, pg, "SQL", "black", from_side="right", to_side="left")
     d.flow(svc, bus, "events", "orange", step=5, from_side="top", to_side="left")
+    d.flow(svc, otel, "traces", "cyan", from_side="bottom", to_side="top")
+    d.flow(otel, tempo, color="cyan", from_side="left", to_side="right")
+    d.flow(grafana, tempo, color="violet", dashed=True, from_side="right", to_side="left")
+    d.flow(prom, metrics, "scrapes", "violet", dashed=True, from_side="top", to_side="bottom")
+    d.flow(prom, yace, color="violet", dashed=True, from_side="right", to_side="left")
+    d.flow(yace, cw, "reads", "violet", dashed=True, from_side="right", to_side="left")
     d.flow(you, repo, "git push", "green", from_side="left", to_side="right")
     d.flow(repo, gha, color="green", from_side="left", to_side="right")
-    d.flow(gha, gitops, "new image tag", "green", from_side="left", to_side="right")
+    d.flow(gha, gitops, "PR: new tag", "green", from_side="left", to_side="right")
     d.flow(argo, gitops, "pulls + syncs", "green", from_side="bottom", to_side="top")
 
-    d.legend(1380, 800, [
+    d.legend(1380, 900, [
         ("Customer traffic", "black", False),
         ("Events through SNS and SQS", "orange", False),
+        ("Traces, sent by the services", "cyan", False),
+        ("Metrics and traces, read by the arrow's start", "violet", True),
         ("Delivery: Git, CI, Argo CD", "green", False),
     ])
     return d
@@ -262,10 +279,10 @@ def delivery():
     pr = d.card(290, 140, "Pull request", "to the app repo", icon="github", color="teal", width=280)
     ci = d.card(660, 140, "CI checks", "lint, test, Trivy scan", icon="githubactions", color="teal", width=300)
     merge = d.card(1060, 140, "Merge to main", "only when CI is green", icon="git", color="teal", width=300)
-    build = d.card(1470, 140, "Build + push", "image to ECR,\ntagged with the commit SHA", icon="docker", color="teal", width=350, height=96)
+    build = d.card(1470, 140, "Build + push", "signed image to ECR,\ntagged with the commit SHA", icon="docker", color="teal", width=350, height=96)
 
     d.zone(40, 320, 1320, 170, "Inside the cluster", "blue")
-    bump = d.card(1470, 365, "GitOps repo", "CI commits the new image tag", icon="github", color="teal", width=350)
+    bump = d.card(1470, 365, "GitOps repo", "CI opens a PR with the new tag;\nit merges itself once checks pass", icon="github", color="teal", width=350, height=96)
     argo = d.card(990, 365, "Argo CD", "sees the commit, syncs", icon="argo", color="violet", width=340)
     roll = d.card(540, 365, "Rolling update", "pods move to the new image", icon="kubernetes", color="blue", width=340)
     ok = d.card(70, 365, "Readiness gate", "passes, or the rollout stops", color="green", width=340)
@@ -416,17 +433,17 @@ def aws_network():
 
 
 # --------------------------------------------------------------------------
-# 8. Phase 5: Argo CD builds the platform, a sync wave at a time
+# 8. Argo CD builds the platform, a sync wave at a time (Phases 5 to 7)
 # --------------------------------------------------------------------------
 def argocd_waves():
     d = Diagram.house()
-    d.title("Phase 5: how Argo CD builds the platform",
+    d.title("How Argo CD builds the platform",
             "make aws-up  ->  Terraform installs Argo CD and root  ->  root reads bootstrap/  ->  one wave at a time, each after the last is Healthy")
 
     you = d.card(40, 140, "You", "make aws-up", color="gray", width=200)
     tf = d.card(330, 140, "Terraform", "live/gitops-bootstrap", icon="terraform", color="teal", width=330)
     repo = d.card(1000, 140, "ticketdrop-gitops", "main: bootstrap/ and platform/", icon="github", color="teal", width=400)
-    charts = d.card(1580, 140, "Helm chart repos", "7: cnpg, keda, traefik, karpenter,\neks-charts, jetstack, external-dns", icon="helm", color="teal", width=520, height=96)
+    charts = d.card(1580, 140, "Helm chart repos", "12, one or two charts from each:\ncnpg, keda, traefik, karpenter, ...", icon="helm", color="teal", width=520, height=96)
 
     d.zone(20, 280, 2110, 480, "EKS cluster", "blue")
     ns = d.zone(50, 330, 680, 190, "argocd namespace", "violet")
@@ -434,16 +451,17 @@ def argocd_waves():
     root = d.card(410, 390, "root", "the app that reads bootstrap/", icon="argo", color="violet", width=290)
 
     waves = [
-        ("-1   platform", "AppProject: which repos\nand clusters apps may use", "violet"),
-        ("0   namespaces", "platform/eks/: 7 namespaces\nand every NetworkPolicy", "blue"),
-        ("1   gateway-api", "the 10 Gateway API CRDs", "blue"),
-        ("2   five operators", "cnpg, keda, karpenter,\ncert-manager, external-dns", "blue"),
-        ("3   three apps", "traefik, karpenter-nodes, and\nthe load balancer controller,\nwhich makes Traefik's NLB", "blue"),
-        ("4   front-door", "ClusterIssuers, the HTTPS\nGateway, the smoke test", "blue"),
+        ("-1   two projects", "which repos and namespaces\nthe apps may use: platform\n+ ticketdrop (6)", "violet"),
+        ("0   namespaces", "10 namespaces and\nevery NetworkPolicy", "blue"),
+        ("1   gateway-api", "the 10 Gateway\nAPI CRDs", "blue"),
+        ("2   seven apps", "cnpg, keda, karpenter,\ncert-manager, external-dns\n+ external-secrets (6)\n+ EBS CSI driver (6)", "blue"),
+        ("3   five apps", "traefik, karpenter-nodes,\nload balancer controller\n+ secret store (6)\n+ Prometheus stack (7)", "blue"),
+        ("4   seven apps", "front-door\n+ postgres (6)\n+ Tempo, OTel Collector,\nYACE, dashboards, alerts (7)", "blue"),
+        ("5   services", "+ the nine Go services,\none app each, from one\nApplicationSet (6)", "blue"),
     ]
     cards = []
     for i, (title, sub, color) in enumerate(waves):
-        cards.append(d.card(45 + i * 352, 600, title, sub, icon="kubernetes", color=color, width=300, height=112))
+        cards.append(d.card(45 + i * 301, 590, title, sub, color=color, width=230, height=140))
 
     d.flow(you, tf, "runs", "teal", step=1, from_side="right", to_side="left")
     d.flow(tf, ns, "Helm: Argo CD, then root", "teal", step=2, from_side="bottom", to_side="top")
@@ -455,12 +473,12 @@ def argocd_waves():
 
     d.note(40, 800, "A wave starts only when every app in the one before is Healthy (values-argocd.yaml's health check).\n"
            "Strict mode starts every pod denied, so the policies (0) come before the operators (2),\n"
-           "and the CRDs (1, 2) before what uses them (3, 4). Each chart app reads its values from\n"
-           "ticketdrop-gitops as $values.", width=880)
+           "and the CRDs (1, 2) before what uses them (3, 4). Everything the services need is up before them (5).\n"
+           "(6) and (7) mark what Phases 6 and 7 added; the rest is Phase 5. 31 apps in all, root included.", width=880)
     d.note(960, 800, "Nothing pushes into the cluster: Argo CD pulls from GitHub and the chart repos.\n"
            "Merging to main changes what it reads; only make aws-up makes the cluster.\n"
-           "make aws-down deletes front-door, traefik and karpenter-nodes first, waiting\n"
-           "for the records, the NLB and the nodes to go, then root and every other app.", color="gray", width=1000)
+           "make aws-down deletes the services, postgres, front-door, traefik, the Prometheus stack\n"
+           "and karpenter-nodes in that order, waiting for each, then root and every other app.", color="gray", width=1000)
     d.legend(40, 930, [
         ("Terraform, from your laptop", "teal", False),
         ("Argo CD pulling from Git or a chart repo", "violet", True),
@@ -630,7 +648,7 @@ DIAGRAMS = {
     "scaling-loop": ("The scaling loop a ticket drop sets off", scaling_loop),
     "service-calls": ("Which services call which, by URL", service_calls),
     "aws-network": ("The AWS network: three zones, their subnets, one NAT and the S3 endpoint", aws_network),
-    "argocd-waves": ("Phase 5: Terraform installs Argo CD and root, and root creates each app a sync wave at a time", argocd_waves),
+    "argocd-waves": ("Terraform installs Argo CD and root, and root creates each app a sync wave at a time, from -1 to 5", argocd_waves),
     "front-door": ("Phase 5: a request through Route 53, the NLB and Traefik to whoami, and the controllers that build each part", front_door),
 }
 

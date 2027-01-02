@@ -183,10 +183,10 @@
 </section>
 
 <section>
-  <span class="eyebrow">Where it is heading</span>
+  <span class="eyebrow">What was built</span>
   <h2>The finished platform on AWS</h2>
   <figure class="diagram"><!--diagram:aws-target--></figure>
-  <figcaption>Read it top to bottom. A customer reaches the load balancer, Traefik routes to the services, and the services use the database and the message queues. The violet boxes are controllers: programs inside the cluster that watch for something you declared and make it true.</figcaption>
+  <figcaption>Read it top to bottom. A customer reaches the load balancer, Traefik routes to the services, and the services use the database and the message queues. The violet boxes are controllers: programs inside the cluster that watch for something you declared and make it true. The gray boxes are how you see inside. Prometheus collects numbers from the services, and YACE fetches the queues' numbers from CloudWatch for it. The OpenTelemetry Collector receives the traces the services send and passes them to Tempo. Grafana shows both. Argo CD installs all of them from the GitOps repo.</figcaption>
 </section>
 
 <section>
@@ -199,7 +199,7 @@
 </section>
 
 <section>
-  <h2>How a change will reach the cluster</h2>
+  <h2>How a change reaches the cluster</h2>
   <figure class="diagram"><!--diagram:delivery--></figure>
 </section>
 
