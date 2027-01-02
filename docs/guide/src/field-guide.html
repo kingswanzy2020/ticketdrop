@@ -5,14 +5,14 @@
 <div class="wrap">
 
 <header class="top">
-  <span class="eyebrow">Field guide · updated 1 December 2026</span>
+  <span class="eyebrow">Field guide · updated 2 January 2027</span>
   <h1>TicketDrop</h1>
   <p class="lede">A ticket-selling platform made of small Go services, built to run on Amazon EKS. It exists to practise, and to prove, the work of a DevOps engineer: packaging, deploying, scaling, securing and observing a real system.</p>
   <ul class="facts">
     <li><b>9 of 9</b> services built</li>
-    <li>Phases <b>0</b> to <b>4</b> done</li>
-    <li>Phase <b>5</b> is open, and it is yours</li>
-    <li><b>79</b> decisions recorded</li>
+    <li>Phases <b>0</b> to <b>8</b> done</li>
+    <li>Phase <b>9</b>: rebuilt from Git in <b>31 minutes</b>, write-up left</li>
+    <li><b>90</b> decisions recorded</li>
     <li>AWS cluster: <b>up only for a session</b></li>
   </ul>
 </header>
@@ -73,7 +73,7 @@
 <section>
   <span class="eyebrow">In the cluster</span>
   <h2>What each values file sets, and who calls whom</h2>
-  <p class="muted prose">From <code>charts/service/values/values-&lt;service&gt;.yaml</code> in <code>ticketdrop-gitops/</code>. Anything not listed comes from the chart's <code>values.yaml</code>. A service that leaves <code>http</code> out still gets 8080; only <code>http: null</code> removes it (DECISIONS entry 38).</p>
+  <p class="muted prose">From <code>charts/service/values/values-&lt;service&gt;.yaml</code> in <code>ticketdrop-gitops/</code>. Anything not listed comes from the chart's <code>values.yaml</code>. A service that leaves <code>http</code> out still gets 8080; only <code>http: null</code> removes it (DECISIONS entry 38). On EKS a second, smaller file goes on top of each one: <code>values/eks/values-&lt;service&gt;.yaml</code>, described below the addresses.</p>
   <div class="table"><table>
     <thead><tr><th>Service</th><th><code>http</code></th><th>Database Secret</th><th>Event settings</th><th>Calls by URL</th><th>Its own settings</th></tr></thead>
     <tbody>
@@ -109,10 +109,21 @@
     <thead><tr><th>Target</th><th>Where the address lives</th><th>Address</th><th>Used by</th></tr></thead>
     <tbody>
       <tr><td>Postgres primary, in <code>data</code></td><td><code>DATABASE_URL</code> in each <code>&lt;service&gt;-db</code> Secret</td><td><code>pg-rw.data.svc.cluster.local:5432/&lt;service&gt;?sslmode=require</code></td><td>catalog, orders, inventory, payments, fulfillment, scheduler</td></tr>
-      <tr><td>goaws (SNS and SQS), in <code>data</code></td><td><code>AWS_ENDPOINT_URL</code> and <code>EVENTS_QUEUE_URL</code> in values</td><td><code>http://goaws.data.svc.cluster.local:4100</code></td><td>catalog, orders, inventory, payments, fulfillment, notifications</td></tr>
+      <tr><td>goaws (SNS and SQS), in <code>data</code>, Docker Desktop only</td><td><code>AWS_ENDPOINT_URL</code> and <code>EVENTS_QUEUE_URL</code> in values</td><td><code>http://goaws.data.svc.cluster.local:4100</code></td><td>catalog, orders, inventory, payments, fulfillment, notifications</td></tr>
+      <tr><td>The real SNS and SQS, on EKS</td><td><code>EVENTS_TOPIC_ARN</code> and <code>EVENTS_QUEUE_URL</code> in the EKS values</td><td>the topic <code>ticketdrop-events</code> and each service's own queue, in us-east-1</td><td>the same six</td></tr>
+      <tr><td>OpenTelemetry Collector, in <code>monitoring</code>, EKS only</td><td><code>OTEL_EXPORTER_OTLP_ENDPOINT</code> in the EKS values</td><td><code>http://otel-collector.monitoring:4317</code></td><td>all nine</td></tr>
     </tbody>
   </table></div>
-  <p class="muted prose">Anything in <code>data</code> needs its full <code>&lt;svc&gt;.data.svc.cluster.local</code> name. Every service with a queue sets <code>CONSUMER_TIMEOUT=5s</code>, below the queue's 10s visibility timeout. Events never use the URLs above: they go outbox → topic → each service's queue.</p>
+  <p class="muted prose">Anything in <code>data</code> needs its full <code>&lt;svc&gt;.data.svc.cluster.local</code> name. Every service with a queue sets <code>CONSUMER_TIMEOUT=5s</code>, below the queue's visibility timeout: 10s locally, 30s on AWS. Events never use the URLs above: they go outbox → topic → each service's queue.</p>
+
+  <h3>What changes on EKS</h3>
+  <ul class="prose">
+    <li><b>No emulator and no keys.</b> The goaws address and its placeholder keys are removed. Each pod gets AWS permissions through Pod Identity.</li>
+    <li><b>Passwords</b> come from Secrets Manager. External Secrets copies them into each <code>&lt;service&gt;-db</code> Secret.</li>
+    <li><b>KEDA watches all five consumers.</b> Payments (up to 1 pod), fulfillment and notifications (up to 5 each) drop to zero when idle. Orders and inventory stay at two.</li>
+    <li><b>Prometheus</b> reads every service's numbers, and all nine send traces.</li>
+    <li><b>web</b> is public at <code>shop.kahmedt.com</code> while the cluster is up.</li>
+  </ul>
 </section>
 
 <section>
@@ -151,34 +162,44 @@
       <p class="capture"><b>Capture</b> A pull request blocked by a failing test, and one blocked by a critical vulnerability, each with the checks list and the disabled merge button in view; a run where only the changed services were rebuilt. Folder: <code>docs/evidence/phase-3/</code>.</p></div></div>
     <div class="stub"><div class="no"><b>4</b><span>You</span></div><div class="body">
       <div class="head"><h3>AWS with Terraform</h3><span class="pill done">Done</span></div>
-      <p>The network, the EKS cluster, the queues, the secrets and the permissions, all as code. Split so the cheap long-lived parts survive and the expensive parts can be destroyed.</p>
+      <p>The network, the EKS cluster, the queues, the secrets and the permissions, all as code. Split so the cheap long-lived parts survive and the expensive parts can be destroyed. At the end of this phase the cluster took 17 minutes to build and 14 to destroy.</p>
       <p class="check">Done when: <code>make aws-up</code> builds it from nothing and <code>make aws-down</code> leaves nothing that bills.</p>
       <p class="capture"><b>Capture</b> The end of <code>make aws-up</code> with the time it took; the cluster and its nodes listed. <span class="once">Only now</span> After <code>make aws-down</code>, the check that nothing is left billing, and the next day the cost of that session. Folder: <code>docs/evidence/phase-4/</code>.</p></div></div>
-    <div class="stub now"><div class="no"><b>5</b><span>You</span></div><div class="body">
-      <div class="head"><h3>The platform, installed by GitOps</h3><span class="pill now">Now</span></div>
-      <p>Argo CD installs every cluster add-on from Git, in order: Karpenter, the load balancer controller, cert-manager, external-dns, Traefik, the secrets driver, KEDA, the database operator, monitoring.</p>
+    <div class="stub"><div class="no"><b>5</b><span>You</span></div><div class="body">
+      <div class="head"><h3>The platform, installed by GitOps</h3><span class="pill done">Done</span></div>
+      <p>Terraform installs Argo CD, and Argo CD installs every add-on from Git, in order: the database operator, KEDA, Karpenter, cert-manager and external-dns, then Traefik and the load balancer controller. Phase 6 added External Secrets, the volume driver and Postgres, and Phase 7 added monitoring. It is now 31 applications.</p>
       <p class="check">Done when: a test route gets a DNS name and a valid certificate with no manual <code>kubectl apply</code>.</p>
       <p class="capture"><b>Capture</b> Argo CD with every application Synced and Healthy; the test route in a browser with its DNS name and a valid certificate showing. Folder: <code>docs/evidence/phase-5/</code>.</p></div></div>
     <div class="stub"><div class="no"><b>6</b><span>You</span></div><div class="body">
-      <div class="head"><h3>Continuous delivery, and going live</h3><span class="pill">Later</span></div>
-      <p>A merge builds an image, pushes it, and commits its tag to the GitOps repo. Argo CD does the rest.</p>
+      <div class="head"><h3>Continuous delivery, and going live</h3><span class="pill done">Done</span></div>
+      <p>A merge builds an image, signs it, pushes it, and opens a pull request with its tag in the GitOps repo, which merges itself once its checks pass. Argo CD does the rest. A one-line change took 9 minutes 21 seconds from merge to live pods.</p>
       <p class="check">Done when: a one-line change reaches EKS with nobody running <code>kubectl</code>.</p>
       <p class="capture"><b>Capture</b> One change followed end to end, with times: the merged pull request, the pipeline run, the tag commit in the GitOps repo, the Argo CD sync, and the change live. Folder: <code>docs/evidence/phase-6/</code>.</p></div></div>
     <div class="stub"><div class="no"><b>7</b><span>Both</span></div><div class="body">
-      <div class="head"><h3>Observability</h3><span class="pill">Later</span></div>
-      <p>Dashboards and alerts kept in Git. Request rate, errors and latency for each service; queue depth and age; replicas and nodes.</p>
+      <div class="head"><h3>Observability</h3><span class="pill done">Done</span></div>
+      <p>Dashboards and alerts kept in Git. Request rate, errors and latency for each service; queue depth and age; replicas and nodes. One order can also be followed across every service as a single trace. The three queue alerts have each fired on purpose. They show in Alertmanager only: nothing sends an email or a message yet.</p>
       <p class="check">Done when: each alert has been set off once on purpose and seen firing.</p>
       <p class="capture"><b>Capture</b> <span class="once">Only now</span> Each alert while it is firing, with the time and what set it off; each dashboard during a drop, not at rest. Folder: <code>docs/evidence/phase-7/</code>.</p></div></div>
     <div class="stub"><div class="no"><b>8</b><span>Both</span></div><div class="body">
-      <div class="head"><h3>Drills</h3><span class="pill">Later</span></div>
-      <p>A full drop on EKS with numbers taken, then things broken on purpose: a node killed, a Spot interruption, a poison message, a bad release rolled back, a database failover.</p>
+      <div class="head"><h3>Drills</h3><span class="pill done">Done</span></div>
+      <p>A full drop on EKS with numbers taken, then things broken on purpose: a node killed, a Spot interruption, a poison message, a bad release rolled back, a database failover. No accepted order was lost in any of them.</p>
+      <div class="table"><table>
+        <thead><tr><th>Drill</th><th>What happened</th></tr></thead>
+        <tbody>
+          <tr><td>A node killed with no warning</td><td>Of 1,000 customers, 21 buys were refused and 3 got no answer. No scheduler led for 19 minutes, until it was fixed by hand. After the fix, a second kill recovered by itself in 66 seconds.</td></tr>
+          <tr><td>A Spot interruption</td><td>Nobody was refused. A replacement node was asked for 2 seconds after the notice and ready in 40.</td></tr>
+          <tr><td>A poison message</td><td>In the dead-letter queue after 2 min 44 s, and the alert at 3 min 45 s. Other orders carried on.</td></tr>
+          <tr><td>A bad release</td><td>The old pods kept serving. The rollback took 4 min 8 s, 8 seconds of it in the cluster.</td></tr>
+          <tr><td>The Postgres primary deleted</td><td>The replica was answering 31 seconds later.</td></tr>
+        </tbody>
+      </table></div>
       <p class="check">Done when: there is a number and a screenshot for each.</p>
       <p class="capture"><b>Capture</b> <span class="once">Only now</span> For every drill, the graph while it is happening and the number it produced: the node kill, the Spot interruption, the poison message, the rollback, the failover. Folder: <code>docs/evidence/phase-8/</code>.</p></div></div>
-    <div class="stub"><div class="no"><b>9</b><span>Both</span></div><div class="body">
-      <div class="head"><h3>Rebuild proof and write-up</h3><span class="pill">Later</span></div>
-      <p>Destroy everything, rebuild it from Git, time it. Then the portfolio write-up.</p>
-      <p class="check">Done when: the rebuilt cluster matches the one that was destroyed.</p>
-      <p class="capture"><b>Capture</b> <span class="once">Only now</span> The destroy and the rebuild from Git, with the time each took, and the comparison showing the rebuilt cluster matches. Folder: <code>docs/evidence/phase-9/</code>.</p></div></div>
+    <div class="stub now"><div class="no"><b>9</b><span>Both</span></div><div class="body">
+      <div class="head"><h3>Rebuild proof and write-up</h3><span class="pill now">Now</span></div>
+      <p>Rebuild everything from Git, starting from nothing, and time it. Then the portfolio write-up. The rebuild ran on 2 January 2027: 31 min 10 s up, 20 min 51 s down, nothing fixed by hand and nothing left billing. The write-up is still to do.</p>
+      <p class="check">Done when: the rebuilt platform passes the same drop check, the teardown leaves nothing billing, both are timed, and the write-up is finished.</p>
+      <p class="capture"><b>Capture</b> <span class="once">Only now</span> The rebuild from Git, its drop check and the teardown, with the time each took. Saved, with the Argo CD screenshots. Folder: <code>docs/evidence/phase-9/</code>.</p></div></div>
   </div>
 </section>
 
@@ -194,7 +215,7 @@
   <figure class="diagram"><!--diagram:scaling-loop--></figure>
   <div class="prose">
     <p>Two controllers work as a pair. <b>KEDA</b> looks at how many messages are waiting and decides how many <i>pods</i> are needed. <b>Karpenter</b> notices pods that have nowhere to run and adds <i>machines</i>. KEDA is the manager calling in more staff; Karpenter is the one finding them desks.</p>
-    <p>Phase 2 proves the KEDA half on your laptop. Karpenter needs real AWS and arrives in Phase 5.</p>
+    <p>Phase 2 proved the KEDA half on the laptop, and Phase 5 added Karpenter on AWS. Starting from zero has a price. On EKS, one order that found payments, fulfillment and notifications asleep took 59 seconds to finish, almost all of it waiting for their pods. With them already running it took 1.35 seconds. The customer saw the order accepted at once either way.</p>
   </div>
 </section>
 
@@ -206,7 +227,8 @@
 <section>
   <span class="eyebrow">Decisions</span>
   <h2>What has been decided, and what each choice costs</h2>
-  <p class="muted prose">Every choice buys something and costs something. The full text of each is in <code>docs/DECISIONS.md</code>.</p>
+  <p class="muted prose">Every choice buys something and costs something. These are the first 24, about the services, then the ones that shaped the platform. All 90 are in <code>docs/DECISIONS.md</code>.</p>
+  <h3>The services</h3>
   <div class="table"><table>
     <thead><tr><th>#</th><th>Decision</th><th>Why</th><th>What it costs</th></tr></thead>
     <tbody>
@@ -225,11 +247,11 @@
       <tr><td class="num">13</td><td>goaws as the local SNS/SQS emulator</td><td>LocalStack now needs an account and a token. goaws needs neither and was tested first.</td><td>Exact-match filters only, an unreliable receive count, no S3.</td></tr>
       <tr><td class="num">14</td><td>The first slice skipped payments and inventory</td><td>Prove the path end to end before building on it.</td><td>Superseded: both services exist, and the switch was one filter and one constant, as predicted.</td></tr>
       <tr><td class="num">15</td><td>Tickets are held with a direct call before the order is accepted</td><td>The customer hears "sold out" immediately, and nobody is charged for tickets that are gone.</td><td>Orders cannot be placed while inventory is down. The call has a 2-second limit.</td></tr>
-      <tr><td class="num">16</td><td>Stock is one counter per tier, taken with one conditional update</td><td>Two orders racing for the last ticket cannot both win, and the database refuses a count below zero.</td><td>Every hold for a tier queues on one row. Valkey is left out until a load test shows that matters.</td></tr>
+      <tr><td class="num">16</td><td>Stock is one counter per tier, taken with one conditional update</td><td>Two orders racing for the last ticket cannot both win, and the database refuses a count below zero.</td><td>Every hold for a tier queues on one row. A load test showed that matters, so holds are now granted in batches (56), and Valkey was never needed.</td></tr>
       <tr><td class="num">17</td><td>A declined card and a provider outage are different things</td><td>A decline is an answer and ends the order. An outage is retried, then set aside.</td><td>An outage longer than a hold loses those sales, though not the tickets.</td></tr>
       <tr><td class="num">18</td><td>An order's final status sticks</td><td>A late or out-of-order event cannot turn a failed order into a ticketed one.</td><td>The steps in between are not recorded on the order.</td></tr>
       <tr><td class="num">19</td><td>Catalog owns a drop; inventory learns its tickets when it opens</td><td>One place decides how many tickets exist, and an early order is refused with no extra rule.</td><td>A drop is orderable up to a second after its opening time, and its capacity is fixed once open.</td></tr>
-      <tr><td class="num">20</td><td>The scheduler only keeps time, on one replica at a time</td><td>Services change their own data. A killed leader needs no cleanup; the standby took over in 5 seconds.</td><td>A database connection only to hold a lock. Timers pause up to 5 seconds on a failover.</td></tr>
+      <tr><td class="num">20</td><td>The scheduler only keeps time, on one replica at a time</td><td>Services change their own data. A killed leader needs no cleanup; the standby took over in 5 seconds. When a whole node dies it takes about a minute.</td><td>A database connection only to hold a lock. Timers pause up to 5 seconds on a failover.</td></tr>
       <tr><td class="num">21</td><td>A hold expires, and nothing is charged after it has</td><td>Unpaid tickets return to sale, and a late retry cannot charge for tickets already resold.</td><td>One rare case is left to a person: a payment that succeeds but arrives after its hold was released.</td></tr>
       <tr><td class="num">22</td><td>Orders announces how each order ended</td><td>One note from the service that owns the order says how it turned out, whichever path led there. There is exactly one per order.</td><td>One more hop before the customer hears, and a customer's email address now travels on the topic.</td></tr>
       <tr><td class="num">23</td><td>Notifications keeps no record, so a message can be sent twice</td><td>A repeated email is a nuisance, not a loss, and a record could not prevent it. With nothing to store it can scale from zero.</td><td>The one exception to "every consumer is safe to repeat". It must be remembered when a real email provider is plugged in.</td></tr>
@@ -237,17 +259,39 @@
     </tbody>
   </table></div>
 
-  <h3>Agreed in the plan for later phases</h3>
+  <h3>The platform</h3>
   <div class="table"><table>
-    <thead><tr><th>Compared with the project that inspired this</th><th>This build</th><th>Why</th></tr></thead>
+    <thead><tr><th>#</th><th>Decision</th><th>Why</th><th>What it costs</th></tr></thead>
+    <tbody>
+      <tr><td class="num">51</td><td>Every pod is denied by default, and may make only the calls it needs</td><td>A stray pod can't reach the database or another service. On EKS this applies from a pod's first moment (74).</td><td>A forgotten rule looks like a timeout, not a refusal.</td></tr>
+      <tr><td class="num">55</td><td>Fulfillment scales on its queue, from zero</td><td>No pods run, or cost anything, when nobody is buying.</td><td>The first order after a quiet spell waits for a pod to start.</td></tr>
+      <tr><td class="num">56</td><td>Inventory grants holds in batches</td><td>One at a time, a busy drop turned half of 1,000 customers away. In batches, 4,000 passed.</td><td>More complex code at the point that must never oversell.</td></tr>
+      <tr><td class="num">58</td><td>One required check, <code>ci-ok</code>, guards <code>main</code> in both repos</td><td>Jobs can be added or split without touching the rule.</td><td>Every merge waits for CI on the latest <code>main</code>, and a mistake can only be reverted through a pull request.</td></tr>
+      <tr><td class="num">69</td><td>GitHub signs in to AWS with no stored keys</td><td>Each run gets credentials for an hour, for one repo and one purpose.</td><td>Three roles to keep narrow.</td></tr>
+      <tr><td class="num">71</td><td>One NAT gateway, not one per zone</td><td>It saves the cost of two more.</td><td>If its zone fails, every zone loses its way out.</td></tr>
+      <tr><td class="num">76</td><td>Each service that needs AWS has a role of its own</td><td>A compromised payments pod can use only payments' queue.</td><td>A service that starts using a new AWS call fails until its role allows it.</td></tr>
+      <tr><td class="num">79</td><td>Terraform stops at Argo CD</td><td>Everything after it is a file in Git, and the two never manage the same thing.</td><td>Argo CD itself is upgraded by Terraform, not by Git.</td></tr>
+      <tr><td class="num">81</td><td>Karpenter adds Spot nodes, up to 16 vCPUs</td><td>Cheap machines only when pods need them, with a cap on what a mistake can cost.</td><td>Any pod there can be moved at short notice.</td></tr>
+      <tr><td class="num">82</td><td>A network load balancer in front of Traefik</td><td>Routing and certificates stay in Kubernetes, the same on the laptop and on AWS.</td><td>Teardown must wait for the load balancer and the DNS records to go.</td></tr>
+      <tr><td class="num">83</td><td>External Secrets, not the Secrets Store CSI driver</td><td>The database operator and the services need ordinary Kubernetes Secrets, and it makes them with no extra pod.</td><td>One controller can read all six passwords.</td></tr>
+      <tr><td class="num">85</td><td>Queue numbers come from CloudWatch, through YACE</td><td>The age of the oldest message exists only there.</td><td>They arrive one to three minutes late.</td></tr>
+      <tr><td class="num">87</td><td>Alerts: any dead letter, a message waiting over two minutes, or no queue numbers at all</td><td>A dead letter is an order a person must deal with, so the first one counts.</td><td>They show in Alertmanager only, until a way to send them is added.</td></tr>
+      <tr><td class="num">88</td><td>One order is one trace, carried inside the event</td><td>It shows where an order waited: in the outbox, in the queue, or for a pod to start.</td><td>Every trace is kept, which suits a few orders, not a real drop.</td></tr>
+      <tr><td class="num">90</td><td>Postgres on EKS has a second instance, and each write waits for it while it is up</td><td>Losing the primary doesn't lose an accepted order.</td><td>Each write waits for another zone. It is not a backup, and there are none.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>How it differs from the project that inspired it</h3>
+  <div class="table"><table>
+    <thead><tr><th>That project</th><th>This build</th><th>Why</th></tr></thead>
     <tbody>
       <tr><td>IAM roles for service accounts everywhere</td><td>EKS Pod Identity by default</td><td>Roles survive a cluster rebuild, and no account IDs sit in manifests.</td></tr>
       <tr><td>Ingress</td><td>Gateway API on Traefik</td><td>It is the successor to Ingress, and cert-manager and external-dns both read it.</td></tr>
       <tr><td>Add-ons installed by hand with Helm</td><td>Terraform stops at Argo CD; Argo CD installs the rest</td><td>One source of truth, and a clean destroy.</td></tr>
       <tr><td>One repo</td><td>An app repo and a GitOps repo</td><td>The pipeline never holds cluster credentials.</td></tr>
-      <tr><td>Every service rebuilt on every change</td><td>Only what changed, for two CPU types</td><td>Faster pipeline; cheaper Graviton nodes become possible.</td></tr>
-      <tr><td>Postgres as a plain StatefulSet</td><td>The CloudNativePG operator</td><td>Failover and backups come with it.</td></tr>
-      <tr><td>Always-on cluster</td><td>Up for a session, then destroyed</td><td>Low cost, and "rebuilds from Git in N minutes" is itself a result.</td></tr>
+      <tr><td>Every service rebuilt on every change</td><td>Only what changed, for two CPU types</td><td>Faster pipeline, and the nodes can be cheaper Graviton ones.</td></tr>
+      <tr><td>Postgres as a plain StatefulSet</td><td>The CloudNativePG operator</td><td>Failover comes with it, and was tested. Backups are not set up.</td></tr>
+      <tr><td>Always-on cluster</td><td>Up for a session, then destroyed</td><td>Low cost, and "rebuilds from Git in 31 minutes" is itself a result.</td></tr>
       <tr><td>Standalone kind for local work</td><td>Docker Desktop's built-in Kubernetes</td><td>Your choice: it is already installed and you have used it before.</td></tr>
     </tbody>
   </table></div>
@@ -255,11 +299,15 @@
 
 <section>
   <span class="eyebrow">What actually broke</span>
-  <h2>Three failures so far</h2>
+  <h2>Forty failures recorded, and six worth knowing</h2>
+  <p class="muted prose">Each one, with its cause and fix, is in <code>docs/TROUBLESHOOTING.md</code>.</p>
   <div class="cards">
     <div class="card"><h3>Docker Desktop refused a mount from /tmp</h3><p>It shares only some folders with its virtual machine. Files mounted into containers now live inside the repository.</p></div>
     <div class="card"><h3>The emulator ignored its config file</h3><p>The image reads <code>/app/conf/goaws.yaml</code>, not the path older examples show. Listing the image's files found it.</p></div>
     <div class="card"><h3>Orders stayed pending after a clean stop</h3><p>Handlers finishing during shutdown wrote events after the sender had stopped. Workers now stop one at a time and the sender goes last.</p></div>
+    <div class="card"><h3>The load balancer was never made</h3><p>A chart made its certificate twice, and the two halves didn't match, so the controller's own check refused every request. cert-manager now makes the certificate (28).</p></div>
+    <div class="card"><h3>No scheduler led for 19 minutes</h3><p>A node died without closing its connections, so Postgres still held the dead leader's lock. Postgres now drops dead connections after a minute (39).</p></div>
+    <div class="card"><h3>The drop check failed with nothing wrong</h3><p>It expected services that were already running, and on EKS three of them start from zero. It now kills payments or fulfillment while that service is still working (40).</p></div>
   </div>
 </section>
 
@@ -294,6 +342,10 @@
       <tr><td><b>Readiness</b></td><td>"Should customers be sent to this one right now?" If not, Kubernetes stops sending traffic but leaves it running.</td></tr>
       <tr><td><b>Visibility timeout</b></td><td>How long a message is hidden from others while one worker handles it. If the worker never finishes, the message reappears.</td></tr>
       <tr><td><b>Controller</b></td><td>A program in the cluster that keeps comparing what you asked for with what exists, and fixes the difference.</td></tr>
+      <tr><td><b>Sync wave</b></td><td>Argo CD's order of work. A wave starts only when everything in the one before is healthy.</td></tr>
+      <tr><td><b>Spot node</b></td><td>A cheaper AWS machine that AWS can take back with two minutes' notice.</td></tr>
+      <tr><td><b>Failover</b></td><td>When the main copy of something dies, its standby takes over.</td></tr>
+      <tr><td><b>Trace</b></td><td>The path of one order through every service, with how long each step took and how long it waited.</td></tr>
       <tr><td><b>GitOps</b></td><td>The cluster copies what is in Git. To change the cluster, you change Git.</td></tr>
     </tbody>
   </table></div>
