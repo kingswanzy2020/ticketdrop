@@ -84,6 +84,47 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 2 January 2027: outage-check, after the drop check's scripts changed
+
+`make outage-check` on the local stack, commit `77a8564`, default settings. Run
+because it shares `scripts/lib.sh` with the drop check, which had just changed
+([TROUBLESHOOTING 40](TROUBLESHOOTING.md#40-drop-check-failed-twice-on-eks-with-nothing-wrong-the-services-start-from-zero)).
+The images were rebuilt first. It took 1m22s.
+
+```
+outage check: 5 orders in drop outage-1798888188 while the payment provider is down
+
+  placed 5 orders with the provider down: 5 accepted
+  12 of 20 tickets are now held for orders that cannot be paid for
+  killed the scheduler's leader; the standby took over 4s later
+  every order had failed 51s after it was placed
+
+  PASS  orders accepted while the provider was down (5)
+  PASS  exactly one scheduler replica leads after the kill, and it is not the one killed
+  PASS  orders failed (5)
+  PASS  orders whose reason is an expired hold (5)
+  PASS  holds released (5)
+  PASS  tickets back in stock (20)
+  PASS  tickets issued (0)
+  PASS  payments dead-lettered during the outage (5)
+  PASS  customers told that their order failed (5)
+
+  provider restored
+  moved 5 dead-lettered payments back onto the payments queue
+
+  PASS  payments put back on the queue (5)
+  PASS  payments refused without a charge, because the hold had expired (5)
+  PASS  payments charged after the hold had expired (0)
+  PASS  orders, holds, stock and tickets are unchanged: orders[failed=5] payments[5] holds[released=5] available[20] tickets[0] notices[5]
+  PASS  customers told a second time (0)
+  PASS  messages dead-lettered by the retry (0)
+  PASS  scheduler replicas running again (2)
+
+outage check passed
+```
+
+**Verdict: passed**, all 16 checks.
+
 ### 2 January 2027: Phase 9, the timed rebuild from Git
 
 From nothing to a shop that passes the drop check, then down again. From the

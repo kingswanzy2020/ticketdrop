@@ -3498,6 +3498,7 @@ in terminal 1: every check on the database PASS</code></pre>
 cd &quot;$TD&quot; &amp;&amp; make aws-down</code></pre>
 <h2 id="phase-9">Phase 9: Rebuild proof and write-up (draft)</h2>
 <p>Draft phase: rebuild everything from Git alone, starting from nothing, time it, take it down again, and write it up.</p>
+<p>9.1 ran on EKS on 2 January 2027: 31m10s up, 20m51s down, and the drop check passed. 9.2 is still to do.</p>
 <h3 id="p9-s1">9.1 The timed rebuild</h3>
 <p>Workbook: <a href="workbook.html#p9-s1">Phase 9, step 1</a></p>
 <p><strong>What you do.</strong> Start with the cluster down. Run these in order, timing each one:</p>
@@ -3508,6 +3509,9 @@ cd &quot;$TD&quot; &amp;&amp; make aws-down</code></pre>
 <li>a drop check through the public address</li>
 <li>make aws-down, in a block of its own, then the orphan check again</li>
 </ol>
+<p><strong>Before you capture, set MY_IP</strong> in the terminal you will paste into. Without it, Copy + save can't mask your address, and nothing warns you. The Terraform output prints it in both blocks. A new terminal needs it set again.</p>
+<pre class="bash"><code># Look up your public IP, so Copy + save can mask it
+export MY_IP=$(curl -fsS https://checkip.amazonaws.com)</code></pre>
 <p><strong>A. The rebuild.</strong> Run from <code>ticketdrop/</code> (bills: starts something AWS charges for, do it at this moment):</p>
 <pre class="bash"><code># Go to the ticketdrop repo (app code and Terraform)
 cd &quot;$TD&quot;
@@ -3525,7 +3529,7 @@ time kubectl wait applications --all -n argocd --for=jsonpath=&#39;{.status.heal
 time make drop-check TARGET=eks
 # The time, in UTC
 date -u</code></pre>
-<p><strong>B. The teardown.</strong> Run it whenever you are ready. First take anything that still needs a running cluster, such as the Argo CD screenshot missing from Phase 8 step 3. In the workbook, this block's <strong>Copy + add</strong> puts its output at the end of the rebuild's file, so both are in <code>01-rebuild-timed.txt</code>.</p>
+<p><strong>B. The teardown.</strong> Run it whenever you are ready. First take anything that still needs a running cluster, such as screenshots. In the workbook, this block's <strong>Copy + add</strong> puts its output at the end of the rebuild's file, so both are in <code>01-rebuild-timed.txt</code>.</p>
 <p>Run from <code>ticketdrop/</code> (deletes things, do it at this moment):</p>
 <pre class="bash"><code># Go to the ticketdrop repo (app code and Terraform)
 cd &quot;$TD&quot;

@@ -668,7 +668,7 @@ took the captures.
 
 ## Phase 9: Rebuild proof and write-up
 
-Dates: January 2, 2027 to <end>. Step 1 (the timed rebuild) is done. Step 2 (the
+Dates: January 2, 2027 to January 2, 2027. Step 1 (the timed rebuild) is done. Step 2 (the
 write-up) is still to do.
 
 I ran the rebuild, the drop checks and the teardown, and took the captures. The
