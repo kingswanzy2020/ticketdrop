@@ -553,9 +553,9 @@ Dates: <20th December> to 31st December. Exit check: <the check from the plan, a
 - On 31st December: I fired the third alert, the one for missing queue metrics, by stopping YACE. I had to tell Argo CD to skip the `yace` app first, or it would have started it again. The alert fired about 12 minutes after YACE stopped, 10 of them the rule's own wait, and cleared within a minute of starting it again. All three alerts have now been seen firing.
 
 ### 1. The problem
-- My services may be operating fine, but I have no way of observing what is going on internally, to monitor and fix any issues that may arise. So, this is where Kube-prometheus stack comes in play.
-- Also, with Prometheus, Grafana and Yace, comes the consideration of Network Policies to and from the monitoring namespaces to other namespaces.
-- I also needed to trace requests as it goes along the application, accurately to measure detect which parts of the application hold the most latency and other issues to be resolved.
+- My services could look fine from outside while something was wrong inside, and I had no way to see it. I needed metrics to watch them and fix problems as they came up, which is what the kube-prometheus stack is for.
+- Prometheus, Grafana and YACE need to reach things outside their own namespace, and the network policies block that by default. Each path to and from `monitoring` had to be allowed.
+- I needed to follow one request through all the services, to see which part was slowest and where it went wrong.
 - The queues are on AWS, outside the cluster, so Prometheus can't scrape them. How long a message has been waiting is only in CloudWatch.
 - Nobody would tell me when something went wrong. An order in a dead-letter queue would sit there until I happened to look.
 - The cluster goes away after every session, so a dashboard or an alert made by hand would go with it.
@@ -600,7 +600,13 @@ What I would do for a tenth of the load, and for a hundred times it, and what
 signal would tell me it was time to change.
 
 ### Evidence
-Links to check runs in PROOF.md and files in `evidence/phase-N/`.
+1. The three alerts firing: [03-dlq-alert-firing.txt](evidence/phase-7/03-dlq-alert-firing.txt), [03-queue-age-alert-firing.txt](evidence/phase-7/03-queue-age-alert-firing.txt), [03-metric-missing-alert-firing.txt](evidence/phase-7/03-metric-missing-alert-firing.txt), [03-fired-alerts.png](evidence/phase-7/03-fired-alerts.png) and [03-metric-missing-alert.png](evidence/phase-7/03-metric-missing-alert.png). Their rules are in [03-alert-rules.txt](evidence/phase-7/03-alert-rules.txt) and the alerts clearing in [03-alerts-resolved.txt](evidence/phase-7/03-alerts-resolved.txt) and [03-metric-missing-alert-resolved.txt](evidence/phase-7/03-metric-missing-alert-resolved.txt).
+2. Every service's target up in [01-targets-up.txt](evidence/phase-7/01-targets-up.txt) and [01-targets-up.png](evidence/phase-7/01-targets-up.png).
+3. The dashboards: [02-dashboard-overview.jpg](evidence/phase-7/02-dashboard-overview.jpg), [02-dashboard-services.jpg](evidence/phase-7/02-dashboard-services.jpg), [02-dashboard-queues.png](evidence/phase-7/02-dashboard-queues.png) and [02-dashboard-scaling.jpg](evidence/phase-7/02-dashboard-scaling.jpg), with their numbers in [02-dashboards.txt](evidence/phase-7/02-dashboards.txt).
+4. Tracing: Tempo and the collector up in [04-tracing-up.txt](evidence/phase-7/04-tracing-up.txt), the first order in [04-one-order-trace.txt](evidence/phase-7/04-one-order-trace.txt) and [04-one-order-trace.png](evidence/phase-7/04-one-order-trace.png), the same path with everything running in [04-warm-order-trace.txt](evidence/phase-7/04-warm-order-trace.txt) and [04-warm-order-trace.png](evidence/phase-7/04-warm-order-trace.png), a declined order in [04-declined-order-trace.png](evidence/phase-7/04-declined-order-trace.png), and a search for payments' spans in [04-traceql-payments.png](evidence/phase-7/04-traceql-payments.png).
+5. Prefix delegation in [prefix-delegation-nodes-before.txt](evidence/phase-7/prefix-delegation-nodes-before.txt), [prefix-delegation-nodes-after.txt](evidence/phase-7/prefix-delegation-nodes-after.txt) and [prefix-delegation-kubelet-reserve.txt](evidence/phase-7/prefix-delegation-kubelet-reserve.txt), and the memory requests in [memory-requests-after.txt](evidence/phase-7/memory-requests-after.txt).
+6. The teardown with Karpenter's nodes still running in [02-down-with-karpenter-nodes.txt](evidence/phase-7/02-down-with-karpenter-nodes.txt).
+7. What failed: [01-node-exporter-pending.txt](evidence/phase-7/01-node-exporter-pending.txt) and the four `fail-` files in [evidence/phase-7/](evidence/phase-7/).
 
 ## Phase 8: Drills
 
