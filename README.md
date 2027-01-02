@@ -86,8 +86,8 @@ Locally, with Go, Docker with Compose, and for the checks `curl`, `jq` and the `
 ```bash
 make up            # build and start the stack; shopfront on http://localhost:8092
 make test          # unit tests
-make drop-check    # sell out a drop while killing a service, then prove nothing was oversold or lost
-make outage-check  # take the payment provider down, then prove no order or ticket is left stuck
+make drop-check    # sell out a drop while killing a service, then check every order
+make outage-check  # take the payment provider down, then check nothing is stuck
 make demo-drop     # send a crowd of 1,000 customers at a drop with k6
 make down          # stop the stack and delete its data
 ```

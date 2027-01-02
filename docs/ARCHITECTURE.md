@@ -55,10 +55,13 @@ Two scripts test the claims above against the real running stack. `make drop-che
 |       `-- postgres-init.sql
 |-- docs
 |   |-- README.md
+|   |-- ARCHITECTURE.md
 |   |-- DECISIONS.md
 |   |-- TROUBLESHOOTING.md
 |   |-- PROOF.md
 |   |-- JOURNAL.md
+|   |-- SCREENSHOTS.md
+|   |-- SECURITY-MEASURES.md
 |   |-- diagrams
 |   |-- evidence
 |   |-- guide
