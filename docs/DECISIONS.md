@@ -2633,6 +2633,11 @@ beside it:
 **Checked** with stand-ins for kubectl, aws and k6 only. Not yet run against
 the EKS cluster.
 
+**Changed** on 2 January 2027, after two runs on EKS failed with nothing wrong:
+the customers told are counted from SQS, not Prometheus, and the kill comes
+while orders are still being placed
+([TROUBLESHOOTING 40](TROUBLESHOOTING.md#40-drop-check-failed-twice-on-eks-with-nothing-wrong-the-services-start-from-zero)).
+
 **Cost.**
 - Prometheus scrapes every 30 seconds, so a counter can be that old. The
   checks wait for it.

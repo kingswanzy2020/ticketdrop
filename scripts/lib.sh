@@ -173,6 +173,13 @@ notified() {
 }
 notified_at_least() { [ "$(notified)" -ge "$1" ]; }
 
+# start_telling: call it before the first order. told: notices sent since then.
+start_telling() { notified_before=$(notified); }
+told() { echo $(($(notified) - notified_before)); }
+told_at_least() { [ "$(told)" -ge "$1" ]; }
+# Seconds until a notice too many would show in told.
+TOLD_SETTLE=0
+
 # --- the bus ---------------------------------------------------------------------
 
 # dead_letters [service]: messages in that consumer's dead-letter queue, or in
@@ -322,8 +329,8 @@ if [ "${TARGET:-compose}" != compose ]; then
     local pod
     pod=$(pods "$1" | head -n1)
     if [ -z "$pod" ]; then
-      fail "there was no running $1 pod to delete"
-      return
+      echo "  there was no running $1 pod to delete"
+      return 1
     fi
     echo "  $(date -Is) \$ ${KUBECTL[*]} delete pod -n $NS $pod --grace-period=0 --force"
     "${KUBECTL[@]}" delete pod -n "$NS" "$pod" --grace-period=0 --force >/dev/null 2>&1
@@ -384,6 +391,20 @@ if [ "${TARGET:-compose}" = eks ]; then
     "${KUBECTL[@]}" exec -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus -- \
       promtool query instant http://localhost:9090 "$1" | sed -n 's/.*=> \([^ ]*\) @.*/\1/p'
   }
+
+  # start_telling, told: here from SQS's own count of the messages it handed to
+  # notifications, one for each notice. KEDA can remove a pod half a minute after
+  # starting it, and what the pod did after Prometheus last read it is in no
+  # metric (TROUBLESHOOTING 40). CloudWatch counts by the minute, a few minutes
+  # late. It counts every drop, so nothing else may be selling meanwhile.
+  start_telling() { told_from=$(date -u +%Y-%m-%dT%H:%M:00Z); }
+  told() {
+    again bus cloudwatch get-metric-statistics --namespace AWS/SQS --metric-name NumberOfMessagesReceived \
+      --dimensions Name=QueueName,Value=notifications-events --statistics Sum --period 60 \
+      --start-time "$told_from" --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" |
+      jq '[.Datapoints[].Sum] | add // 0 | floor'
+  }
+  TOLD_SETTLE=60
 
   # Each pod's highest count in the last day, pods that are gone included.
   notified() {

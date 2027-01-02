@@ -610,8 +610,7 @@ signal would tell me it was time to change.
 
 ## Phase 8: Drills
 
-Dates: January 1 to January 2, 2027. All three steps are done. One screenshot is
-missing, and I will take it in Phase 9.
+Dates: January 1 to January 2, 2027. All three steps are done.
 
 I wrote the FIS experiment and the network policy between the Postgres pods.
 The scripts' EKS target, the second Postgres instance's settings and the fix
@@ -635,7 +634,7 @@ took the captures.
 - On 2nd January: I shipped a release of web that can't start, through a normal PR. CI let it through, because it only checks that the setting is there. The new pod kept crashing, but Kubernetes kept the two old ones, so the shop answered every check.
 - On 2nd January: I took it back with `git revert` and another PR. It took 4 min 8 s, and 4 minutes of that was the PR and its CI.
 - On 2nd January: I deleted the Postgres primary just after a drop opened. The replica was answering as the new primary 31 s later, and the old one came back as the replica. No accepted order was lost. No buy was refused either, so the buys were probably already done, and I still don't know what a customer buying in those 31 s would see.
-- On 2nd January: I took the cluster down before taking the Argo CD screenshot of the bad release. The same thing is there as text, and I will take the picture in Phase 9.
+- On 2nd January: I took the cluster down before taking the Argo CD screenshot of the bad release. The same thing is there as text. I took the picture that evening, in Phase 9, by shipping the bad release again and reverting it.
 
 ### 1. The problem
 1. I had only killed services on my laptop. I didn't know if losing a real node, a Spot node or the database on EKS would lose an order.
@@ -662,8 +661,39 @@ took the captures.
 3. Postgres on EKS drops a silent connection after about a minute.
 
 ### Evidence
-1. The two node kills, before and after the fix, the Spot interruption, the poison message, the bad release and the Postgres failover are in [PROOF.md](PROOF.md#results).
+1. The two node kills, before and after the fix, the Spot interruption, the poison message, the bad release and the Postgres failover are in [PROOF.md](PROOF.md#results). Argo CD during the bad release is in [03-bad-release-argocd.png](evidence/phase-8/03-bad-release-argocd.png).
 2. The full drop in [01-drop-numbers.txt](evidence/phase-8/01-drop-numbers.txt), and the dashboards in [01-dashboard-scaling.png](evidence/phase-8/01-dashboard-scaling.png), [01-dashboard-queues.png](evidence/phase-8/01-dashboard-queues.png) and [01-dashboard-services.png](evidence/phase-8/01-dashboard-services.png).
 3. The nodes in the first kill and the interruption in [02-dashboard-scaling.png](evidence/phase-8/02-dashboard-scaling.png).
 4. What failed: the two `fail-` files in [evidence/phase-8/](evidence/phase-8/).
+
+## Phase 9: Rebuild proof and write-up
+
+Dates: January 2, 2027 to <end>. Step 1 (the timed rebuild) is done. Step 2 (the
+write-up) is still to do.
+
+I ran the rebuild, the drop checks and the teardown, and took the captures. The
+fix to the check scripts was written for me.
+
+### Notes
+- On 2nd January: I rebuilt everything from Git, starting from nothing. `aws-up` took 31 min 10 s and every app came up Healthy. I fixed nothing by hand.
+- On 2nd January: The drop check failed after the rebuild, although every order had ended and nothing was oversold. It killed payments after payments had already finished, so the kill proved nothing.
+- On 2nd January: I ran it again and killed fulfillment instead. That failed too: fulfillment had no pod yet, and the script said only 233 of 401 customers were told. SQS showed all 401 messages had been handled. One notifications pod was removed 29 s after it started, before Prometheus read its last numbers (TROUBLESHOOTING 40).
+- On 2nd January: The script was fixed, and the third run passed: 1,123 orders, 2,500 of 2,500 tickets, and every customer told once, with payments killed part-way through.
+- On 2nd January: Building all nine images at once used up my laptop's memory, and Docker Desktop was killed. The fixed script was tested on the other Docker engine, with images I already had.
+- On 2nd January: My IP address was in the capture twice, because `MY_IP` wasn't set in that terminal. It was masked before anything was committed.
+- On 2nd January: The teardown took 20 min 51 s and left nothing billable.
+
+### 1. The problem
+1. I had brought the cluster up many times, but never timed one run from nothing to a shop that passes the drop check.
+
+### 4. What broke
+1. The drop check failed twice with nothing wrong (TROUBLESHOOTING 40). It was written for services that are already running, and on EKS three of them start from zero.
+
+### 5. What I changed
+1. The drop check kills payments or fulfillment while orders are still coming in, and fails if nothing was killed.
+2. On EKS it counts the customers told from SQS, not from Prometheus.
+
+### Evidence
+1. The rebuild and the teardown are in [PROOF.md](PROOF.md#results) and [01-rebuild-timed.txt](evidence/phase-9/01-rebuild-timed.txt).
+2. All 31 apps Synced and Healthy in [01-argocd-apps-page-1.png](evidence/phase-9/01-argocd-apps-page-1.png). The other three pages are in [evidence/phase-9/](evidence/phase-9/).
 ```
