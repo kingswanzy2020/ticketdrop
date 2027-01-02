@@ -44,26 +44,36 @@ Three scripts do the work, against the local stack started by `make up`:
 
 ### Not proven yet
 
-- **A crowd larger than 4,000** on compose, or larger than 1,000 on the
-  cluster. On the cluster 2,000 customers failed when Postgres ran out of
-  connections
-  ([TROUBLESHOOTING 9](TROUBLESHOOTING.md#9-orders-could-not-connect-to-postgres-at-2000-customers-on-the-cluster));
-  the pools now have fixed sizes (DECISIONS 57), but the run has not been
-  repeated, because port 8088 drops connections above about 1,024
-  ([TROUBLESHOOTING 10](TROUBLESHOOTING.md#10-port-8088-closes-connections-above-about-1024-before-they-reach-traefik))
-  and the cluster cannot be sent more than about 1,000 customers from this
-  machine. At 4,000 on compose the next limit showing is fulfillment,
-  throttled on purpose: orders took up to 75 s to end, against the 2 minutes a
-  k6 customer waits.
+- **A crowd larger than 1,000 on EKS,** the largest sent there
+  ([`01-drop-numbers.txt`](evidence/phase-8/01-drop-numbers.txt)), or larger
+  than 4,000 on compose. On compose the next limit showing at 4,000 is
+  fulfillment, throttled on purpose: orders took up to 75 s to end, against the
+  2 minutes a k6 customer waits. The Docker Desktop cluster can't be sent more
+  than about 1,000, because port 8088 drops connections above about 1,024
+  ([TROUBLESHOOTING 10](TROUBLESHOOTING.md#10-port-8088-closes-connections-above-about-1024-before-they-reach-traefik)).
+  The fixed pool sizes that followed the failure at 2,000 customers there
+  (DECISIONS 57,
+  [TROUBLESHOOTING 9](TROUBLESHOOTING.md#9-orders-could-not-connect-to-postgres-at-2000-customers-on-the-cluster))
+  have not been tried with that crowd on a cluster.
 - **Notifications under interruption.** "Told once" is asserted in runs where
   notifications itself is not killed; killing it may send a message twice, by
   design ([23](DECISIONS.md#23-notifications-keeps-no-record-so-a-message-can-be-sent-twice)).
 - **The late `payment.succeeded`** that reaches inventory after its hold was
   released. Known, documented, not exercised by a check.
-- **Kubernetes behaviour:** pod deletion mid-drop and rolling updates are not
-  checked yet. Network policies (DECISIONS 49 to 51) and queue-depth scaling
-  (15 November, below) have been proven on the local cluster only, and a new
-  pod is not policed for about its first second (TROUBLESHOOTING 18).
+- **A good release during a drop.** A bad release never replaced the working
+  pods, and a good one went live in Phase 6 without a crowd. New pods taking
+  over while a crowd is buying has not been checked.
+- **What a customer sees while Postgres fails over.** No accepted order was
+  lost, but the buys were probably over before the primary was deleted.
+- **Restoring the database.** There are no backups, so there is nothing to
+  restore from ([90](DECISIONS.md#90-postgres-on-eks-has-a-second-instance-with-synchronous-replication)).
+
+*Updated 2 January 2027.* This list used to say that losing pods during a drop
+was not checked, and that network policies and scaling on queue depth were
+proven on the local cluster only. Phase 8 lost a node, a Spot node and the
+Postgres primary during drops on EKS, with KEDA scaling the consumers (results
+below). That EKS denies a new pod's traffic from its first moment was tested on
+27 November 2026 (DECISIONS 74).
 
 ---
 
