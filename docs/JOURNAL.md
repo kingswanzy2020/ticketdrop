@@ -521,9 +521,9 @@ December 19, 2026: The exit run's teardown took 21m21s and left nothing billing,
 5. The services and the first orders in [04-services-synced.txt](evidence/phase-6/04-services-synced.txt), [04-first-order.txt](evidence/phase-6/04-first-order.txt) and [04-order-outcome.txt](evidence/phase-6/04-order-outcome.txt).
 
 
-## Phase 7: <Observability>
+## Phase 7: Observability
 
-Dates: <20th December> to 31st December. Exit check: <the check from the plan, and whether it passed>.
+Dates: 20th December to 31st December. Exit check: each alert fired once on purpose and seen firing. Passed.
 
 ### Notes
 - On 20th December: I chose to deploy the kube-prometheus stack in a monitoring namespace with 'privileged' pod security, which relaxes the pod security rules there, as the node-exporter uses the host's network and PID namespace (host-level access). It doesn't open any traffic: the NetworkPolicies still apply.
