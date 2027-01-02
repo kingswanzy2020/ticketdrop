@@ -1,0 +1,31 @@
+Sat Jan  2 02:58:46 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop
++ make demo-drop TARGET=eks CUSTOMERS=200 CAPACITY=200
+CUSTOMERS=200 CAPACITY=200 ARRIVE= TARGET=eks ./scripts/demo-drop.sh
+note: https://shop.kahmedt.com has an untrusted (staging) certificate, so it is not checked
+demo drop: 200 customers for 200 tickets in drop load-1798869526 (eks)
+
+  drop opens at 14:59:44; k6 log in loadtest/results/load-1798869526.log
+  the crowd was done 86s after it started arriving (k6 exit code 0)
+
+  buys:      85 accepted, 115 sold out, 0 refused otherwise, 0 unanswered
+  buy time:  median 211 ms, p95 244 ms, p99 296 ms, max 853 ms
+  settle:    median 62.2 s, p95 64.1 s, max 64.9 s from the answer to the order's end
+  requests:  6333 in all, 74 a second on average, 0.00% failed
+
+  PASS  k6 thresholds (every customer answered, every order ended in view) (0)
+  PASS  demand exceeded capacity (115 customers told sold out)
+  PASS  orders in the database equal the buys k6 saw accepted (85)
+  PASS  orders still pending (0)
+  PASS  tickets issued within capacity (176 of 200)
+  PASS  orders with the wrong number of tickets (0)
+  PASS  tickets gone from stock equals tickets issued (176)
+  PASS  holds released equals orders failed (ticketed 75, failed 10) (10)
+  PASS  messages dead-lettered during the run (0)
+
+demo drop passed
+
+# Note, 2 January: "messages dead-lettered during the run (0)" does not mean the
+# unreadable message never got there. It went into payments' queue at 14:59:13,
+# before the drop opened, and these checks finished at 15:01:37. It was first
+# seen in the dead-letter queue at 15:01:57 (see 03-poison.txt).

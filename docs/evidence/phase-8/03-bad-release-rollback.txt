@@ -1,0 +1,64 @@
+Sat Jan  2 03:31:28 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop-gitops
++ git switch main
+Switched to branch 'main'
+Your branch is up to date with 'origin/main'.
++ git pull --ff-only
+From https://github.com/kingswanzy2020/ticketdrop-gitops
+   9cb6706..2a3d47e  main       -> origin/main
+Updating 9cb6706..2a3d47e
+Fast-forward
+ charts/service/values/eks/values-web.yaml | 1 +
+ 1 file changed, 1 insertion(+)
+++ git log -1 --no-merges '--grep=^Drill: web gets' --format=%h
++ bad=4e32fbf
++ echo 4e32fbf
+4e32fbf
++ git switch -c revert-bad-release
+Switched to a new branch 'revert-bad-release'
++ date +%T
+15:31:28
++ git revert --no-edit 4e32fbf
+[revert-bad-release 904f73c] Revert "Drill: web gets an API_URL without http://"
+ Date: Sat Jan 2 15:31:28 2027 +0900
+ 1 file changed, 1 deletion(-)
++ git push -q -u origin revert-bad-release
+remote: 
+remote: Create a pull request for 'revert-bad-release' on GitHub by visiting:        
+remote:      https://github.com/kingswanzy2020/ticketdrop-gitops/pull/new/revert-bad-release        
+remote: 
++ gh pr create --fill
+https://github.com/kingswanzy2020/ticketdrop-gitops/pull/37
++ gh pr merge --auto --merge
++ date +%T
+15:35:28
++ kt annotate application web -n argocd argocd.argoproj.io/refresh=normal --overwrite
++ command kubectl --context ticketdrop-eks annotate application web -n argocd argocd.argoproj.io/refresh=normal --overwrite
+application.argoproj.io/web annotated
+++ git ls-remote origin main
+++ cut -f1
++ kt wait application/web -n argocd '--for=jsonpath={.status.sync.revision}=7ad84771d75ca42cc7646599bd22a39c3dd213ef' --timeout=5m
++ command kubectl --context ticketdrop-eks wait application/web -n argocd '--for=jsonpath={.status.sync.revision}=7ad84771d75ca42cc7646599bd22a39c3dd213ef' --timeout=5m
+application.argoproj.io/web condition met
++ kt wait application/web -n argocd '--for=jsonpath={.status.health.status}=Healthy' --timeout=5m
++ command kubectl --context ticketdrop-eks wait application/web -n argocd '--for=jsonpath={.status.health.status}=Healthy' --timeout=5m
+application.argoproj.io/web condition met
++ date +%T
+15:35:36
++ kt get pods -n ticketdrop -l app.kubernetes.io/name=web
++ command kubectl --context ticketdrop-eks get pods -n ticketdrop -l app.kubernetes.io/name=web
+NAME                   READY   STATUS    RESTARTS   AGE
+web-5bbf9b574f-rz656   1/1     Running   0          48m
+web-5bbf9b574f-z644z   1/1     Running   0          48m
++ curl -sk -o /dev/null -w '%{http_code}\n' https://shop.kahmedt.com/
+200
++ git switch main
+Switched to branch 'main'
+Your branch is up to date with 'origin/main'.
++ git pull --ff-only
+From https://github.com/kingswanzy2020/ticketdrop-gitops
+   2a3d47e..7ad8477  main       -> origin/main
+Updating 2a3d47e..7ad8477
+Fast-forward
+ charts/service/values/eks/values-web.yaml | 1 -
+ 1 file changed, 1 deletion(-)

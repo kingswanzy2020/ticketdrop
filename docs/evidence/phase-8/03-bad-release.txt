@@ -1,0 +1,75 @@
+Sat Jan  2 03:16:43 PM KST 2027
++ cd /home/king/Desktop/Personal-Lab/DevOps/ticketdrop-gitops
++ git switch main
+Switched to branch 'main'
+Your branch is up to date with 'origin/main'.
++ git pull --ff-only
+From https://github.com/kingswanzy2020/ticketdrop-gitops
+   9372a58..9cb6706  main       -> origin/main
+Updating 9372a58..9cb6706
+Fast-forward
+ platform/postgres/eks/cluster.yaml | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
++ git switch -c drill-bad-release
+Switched to a new branch 'drill-bad-release'
++ sed -i 's|^env:$|env:\n  API_URL: gateway:8080|' charts/service/values/eks/values-web.yaml
++ git diff
+diff --git a/charts/service/values/eks/values-web.yaml b/charts/service/values/eks/values-web.yaml
+index 79ec612..0534089 100644
+--- a/charts/service/values/eks/values-web.yaml
++++ b/charts/service/values/eks/values-web.yaml
+@@ -10,6 +10,7 @@ route:
+   enabled: true
+   hostname: shop.kahmedt.com
+ env:
++  API_URL: gateway:8080
+   # Traces go to the collector; without this setting tracing is off (DECISIONS 88).
+   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
+ networkPolicy:
++ git commit -qam 'Drill: web gets an API_URL without http://'
++ git push -q -u origin drill-bad-release
+remote: 
+remote: Create a pull request for 'drill-bad-release' on GitHub by visiting:        
+remote:      https://github.com/kingswanzy2020/ticketdrop-gitops/pull/new/drill-bad-release        
+remote: 
++ gh pr create --fill
+https://github.com/kingswanzy2020/ticketdrop-gitops/pull/36
++ gh pr merge --auto --merge
++ date +%T
+15:21:34
++ kt annotate application web -n argocd argocd.argoproj.io/refresh=normal --overwrite
++ command kubectl --context ticketdrop-eks annotate application web -n argocd argocd.argoproj.io/refresh=normal --overwrite
+application.argoproj.io/web annotated
+15:21:38 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running 
+15:21:44 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Pending 
+15:21:52 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Pending 
+15:22:02 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Pending 
+15:22:08 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Pending 
+15:22:15 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Pending 
+15:22:22 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Running 
+15:22:29 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:22:36 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:22:42 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:22:50 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:22:57 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Error 
+15:23:10 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:23:17 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:23:24 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:23:31 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:23:38 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:23:46 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:23:53 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:Error 
+15:24:02 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:24:09 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:24:16 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:24:26 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
+15:24:32 shop=200 web-5bbf9b574f-rz656:1/1:Running web-5bbf9b574f-z644z:1/1:Running web-6b548bcbdf-b7x77:0/1:CrashLoopBackOff 
++ kt logs -n ticketdrop -l app.kubernetes.io/name=web --tail=-1 --since=3m
++ grep --color=auto API_URL
++ command kubectl --context ticketdrop-eks logs -n ticketdrop -l app.kubernetes.io/name=web --tail=-1 --since=3m
++ tail -n1
+{"time":"2027-01-02T06:23:57.117288613Z","level":"ERROR","msg":"service failed","service":"web","error":"API_URL: \"gateway:8080\" is not an absolute URL"}
++ kt get application web -n argocd
++ command kubectl --context ticketdrop-eks get application web -n argocd
+NAME   SYNC STATUS   HEALTH STATUS
+web    Synced        Progressing

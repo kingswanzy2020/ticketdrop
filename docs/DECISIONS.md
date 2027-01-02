@@ -2676,6 +2676,10 @@ Docker Desktop keeps one instance.
 **Checked** against the Kubernetes and CRD schemas, and in CI. Not yet run on
 EKS.
 
+**Run on EKS** on 2 January 2027: with the primary deleted during a drop, the
+replica was answering 31 seconds later and no accepted order was lost
+([PROOF](PROOF.md#results)).
+
 **Cost.**
 - Another 250m CPU, 512Mi and 5Gi of gp3. The managed nodes were 97–99% full
   by memory requests, so its priority class has to move other pods onto
