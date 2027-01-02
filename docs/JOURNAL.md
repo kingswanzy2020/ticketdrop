@@ -523,7 +523,7 @@ December 19, 2026: The exit run's teardown took 21m21s and left nothing billing,
 
 ## Phase 7: <Observability>
 
-Dates: <20th December> to <end>. Exit check: <the check from the plan, and whether it passed>.
+Dates: <20th December> to 31st December. Exit check: <the check from the plan, and whether it passed>.
 
 ### Notes
 - On 20th December: I chose to deploy the kube-prometheus stack in a monitoring namespace with 'privileged' pod security, which relaxes the pod security rules there, as the node-exporter uses the host's network and PID namespace (host-level access). It doesn't open any traffic: the NetworkPolicies still apply.
@@ -553,7 +553,13 @@ Dates: <20th December> to <end>. Exit check: <the check from the plan, and wheth
 - On 31st December: I fired the third alert, the one for missing queue metrics, by stopping YACE. I had to tell Argo CD to skip the `yace` app first, or it would have started it again. The alert fired about 12 minutes after YACE stopped, 10 of them the rule's own wait, and cleared within a minute of starting it again. All three alerts have now been seen firing.
 
 ### 1. The problem
-What this phase had to solve, and what would have gone wrong without it.
+- My services may be operating fine, but I have no way of observing what is going on internally, to monitor and fix any issues that may arise. So, this is where Kube-prometheus stack comes in play.
+- Also, with Prometheus, Grafana and Yace, comes the consideration of Network Policies to and from the monitoring namespaces to other namespaces.
+- I also needed to trace requests as it goes along the application, accurately to measure detect which parts of the application hold the most latency and other issues to be resolved.
+- The queues are on AWS, outside the cluster, so Prometheus can't scrape them. How long a message has been waiting is only in CloudWatch.
+- Nobody would tell me when something went wrong. An order in a dead-letter queue would sit there until I happened to look.
+- The cluster goes away after every session, so a dashboard or an alert made by hand would go with it.
+- The managed nodes only take 17 pods each, and one was already full, so there wasn't room for all of the monitoring.
 
 ### 2. What I built
 - Built a kube-prometheus stack via Argocd manifests to scrape metrics of the services in the ticketdrop namespace
@@ -579,6 +585,7 @@ What this phase had to solve, and what would have gone wrong without it.
 5. After prefix delegation the kubelet's memory reserve stayed at its 17-pod value (DECISIONS 86).
 6. My SSO refresh token expired, and `aws-down` couldn't reach Terraform's state.
 7. `aws-down` ran out of time uninstalling `argocd-apps` (TROUBLESHOOTING 37). Why that Deployment took ten minutes I don't know.
+8. The dashboards capture finished but my terminal never came back, because `kill` didn't stop the port-forwards (TROUBLESHOOTING 36).
 
 ### 5. What I changed
 1. node-exporter runs at `system-node-critical`, and Postgres at its own `ticketdrop-data` priority.
@@ -624,6 +631,12 @@ took the captures.
 - On 2nd January: I deleted the Postgres primary just after a drop opened. The replica was answering as the new primary 31 s later, and the old one came back as the replica. No accepted order was lost. No buy was refused either, so the buys were probably already done, and I still don't know what a customer buying in those 31 s would see.
 - On 2nd January: I took the cluster down before taking the Argo CD screenshot of the bad release. The same thing is there as text, and I will take the picture in Phase 9.
 
+### 1. The problem
+1. I had only killed services on my laptop. I didn't know if losing a real node, a Spot node or the database on EKS would lose an order.
+2. Everything in Phases 5 to 7 was checked with small loads. A full drop had never gone through the public shop on EKS.
+3. There was only one Postgres on EKS, so losing it would stop every service that has a database.
+4. I had no recorded time for a rollback through Git, or for the dead-letter alert during a drop.
+
 ### 2. What I built
 1. An AWS FIS experiment that interrupts one of Karpenter's Spot nodes.
 2. Scripts that run the same drop and the same checks against EKS.
@@ -633,6 +646,9 @@ took the captures.
 1. One reset connection failed a drop that was fine (TROUBLESHOOTING 38).
 2. The script always printed 0.00% failed requests.
 3. After a node died, no scheduler led for 19 minutes (TROUBLESHOOTING 39). The check on my laptop never showed this: it kills a container, and then the kernel closes the connections.
+4. In the first node kill both orders pods were on the node that died, so 21 buys were refused and 3 got no answer. The second kill refused 4.
+5. My SSO token expired during the first 1,000-customer drop, so I ran it again.
+6. Some customers' page loads timed out during the big drops. No cause found, and it may be my laptop's connection.
 
 ### 5. What I changed
 1. On EKS, the scripts try a query up to three times.
