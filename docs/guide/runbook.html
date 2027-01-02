@@ -3101,7 +3101,7 @@ for i in $(seq 1 30); do curl -sk -o /dev/null -w &#x27;%{http_code} &#x27; -X P
 </ul>
 <h2 id="phase-8">Phase 8: Drills</h2>
 <p>Break the system on purpose, on EKS, and measure what happens. The whole phase is one session: <code>make aws-up</code>, the drills in order, <code>make aws-down</code>. <code>rebuild.sh</code> and Docker Desktop's Kubernetes are not used. Docker Desktop only has to be open, because k6 runs in a container on your machine.</p>
-<p>8.1 and 8.2 ran on EKS on 1 and 2 January 2027. 8.3 has only been checked with stand-ins.</p>
+<p>8.1, 8.2 and 8.3 all ran on EKS, on 1 and 2 January 2027.</p>
 <p><strong>Helpers the blocks share.</strong> <code>kt</code> is kubectl with the EKS context named, so a command can't reach another cluster. <code>pg</code> runs one query on the orders database, on whichever Postgres pod is primary at that moment. <code>{ set +x; } 2&gt;/dev/null</code> turns off the tracing that Copy + save adds, so a loop prints its results and not every command in it; <code>set -x</code> turns it on again.</p>
 <h3 id="p8-s1">8.1 A full drop on EKS</h3>
 <p>Workbook: <a href="workbook.html#p8-s1">Phase 8, step 1</a></p>
