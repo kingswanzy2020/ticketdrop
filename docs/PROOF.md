@@ -84,6 +84,40 @@ Recorded in DECISIONS.md when each decision was made.
 
 ## Results
 
+### 2 January 2027: Phase 9, the timed rebuild from Git
+
+From nothing to a shop that passes the drop check, then down again. From the
+laptop, with the app repo at `fd2535f` plus the changes to the check scripts
+below, and GitOps `main` at `7ad8477`, then `a8c58ae` for the last drop check
+(the bad release and its revert, repeated for a screenshot). Nothing was fixed by
+hand.
+
+| Check | Expected | Result |
+|---|---|---|
+| The orphan check first | Nothing billable | Nothing billable found |
+| `make aws-up` | The cluster, Argo CD and every app | 166 + 11 added; 31m10s |
+| Every app Healthy | All | All, 34 s more to confirm |
+| `make drop-check TARGET=eks`, payments killed | Passes | Passed on the third run; 14m26s. 1,123 orders accepted: 1,005 ticketed, 118 failed; 2,500 of 2,500 tickets; payments killed after 765 |
+| Customers told | Once each | 1,123 of 1,123, counted from SQS |
+| `make aws-down` | Nothing left | 11 + 165 destroyed; 20m51s. The CoreDNS network policy went with the cluster |
+| The orphan check after | Nothing billable | Nothing billable found |
+
+The first two drop checks **failed**, because of the script: it was written for
+services that are already running, and on EKS three of them start from zero
+([TROUBLESHOOTING 40](TROUBLESHOOTING.md#40-drop-check-failed-twice-on-eks-with-nothing-wrong-the-services-start-from-zero)).
+In both, every order had ended and nothing was oversold. The fixed script also
+passed on compose, once for each `KILL` value.
+
+Evidence: [`01-rebuild-timed.txt`](evidence/phase-9/01-rebuild-timed.txt) and the
+note at its end. Argo CD's apps are in
+[page 1](evidence/phase-9/01-argocd-apps-page-1.png), with all 31 Synced and
+Healthy, and pages [2](evidence/phase-9/01-argocd-apps-page-2.png),
+[3](evidence/phase-9/01-argocd-apps-page-3.png) and
+[4](evidence/phase-9/01-argocd-apps-page-4.png), taken half a minute later with 3
+of the 31 Progressing. Why is not known. All were Healthy again after the last
+drop check.
+**Verdict: passed.** The platform comes back from Git alone in about half an hour.
+
 ### 2 January 2027: Phase 8, the Postgres primary deleted during a drop on EKS
 
 200 customers for 200 tickets, `TARGET=eks`, GitOps `main` at `7ad8477`. The
@@ -118,8 +152,9 @@ Korean time. The rollback was a `git revert` through a second PR (#37).
 | The rollback, from the revert to Healthy | About 4 minutes, most of it CI | 4 min 8 s: 4 min for the PR, then 8 s in the cluster | [`03-bad-release-rollback.txt`](evidence/phase-8/03-bad-release-rollback.txt) |
 
 The bad release was live for 14 minutes, because the revert was started 7
-minutes after the capture ended. The shop was not checked in between. There is
-no Argo CD screenshot.
+minutes after the capture ended. The shop was not checked in between. The
+screenshot, [`03-bad-release-argocd.png`](evidence/phase-8/03-bad-release-argocd.png),
+is from the same release shipped again that evening (#38, reverted in #39).
 **Verdict: passed.** A release that can't start never replaces the one that
 works, and Git alone takes it back.
 
